@@ -238,8 +238,8 @@ export class HandoffView extends ItemView {
       cls: "evolucion-handoff-filter",
       attr: {
         type: "search",
-        placeholder: "Buscar cama o paciente…",
-        "aria-label": "Buscar cama o paciente",
+        placeholder: "Buscar…",
+        "aria-label": "Buscar cama, paciente o texto editado",
         spellcheck: "false",
       },
     });
@@ -443,7 +443,7 @@ export class HandoffView extends ItemView {
     const scroll = this.scrollEl;
     const avail = scroll && scroll.clientWidth > 0 ? scroll.clientWidth - 2 : 396;
     const compact = avail <= 640;
-    const cama = compact ? 64 : 100;
+    const cama = compact ? 76 : 100;
     const minOther = compact ? 116 : 90;
     const each = Math.max(minOther, Math.floor((avail - cama) / 4));
     return [cama, each, each, each];

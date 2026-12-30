@@ -1265,7 +1265,7 @@
     var scroller = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
     var avail = scroller && scroller.clientWidth > 0 ? scroller.clientWidth - 2 : 396;
     var compact = avail <= 640;
-    var cama = compact ? 64 : 100;
+    var cama = compact ? 76 : 100;
     var minOther = compact ? 116 : 90;
     var each = Math.max(minOther, Math.floor((avail - cama) / 4));
     return [cama, each, each, each];

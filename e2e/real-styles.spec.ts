@@ -93,14 +93,14 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     await expect(page.locator("#filter")).toHaveCSS("font-size", "16px");
     for (const sel of ["#back", "#refresh", "#full", "#filter", "#gen", "#morebtn"]) {
       const box = (await page.locator(sel).boundingBox())!;
-      expect(box.height, `${sel} táctil`).toBeGreaterThanOrEqual(38);
+      expect(box.height, `${sel} táctil`).toBeGreaterThanOrEqual(40);
     }
     await expect(page.locator("#morebtn")).toBeVisible();
     await expect(page.locator("#regen")).toBeHidden();
     const scrollBox = (await page.locator("#scroll").boundingBox())!;
     expect(scrollBox.y + scrollBox.height).toBeLessThanOrEqual(navbar.y + 1);
     const th = page.locator(".evolucion-handoff-th").first();
-    await expect(th).toHaveCSS("font-size", "10.5px");
+    await expect(th).toHaveCSS("font-size", "11px");
     await expect(page.locator("#root")).toHaveCSS("container-type", "inline-size");
 
     // Ampliar + Girar: el root deja de ser container y la hoja ocupa el viewport girado.
@@ -118,5 +118,19 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     expect(parseFloat(await fullTh.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThan(10);
     await expect(page.locator("#morebtn")).toBeHidden();
     await expect(page.locator("#regen")).toBeVisible();
+    const rotatedSmall = await page.evaluate(() => {
+      const root = document.querySelector("#shell")!;
+      const out: Array<{ id: string; w: number; h: number }> = [];
+      for (const el of Array.from(root.querySelectorAll<HTMLElement>("button, input, select, textarea"))) {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        if (r.width <= 0 || r.height <= 0 || cs.display === "none" || cs.visibility === "hidden") continue;
+        if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+        const minSide = Math.min(r.width, r.height);
+        if (minSide < 35.5) out.push({ id: el.id || el.className, w: Math.round(r.width), h: Math.round(r.height) });
+      }
+      return out;
+    });
+    expect(rotatedSmall, "controles táctiles en Entrega girada (styles.css real)").toEqual([]);
   });
 });

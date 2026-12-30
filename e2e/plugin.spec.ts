@@ -150,12 +150,13 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#patientInput")).not.toHaveValue("");
 
     if (isMobile(page)) {
+      const viewport = page.viewportSize()!;
       const bar = page.locator("#mobileBar");
       await expect(bar).toBeVisible();
       const barBox = (await bar.boundingBox())!;
       const nav = (await page.locator(".mock-mobile-navbar").boundingBox())!;
       expect(barBox.y + barBox.height).toBeLessThanOrEqual(nav.y + 1);
-      expect(barBox.y).toBeGreaterThan(500);
+      expect(barBox.y).toBeGreaterThan(viewport.height * 0.6);
       const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
       expect(topbar.y).toBeLessThanOrEqual(60);
       await expect(page.locator("#barPaste")).toHaveCount(0);
@@ -166,7 +167,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
         await expect(btn).toBeVisible();
         const box = (await btn.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(412 + 1);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
         expect(box.height).toBeGreaterThanOrEqual(40);
         const hit = await page.evaluate(
           ([x, y, sel]) => {
@@ -715,5 +716,308 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#toast")).toContainText("Evolución lista.", { timeout: 8_000 });
     await expect(page.locator("#emptyState")).toBeHidden();
     await expect(page.locator(`${EVO_COL} textarea`)).toBeVisible();
+  });
+
+  test("Pixel 9: vistas principales sin controles chicos ni superposiciones", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a Pixel 9 / móvil");
+    const viewport = page.viewportSize()!;
+    const audit = async (tag: string): Promise<void> => {
+      const small = await page.evaluate(() => {
+        const out: Array<{ sel: string; w: number; h: number; text: string }> = [];
+        const els = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".evolucion-shell button, .evolucion-shell input, .evolucion-shell select, .evolucion-shell textarea",
+          ),
+        );
+        for (const el of els) {
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          if (r.width <= 0 || r.height <= 0 || cs.visibility === "hidden" || cs.display === "none") continue;
+          if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+          if (r.height < 36 || r.width < 36) {
+            out.push({
+              sel: el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + String(el.className).trim().split(" ").join("."),
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+              text: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 28),
+            });
+          }
+        }
+        return out;
+      });
+      expect(small, "controles táctiles chicos en " + tag).toEqual([]);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+      expect(overflow, "sin scroll horizontal de página en " + tag).toBe(true);
+    };
+    const hit = async (selector: string): Promise<void> => {
+      const box = (await page.locator(selector).first().boundingBox())!;
+      const ok = await page.evaluate(
+        ([x, y, sel]) => {
+          const el = document.elementFromPoint(x, y);
+          const target = document.querySelector(sel);
+          return Boolean(el && target && (el === target || target.contains(el)));
+        },
+        [box.x + box.width / 2, box.y + box.height / 2, selector] as const,
+      );
+      expect(ok, selector + " debe ser clicable sin superposición").toBe(true);
+    };
+
+    // Datos (cargar)
+    await audit("Datos");
+    await hit("#menuBtn");
+    for (const nav of ["entrada", "diagnostico", "evolucion", "plan", "todo"]) {
+      await hit('.evolucion-nav-btn[data-nav="' + nav + '"]');
+    }
+    for (const id of ["#barAttach", "#barProcess", "#barHandoff"]) await hit(id);
+    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
+    const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
+    expect(navBox.y).toBeGreaterThanOrEqual(topbar.y + 40);
+    expect(topbar.height).toBeLessThan(130);
+
+    // Menú enfocado: items táctiles y dentro del viewport.
+    await openMenu(page);
+    for (const text of ["Procesar pendientes", "Nuevo día", "Renombrar cama", "Modo avanzado"]) {
+      await expect(page.locator(".mock-menu-item", { hasText: text }).first()).toBeVisible();
+    }
+    const focusItems = page.locator(".mock-menu-item");
+    const focusCount = await focusItems.count();
+    expect(focusCount).toBeGreaterThanOrEqual(4);
+    for (let i = 0; i < focusCount; i++) {
+      const box = (await focusItems.nth(i).boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(40);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+    }
+    const focusMenuBox = (await page.locator("#mockMenu").boundingBox())!;
+    expect(focusMenuBox.y + focusMenuBox.height).toBeLessThanOrEqual(viewport.height + 1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#mockMenu")).toBeHidden();
+
+    // Resultado EVO y Enviar.
+    await processActive(page);
+    await audit("EVO");
+    await showTab(page, "todo");
+    await audit("Enviar");
+    await hit("#expandPlain");
+
+    // Avanzado + menú completo + límites.
+    await enableAdvanced(page);
+    await openMenu(page);
+    const advItems = page.locator(".mock-menu-item");
+    const advCount = await advItems.count();
+    for (let i = 0; i < advCount; i++) {
+      const box = (await advItems.nth(i).boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(40);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+    }
+    const menuBox = (await page.locator("#mockMenu").boundingBox())!;
+    expect(menuBox.y).toBeGreaterThanOrEqual(0);
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height + 1);
+    await pickMenu(page, "Límites de texto");
+    await expect(page.locator("#limitsPanel")).toHaveClass(/is-open/);
+    await audit("Límites");
+    await hit("#limitsReset");
+  });
+
+  test("Pixel 9: Entrega de guardia táctil, sin superposiciones y tabla usable (vertical y girada)", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a Pixel 9 / móvil");
+    const viewport = page.viewportSize()!;
+    await openHandoff(page);
+
+    const auditHandoff = async (tag: string): Promise<void> => {
+      const data = await page.evaluate(() => {
+        const root = document.querySelector(".handoff-mock")!;
+        const clippedRect = (el: Element) => {
+          const r = el.getBoundingClientRect();
+          let left = r.left;
+          let top = r.top;
+          let right = r.right;
+          let bottom = r.bottom;
+          let p = el.parentElement;
+          while (p && p !== root) {
+            const cs = getComputedStyle(p);
+            if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
+              const pr = p.getBoundingClientRect();
+              left = Math.max(left, pr.left);
+              top = Math.max(top, pr.top);
+              right = Math.min(right, pr.right);
+              bottom = Math.min(bottom, pr.bottom);
+            }
+            p = p.parentElement;
+          }
+          left = Math.max(left, 0);
+          top = Math.max(top, 0);
+          right = Math.min(right, innerWidth);
+          bottom = Math.min(bottom, innerHeight);
+          return { left, top, right, bottom, width: right - left, height: bottom - top };
+        };
+        const els = Array.from(
+          root.querySelectorAll<HTMLElement>("button, input, select, textarea"),
+        ).filter((el) => {
+          const r = clippedRect(el);
+          const cs = getComputedStyle(el);
+          return (
+            r.width > 1 &&
+            r.height > 1 &&
+            cs.display !== "none" &&
+            cs.visibility !== "hidden"
+          );
+        });
+        const small: Array<{ id: string; w: number; h: number }> = [];
+        for (const el of els) {
+          const r = el.getBoundingClientRect();
+          const minSide = Math.min(r.width, r.height);
+          if (minSide < 35.5) {
+            small.push({
+              id: el.id || el.tagName.toLowerCase() + "." + String(el.className).trim().split(/\s+/).join("."),
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+            });
+          }
+        }
+        const overlaps: Array<{ a: string; b: string; ox: number; oy: number }> = [];
+        for (let i = 0; i < els.length; i++) {
+          for (let j = i + 1; j < els.length; j++) {
+            const a = els[i];
+            const b = els[j];
+            if (a.contains(b) || b.contains(a)) continue;
+            const ra = clippedRect(a);
+            const rb = clippedRect(b);
+            const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+            const oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+            if (ox > 2 && oy > 2) {
+              overlaps.push({
+                a: a.id || a.tagName.toLowerCase() + "." + String(a.className).trim().split(/\s+/)[0],
+                b: b.id || b.tagName.toLowerCase() + "." + String(b.className).trim().split(/\s+/)[0],
+                ox: Math.round(ox),
+                oy: Math.round(oy),
+              });
+            }
+          }
+        }
+        return { small, overlaps };
+      });
+      expect(data.small, "controles chicos en Entrega (" + tag + ")").toEqual([]);
+      expect(data.overlaps, "superposiciones en Entrega (" + tag + ")").toEqual([]);
+    };
+
+    // Cabecera en dos filas limpias: estado arriba, acciones abajo.
+    const head = await page.evaluate(() => {
+      const sub = document.querySelector(".handoff-mock-subrow")!.getBoundingClientRect();
+      const actions = document.querySelector(".handoff-mock-headactions")!.getBoundingClientRect();
+      const row = document.querySelector(".handoff-mock-actions")!.getBoundingClientRect();
+      return {
+        subBottom: sub.bottom,
+        actionsTop: actions.top,
+        actionsRight: actions.right,
+        formTop: row.top,
+      };
+    });
+    expect(head.subBottom).toBeLessThanOrEqual(head.actionsTop + 1);
+    expect(head.actionsTop + 40).toBeLessThanOrEqual(head.formTop + 1);
+    expect(head.actionsRight).toBeLessThanOrEqual(viewport.width + 1);
+    await auditHandoff("vertical");
+
+    for (const id of ["#handoffMockBack", "#handoffMockRefresh", "#handoffMockFull", "#handoffMockFilter", "#handoffMockGen", "#handoffMockWord", "#handoffMockMore"]) {
+      const box = (await page.locator(id).boundingBox())!;
+      expect(box.height, id + " táctil").toBeGreaterThanOrEqual(40);
+      const ok = await page.evaluate(
+        ([x, y, sel]) => {
+          const el = document.elementFromPoint(x, y);
+          const target = document.querySelector(sel);
+          return Boolean(el && target && (el === target || target.contains(el)));
+        },
+        [box.x + box.width / 2, box.y + box.height / 2, id] as const,
+      );
+      expect(ok, id + " clicable").toBe(true);
+    }
+    const openBox = (await page.locator(".hm-open").first().boundingBox())!;
+    expect(openBox.height).toBeGreaterThanOrEqual(40);
+    expect(openBox.width).toBeGreaterThanOrEqual(56);
+    const nameBox = (await page.locator(".hm-name-input").first().boundingBox())!;
+    expect(nameBox.height).toBeGreaterThanOrEqual(40);
+    expect(parseFloat(await page.locator(".hm-name-input").first().evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+    const thStyle = await page.locator(".hm-th").nth(1).evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { size: parseFloat(cs.fontSize), transform: cs.textTransform };
+    });
+    expect(thStyle.size).toBeGreaterThanOrEqual(11);
+    expect(thStyle.transform).toBe("uppercase");
+
+    // La tabla scrollea horizontalmente con Cama fija y la última columna accesible.
+    const scrollInfo = await page.evaluate(() => {
+      const sc = document.querySelector(".handoff-mock-scroll") as HTMLElement;
+      sc.scrollLeft = sc.scrollWidth;
+      return { scrollLeft: sc.scrollLeft, scrollWidth: sc.scrollWidth, clientWidth: sc.clientWidth };
+    });
+    expect(scrollInfo.scrollWidth).toBeGreaterThan(scrollInfo.clientWidth + 50);
+    expect(scrollInfo.scrollLeft).toBeGreaterThan(50);
+    await page.waitForTimeout(80);
+    const sticky = await page.evaluate(() => {
+      const sc = document.querySelector(".handoff-mock-scroll")!.getBoundingClientRect();
+      const bed = document.querySelector(".hm-row .hm-bed")!.getBoundingClientRect();
+      const headBed = document.querySelector(".hm-head th")!.getBoundingClientRect();
+      const last = document.querySelector('.hm-row .hm-field[data-field="planes"]')!.getBoundingClientRect();
+      return { scLeft: sc.left, scRight: sc.right, bedLeft: bed.left, headLeft: headBed.left, lastRight: last.right };
+    });
+    expect(Math.abs(sticky.bedLeft - sticky.scLeft)).toBeLessThanOrEqual(2);
+    expect(Math.abs(sticky.headLeft - sticky.scLeft)).toBeLessThanOrEqual(2);
+    expect(sticky.lastRight).toBeLessThanOrEqual(sticky.scRight + 1);
+
+    // Cabecera de tabla sticky al scrollear verticalmente.
+    const stickyTop = await page.evaluate(() => {
+      const sc = document.querySelector(".handoff-mock-scroll") as HTMLElement;
+      sc.scrollLeft = 0;
+      sc.scrollTop = 160;
+      const scRect = sc.getBoundingClientRect();
+      const th = document.querySelector(".hm-head th")!.getBoundingClientRect();
+      return { scTop: scRect.top, thTop: th.top, scrollTop: sc.scrollTop };
+    });
+    expect(stickyTop.scrollTop).toBeGreaterThan(100);
+    expect(Math.abs(stickyTop.thTop - stickyTop.scTop)).toBeLessThanOrEqual(2);
+
+    // Menú ⋯ táctil y dentro de pantalla.
+    await page.locator("#handoffMockMore").click();
+    await expect(page.locator("#handoffMockMoreMenu")).toBeVisible();
+    const menu = await page.evaluate(() => {
+      const box = document.querySelector("#handoffMockMoreMenu")!.getBoundingClientRect();
+      const items = Array.from(document.querySelectorAll("#handoffMockMoreMenu .handoff-mock-btn, #handoffMockMoreMenu select")).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { h: r.height, w: r.width };
+      });
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, items };
+    });
+    expect(menu.left).toBeGreaterThanOrEqual(0);
+    expect(menu.right).toBeLessThanOrEqual(viewport.width + 1);
+    expect(menu.top).toBeGreaterThanOrEqual(0);
+    expect(menu.bottom).toBeLessThanOrEqual(viewport.height + 1);
+    for (const item of menu.items) {
+      expect(item.h).toBeGreaterThanOrEqual(42);
+      expect(item.w).toBeGreaterThanOrEqual(40);
+    }
+    await page.locator(".handoff-mock-date").click();
+    await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
+
+    // Girada (Ampliar): ocupa la pantalla, controles táctiles y sin superposiciones.
+    await page.evaluate(() => {
+      const sc = document.querySelector(".handoff-mock-scroll") as HTMLElement;
+      sc.scrollLeft = 0;
+      sc.scrollTop = 0;
+    });
+    await page.locator("#handoffMockFull").click();
+    await expect(page.locator("#handoffMock")).toHaveClass(/is-rotated/);
+    await page.waitForTimeout(350);
+    const card = (await page.locator(".handoff-mock-card").boundingBox())!;
+    expect(Math.abs(card.width - viewport.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(card.height - viewport.height)).toBeLessThanOrEqual(1);
+    await auditHandoff("girada");
+    for (const sel of ["#handoffMockBack", "#handoffMockRefresh", "#handoffMockFull", "#handoffMockFilter", "#handoffMockGen", "#handoffMockWord", "#handoffMockMore"]) {
+      const box = (await page.locator(sel).boundingBox())!;
+      expect(Math.min(box.width, box.height), sel + " táctil girada").toBeGreaterThanOrEqual(35.5);
+    }
+    const rotatedTh = await page.locator(".hm-th").nth(1).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(rotatedTh).toBeGreaterThanOrEqual(10);
+    await page.locator("#handoffMockFull").click();
+    await expect(page.locator("#handoffMock")).not.toHaveClass(/is-rotated/);
+    await expectColumnsAligned(page);
   });
 });

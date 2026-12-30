@@ -43,8 +43,7 @@ export default defineConfig({
     {
       name: "mobile",
       use: {
-        ...devices["Pixel 7"],
-        viewport: { width: 412, height: 924 },
+        ...devices["Pixel 9"],
       },
     },
   ],

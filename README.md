@@ -67,7 +67,7 @@ npm install
 npm run dev     # build en watch
 npm test        # tests de la lógica pura (parseo, contadores, prompts)
 npm run build   # typecheck + build de producción (main.js)
-npm run e2e     # Playwright E2E del mockup en escritorio (1440×900) y móvil (Pixel 7 / 412×924)
+npm run e2e     # Playwright E2E del mockup y del styles.css real: escritorio (1440×900) y móvil (Pixel 9 / 360×732)
 ```
 
 ## Configuración
@@ -147,16 +147,16 @@ La barra de herramientas mantiene los accesos directos (**Procesar**, **Adjuntar
 
 ## Móvil (Android / iOS)
 
-Diseñado para usarse con una mano en un Pixel 9 (viewport de 412 px), con container queries (el layout reacciona al ancho del panel, no solo al de la pantalla) y todas las reglas móviles al final de la hoja de estilos:
+Diseñado para usarse con una mano en un Pixel 9 (en Playwright, 360×732 CSS px; también verificado a ~412 px), con container queries (el layout reacciona al ancho del panel, no solo al de la pantalla) y todas las reglas móviles al final de la hoja de estilos:
 
 - **Modo enfocado por defecto**: un único **Menú ▾** reemplaza Cama ▾ y Ronda ▾; las acciones poco frecuentes (plantilla por cama, mover, exportar todo, límites, limpiar/borrar, procesar todas de nuevo) se muestran tras activar **Modo avanzado** en el menú. **Modelo** y **Plantilla activa** están en Ajustes del plugin, sin chips ni barra rápida duplicada en el panel.
 - **Bloque superior fijo único**: camas + pestañas `Datos · DX · EVO · PLAN · Enviar` (40 px de alto, táctil), sin dos `sticky` peleando: antes la barra de acciones y la navegación compartían `top: 0` y se tapaban entre sí. El título de la vista en Entrega de guardia se oculta en móvil (ya está la cabecera de Obsidian).
 - **Barra de acciones al pie, sobre la navbar de Obsidian**: en móvil la barra (**Fotos · N** · Procesar · Entrega; columnas → Acortar · Copiar · Compartir · Entrega) es `sticky bottom` y reserva la geometría real de la navbar flotante y el botón `+` (`--navbar-height` + `--navbar-bottom-offset` + `safe-area`), tanto para la barra como para el `padding-bottom` del panel y de la Entrega; el botón **Entrega** queda siempre visible. Los íconos nativos duplicados de la cabecera de Obsidian se ocultan con `.evolucion-native-action`.
-- **Táctil y legibilidad**: camas y menús 38 px, pestañas 40 px, barra al pie 42 px, botones de Entrega 38–42 px; texto de columnas/texto plano y filtro de Entrega a 16 px (evita zoom automático en iOS); en Entrega vertical las columnas tienen ~116 px con scroll horizontal y **Cama fija**, encabezados 10.5 px.
+- **Táctil y legibilidad**: camas y menús 38 px, pestañas 40 px, barra al pie 42 px, botones de Entrega 40–44 px (36 px girada), filtro 40 px, celdas de cama 76 px con nombre e **Ir →** de 40 px; texto de columnas/texto plano y filtro de Entrega a 16 px (evita zoom automático en iOS); en Entrega vertical las columnas tienen ~116 px con scroll horizontal y **Cama fija**, encabezados 11 px y celdas mínimo 12 px.
 - **Contexto y estados**: chips tocables de **modelo** y **plantilla** en Datos, badge **Fotos · N**, aviso **Todavía no procesaste esta cama** con **Procesar ahora / Ir a Datos**, y estado/progreso/errores fuera del área de entrada para que se vean en cualquier pestaña. Las acciones de **Enviar** ya no se pisan: WhatsApp directo, Correo directo y Compartir nativo.
-- **E2E Playwright**: `npm run e2e` cubre el mockup (`e2e/plugin.spec.ts`, 19 pruebas × escritorio 1440×900 / móvil Pixel 7 412×924) **y el `styles.css` real** con fixtures propios (`e2e/real-styles.spec.ts` + `real-styles-fixture.html` / `real-styles-handoff-fixture.html`, en oscuro y claro): sticky único, barra sobre la navbar simulada, alturas táctiles, sin scroll horizontal, estado/progreso visible, `is-result-empty`, Entrega compacta y Ampliar/Girar con `container-type: normal`. Vitest sigue aparte con `tests/**/*.test.ts`.
+- **E2E Playwright**: `npm run e2e` cubre el mockup (`e2e/plugin.spec.ts`, 22 pruebas × escritorio 1440×900 / móvil **Pixel 9 360×732**) **y el `styles.css` real** con fixtures propios (`e2e/real-styles.spec.ts` + `real-styles-fixture.html` / `real-styles-handoff-fixture.html`, en oscuro y claro): sticky único, barra sobre la navbar simulada, alturas táctiles, sin scroll horizontal, estado/progreso visible, `is-result-empty`, Entrega compacta y Ampliar/Girar con `container-type: normal`. Dos pruebas nuevas de UX Pixel 9 auditan todas las vistas principales y la Entrega de guardia (vertical y girada): controles ≥36 px, sin superposiciones entre interactivos, cabecera en dos filas, Cama y cabecera sticky, scroll horizontal hasta Planes, menú ⋯ dentro de pantalla y sin errores JS. Vitest sigue aparte con `tests/**/*.test.ts`.
 - **Encabezado de la tabla separado del encabezado de la barra**: la fila `<thead>` usa `evolucion-handoff-headrow` (antes reutilizaba `evolucion-handoff-head`, que es `display:flex` y aplastaba los `<th>`).
-- **Entrega de guardia en móvil**: fila única con **Buscar** (cama, paciente y celdas editadas), **Generar**, **Word** y **⋯** (Regenerar todas, Copiar, WhatsApp, Nota y tamaño de letra). **← Volver** regresa a Evolución AI y **↻** se ve en móvil. **Ampliar** + **Girar** usan el viewport real (el `container-type` se desactiva durante pantalla completa y el arrastre de columnas sigue el eje girado). Cada fila tiene **Ir →** para abrir ese paciente en Evolución AI; no hay botón de regeneración por fila (sí **Regenerar todas** en ⋯).
+- **Entrega de guardia en móvil**: en pantallas angostas la cabecera se parte en dos filas limpias (fecha + estado arriba; **← Volver**, **↻** y **Ampliar** abajo) y la barra de acciones queda en una sola fila con **Buscar…**, **Generar**, **Word** y **⋯** (Regenerar todas, Copiar, WhatsApp, Nota y tamaño de letra). **← Volver** regresa a Evolución AI y **↻** se ve en móvil. **Ampliar** + **Girar** usan el viewport real (el `container-type` se desactiva durante pantalla completa, los controles pasan a 36 px y el arrastre de columnas sigue el eje girado). Cada fila tiene **Ir →** (40 px) para abrir ese paciente en Evolución AI; no hay botón de regeneración por fila (sí **Regenerar todas** en ⋯). La reserva de navbar de Obsidian se define fuera del `@container` (un elemento no puede consultar su propio container) y el root crece con el contenido para que el sticky superior siga fijo en todo el scroll.
 - Los borradores (texto pegado, columnas y fotos pendientes de cada cama) quedan en IndexedDB del dispositivo; **Limpiar** borra el de la cama activa y **Borrar** elimina la cama con sus fotos. Nunca se envían a ningún lado.
 
 ## Estructura
@@ -188,7 +188,7 @@ e2e/plugin.spec.ts         E2E Playwright del mockup (escritorio + móvil): proc
                            copiar/Nota .md/Word .doc/WhatsApp largo y corto), sin errores JS
 e2e/real-styles.spec.ts    E2E sobre el styles.css real con fixtures (mobile/desktop, dark/light): colisiones,
 e2e/real-styles-*.html     alturas táctiles, navbar reservada, Entrega compacta y container liberado
-playwright.config.ts       Proyectos desktop (1440×900) y mobile (Pixel 7, 412×924) + webServers (mockup 8123, raíz 8124)
+playwright.config.ts       Proyectos desktop (1440×900) y mobile (Pixel 9, 360×732) + webServers (mockup 8123, raíz 8124)
 Vitest solo corre `tests/**/*.test.ts` (excluye `e2e/` para no mezclar con Playwright)
 tests/ai.test.ts
 tests/core.test.ts
@@ -202,7 +202,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.9.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.9.1` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia

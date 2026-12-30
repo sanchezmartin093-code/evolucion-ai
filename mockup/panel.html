@@ -1308,11 +1308,11 @@
     .evolucion-thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .evolucion-thumb { width: auto; }
     .thumb-photo { height: 104px; }
-    .evolucion-thumb input[type="date"] { height: 40px; font-size: 14px; }
-    .evolucion-thumb-remove { width: 30px; height: 30px; font-size: 16px; top: 3px; right: 3px; }
+    .evolucion-thumb input[type="date"] { height: 40px; font-size: 16px; }
+    .evolucion-thumb-remove { width: 38px; height: 38px; font-size: 18px; top: 2px; right: 2px; }
     .evolucion-thumb-name { font-size: 12px; }
     .evolucion-limits-grid { grid-template-columns: 1fr; }
-    .evolucion-limits-reset { height: 30px; padding: 0 10px; font-size: 12px; }
+    .evolucion-limits-reset { height: 38px; padding: 0 12px; font-size: 12.5px; }
     .evolucion-limit-name { flex: 0 0 84px; font-size: 12px; }
     .evolucion-limit-input { width: 84px; height: 40px; font-size: 15px; }
     .evolucion-limit-unit { height: 40px; font-size: 12px; }
@@ -1342,7 +1342,7 @@
     .export-all-text { height: 380px; font-size: 12.5px; }
     .mock-card-actions button { height: 42px; padding: 0 14px; font-size: 13px; }
     .mock-card-actions button.mod-warning { height: 42px; padding: 0 14px; font-size: 13px; }
-    .mock-menu-item { padding: 11px 10px; font-size: 13px; }
+    .mock-menu-item { padding: 12px 10px; min-height: 42px; font-size: 13px; }
   }
 
   /* ---------- Mock de la vista Entrega de guardia (hoja compacta) ---------- */
@@ -1566,17 +1566,21 @@
     padding: 8px 10px;
     gap: 5px;
   }
-  .handoff-mock.is-rotated .handoff-mock-title { font-size: 12px; }
-  .handoff-mock.is-rotated .handoff-mock-head { align-items: center; }
+  .handoff-mock.is-rotated .handoff-mock-title { display: none; }
+  .handoff-mock.is-rotated .handoff-mock-head { flex-direction: row; align-items: center; justify-content: space-between; }
+  .handoff-mock.is-rotated .handoff-mock-headactions { flex-wrap: nowrap; justify-content: flex-start; }
   .handoff-mock.is-rotated .handoff-mock-actions { flex: 1 1 auto; flex-wrap: nowrap; }
-  .handoff-mock.is-rotated .handoff-mock-filter { flex: 1 1 70px; height: 28px; }
-  .handoff-mock.is-rotated .handoff-mock-btn { height: 28px; padding: 0 7px; font-size: 10px; }
-  .handoff-mock.is-rotated .hm-th { padding: 4px 5px; font-size: 8.5px; letter-spacing: 0.02em; }
-  .handoff-mock.is-rotated .hm-bed { padding: 4px 3px; gap: 2px; }
-  .handoff-mock.is-rotated .hm-name-input { font-size: 11px; padding: 1px 2px; }
-  .handoff-mock.is-rotated .hm-field { padding: 2px 3px; }
-  .handoff-mock.is-rotated .hm-cell { line-height: 1.32; padding: 2px 4px; min-height: 30px; }
-  .handoff-mock.is-rotated .handoff-mock-fontselect { height: 28px; font-size: 11px; }
+  .handoff-mock.is-rotated .handoff-mock-filter { flex: 1 1 70px; height: 36px; font-size: 14px; padding: 0 8px; }
+  .handoff-mock.is-rotated .handoff-mock-btn { height: 36px; padding: 0 9px; font-size: 12px; }
+  .handoff-mock.is-rotated .handoff-mock-headactions .handoff-mock-btn { height: 36px; padding: 0 9px; font-size: 12px; }
+  .handoff-mock.is-rotated .handoff-mock-chips { display: none; }
+  .handoff-mock.is-rotated .hm-th { padding: 7px 6px; font-size: 10px; letter-spacing: 0.01em; }
+  .handoff-mock.is-rotated .hm-bed { padding: 5px 4px; gap: 2px; }
+  .handoff-mock.is-rotated .hm-name-input { font-size: 12px; min-height: 36px; padding: 6px 4px; }
+  .handoff-mock.is-rotated .hm-open { height: 36px; min-width: 56px; padding: 0 8px; font-size: 12px; }
+  .handoff-mock.is-rotated .hm-field { padding: 3px 4px; }
+  .handoff-mock.is-rotated .hm-cell { line-height: 1.36; padding: 3px 5px; min-height: 34px; }
+  .handoff-mock.is-rotated .handoff-mock-fontselect { height: 36px; font-size: 12px; }
 
   @media (max-width: 760px) {
     .handoff-mock { padding: 0; align-items: stretch; justify-content: stretch; }
@@ -1591,30 +1595,30 @@
       box-shadow: none;
     }
     .handoff-mock-title { display: none; }
-    .handoff-mock-head { align-items: center; }
-    .handoff-mock-headactions { flex-wrap: nowrap; }
+    .handoff-mock-head { flex-direction: column; align-items: stretch; gap: 6px; }
+    .handoff-mock-headactions { flex-wrap: wrap; justify-content: flex-end; }
     .handoff-mock-actions { gap: 5px; width: 100%; }
-    .handoff-mock-filter { flex: 1 1 80px; min-width: 80px; height: 38px; font-size: 16px; padding: 0 10px; }
-    .handoff-mock-more { display: none; position: absolute; top: calc(100% + 5px); right: 0; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 190px; padding: 6px; background: var(--background-secondary); border: 1px solid #454545; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); }
+    .handoff-mock-filter { flex: 1 1 80px; min-width: 80px; height: 40px; font-size: 16px; padding: 0 10px; }
+    .handoff-mock-more { display: none; position: absolute; top: calc(100% + 5px); right: 0; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 200px; padding: 6px; background: var(--background-secondary); border: 1px solid #454545; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); }
     .handoff-mock-actions.is-menu-open .handoff-mock-more { display: flex; }
-    .handoff-mock-morebtn { display: inline-flex !important; min-width: 38px; height: 38px; font-size: 18px !important; line-height: 1; }
-    .handoff-mock-more .handoff-mock-btn { width: 100%; justify-content: flex-start; height: 42px; padding: 0 12px; font-size: 13px; }
-    .handoff-mock-more .handoff-mock-fontselect { width: 100%; height: 40px; font-size: 14px; }
-    .handoff-mock-btn { height: 38px; padding: 0 10px; font-size: 12.5px; }
-    .handoff-mock-btn.handoff-mock-iconbtn { width: 38px; padding: 0; font-size: 17px; }
-    .handoff-mock-headactions .handoff-mock-btn { height: 38px; padding: 0 10px; font-size: 12px; }
-    .handoff-mock-chip { height: 19px; padding: 0 7px; font-size: 10px; }
-    .hm-th { padding: 6px 4px; font-size: 10.5px; letter-spacing: 0.01em; line-height: 1.2; text-align: left; }
-    .hm-th:first-child { text-align: left; padding-left: 5px; }
-    .hm-bed { padding: 5px 4px; }
-    .hm-bed-inner { gap: 3px; }
-    .hm-name-input { font-size: 12.5px; padding: 3px 2px; text-align: left; }
-    .hm-open { height: 26px; padding: 0 6px; font-size: 10px; }
+    .handoff-mock-morebtn { display: inline-flex !important; min-width: 40px; height: 40px; font-size: 18px !important; line-height: 1; }
+    .handoff-mock-more .handoff-mock-btn { width: 100%; justify-content: flex-start; height: 44px; padding: 0 12px; font-size: 13.5px; }
+    .handoff-mock-more .handoff-mock-fontselect { width: 100%; height: 42px; font-size: 14px; }
+    .handoff-mock-btn { height: 40px; padding: 0 12px; font-size: 13px; }
+    .handoff-mock-btn.handoff-mock-iconbtn { width: 40px; padding: 0; font-size: 18px; }
+    .handoff-mock-headactions .handoff-mock-btn { height: 40px; padding: 0 12px; font-size: 12.5px; }
+    .handoff-mock-chip { height: 20px; padding: 0 7px; font-size: 10.5px; }
+    .hm-th { padding: 7px 5px; font-size: 11px; letter-spacing: 0.01em; line-height: 1.2; text-align: left; }
+    .hm-th:first-child { text-align: left; padding-left: 6px; }
+    .hm-bed { padding: 6px 5px; }
+    .hm-bed-inner { gap: 4px; }
+    .hm-name-input { font-size: 14px; min-height: 40px; padding: 8px 5px; text-align: left; }
+    .hm-open { height: 40px; min-width: 56px; padding: 0 8px; font-size: 12.5px; }
     .hm-field { padding: 3px 2px; }
     .hm-label { display: none; }
-    .hm-cell { line-height: 1.36; padding: 4px 3px; min-height: 36px; border: none; }
-    .hm-resizer { width: 22px; right: -11px; }
-    .handoff-mock-fontselect { height: 38px; font-size: 14px; }
+    .hm-cell { line-height: 1.36; padding: 5px 4px; min-height: 38px; font-size: max(12px, var(--handoff-mock-fs, 11px)); border: none; }
+    .hm-resizer { width: 24px; right: -12px; }
+    .handoff-mock-fontselect { height: 40px; font-size: 14px; }
   }
 </style>
 </head>
@@ -1944,7 +1948,7 @@
       </div>
     </div>
     <div class="handoff-mock-actions">
-      <input id="handoffMockFilter" class="handoff-mock-filter" type="search" placeholder="Buscar cama o paciente…" aria-label="Buscar cama o paciente" spellcheck="false" />
+      <input id="handoffMockFilter" class="handoff-mock-filter" type="search" placeholder="Buscar…" aria-label="Buscar cama, paciente o texto editado" spellcheck="false" />
       <button type="button" class="handoff-mock-btn mod-cta" id="handoffMockGen">Generar</button>
       <button type="button" class="handoff-mock-btn handoff-mock-word" id="handoffMockWord" title="Exportar a Word (.doc): A4 horizontal, márgenes estrechos, una hoja">Word</button>
       <button type="button" class="handoff-mock-btn handoff-mock-morebtn" id="handoffMockMore" title="Más acciones" aria-label="Más acciones" aria-haspopup="true" aria-expanded="false">⋯</button>
@@ -1969,6 +1973,6 @@
 
 <p class="mock-caption">Mockup interactivo móvil-first · En móvil: bloque superior fijo <b>Camas + Datos · DX · EVO · PLAN · Enviar</b>, acciones al pie sobre la navbar de Obsidian simulada, <b>Entrega de guardia</b> a pantalla completa con tabla alineada, <b>← Volver</b>, menú <b>⋯</b> (incluye <b>Regenerar todas</b>), y menús <b>⋯</b> / <b>Ronda ▾</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script src="app.js?v=0.9.0"></script>
+<script src="app.js?v=0.9.1"></script>
 </body>
 </html>

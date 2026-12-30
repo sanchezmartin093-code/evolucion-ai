@@ -2,7 +2,27 @@
 
 .evolucion-root {
   container-type: inline-size;
-  height: 100%;
+  height: auto;
+  min-height: 100%;
+}
+
+/* En Obsidian móvil la navbar flotante (píldora + botón +) está fija abajo.
+   Obsidian publica su geometría en --navbar-height y --navbar-bottom-offset;
+   reservamos exactamente eso (+ margen) para que la barra del plugin quede
+   siempre por encima y ningún botón quede tapado. Va fuera del @container
+   porque un elemento no puede consultar su propio container. */
+.evolucion-root {
+  --evolucion-navbar-reserve: 0px;
+}
+
+body.is-mobile .evolucion-root,
+body.is-phone .evolucion-root,
+.is-mobile .evolucion-root,
+.is-phone .evolucion-root {
+  --evolucion-navbar-reserve: calc(
+    var(--navbar-height, 64px) +
+      var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 12px))
+  );
 }
 
 .evolucion-root.is-handoff-expanded {
@@ -1466,11 +1486,11 @@
   }
 
   .evolucion-thumb-remove {
-    width: 30px;
-    height: 30px;
-    font-size: 16px;
-    top: 3px;
-    right: 3px;
+    width: 38px;
+    height: 38px;
+    font-size: 18px;
+    top: 2px;
+    right: 2px;
   }
 
   /* --- Límites --- */
@@ -1479,9 +1499,9 @@
   }
 
   .evolucion-limits-reset {
-    height: 30px;
-    padding: 0 10px;
-    font-size: 12px;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 12.5px;
   }
 
   .evolucion-limit-row {
@@ -1536,24 +1556,6 @@
     flex: 0 0 auto;
     padding: 0 12px;
     margin-left: auto;
-  }
-
-  /* En Obsidian móvil la navbar flotante (píldora + botón +) está fija abajo.
-     Obsidian publica su geometría en --navbar-height y --navbar-bottom-offset;
-     reservamos exactamente eso (+ margen) para que la barra del plugin quede
-     siempre por encima y ningún botón quede tapado. */
-  .evolucion-root {
-    --evolucion-navbar-reserve: 0px;
-  }
-
-  body.is-mobile .evolucion-root,
-  body.is-phone .evolucion-root,
-  .is-mobile .evolucion-root,
-  .is-phone .evolucion-root {
-    --evolucion-navbar-reserve: calc(
-      var(--navbar-height, 64px) +
-        var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 12px))
-    );
   }
 
   body.is-mobile .evolucion-shell,
@@ -2139,15 +2141,20 @@
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-filter {
   flex: 1 1 90px;
-  height: 28px;
-  font-size: 11px;
+  height: 36px;
+  font-size: 12px;
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-btn {
-  height: 28px;
-  padding: 0 7px;
-  font-size: 10.5px;
-  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-btn.evolucion-handoff-iconbtn {
+  width: 36px;
+  min-width: 36px;
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-btn svg {
@@ -2167,18 +2174,31 @@
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-th {
-  padding: 4px 5px;
-  font-size: 8.5px;
-  letter-spacing: 0.02em;
+  padding: 7px 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.01em;
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-bedcell {
-  padding: 4px;
+  padding: 5px;
   gap: 2px;
 }
 
+.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-bed-input {
+  min-height: 36px;
+  padding: 6px 5px;
+  font-size: 13px;
+}
+
+.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-open-row {
+  height: 36px;
+  min-width: 56px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-field {
-  padding: 2px 3px;
+  padding: 3px 4px;
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-label {
@@ -2187,13 +2207,13 @@
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-cell {
   min-height: 36px;
-  padding: 2px 4px;
-  line-height: 1.32;
+  padding: 3px 5px;
+  line-height: 1.36;
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-fontselect {
-  height: 28px;
-  font-size: 11px;
+  height: 36px;
+  font-size: 12px;
 }
 
 /* ---------- Móvil: hoja compacta de 5 columnas, sin scroll horizontal ---------- */
@@ -2216,13 +2236,20 @@
   }
 
   .evolucion-handoff-head {
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .evolucion-handoff-headactions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
 
   .evolucion-handoff-headactions .evolucion-handoff-btn {
-    height: 38px;
-    padding: 0 10px;
-    font-size: 12px;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 12.5px;
   }
 
   .evolucion-handoff-title {
@@ -2247,7 +2274,7 @@
   .evolucion-handoff-filter {
     flex: 1 1 90px;
     min-width: 90px;
-    height: 38px;
+    height: 40px;
     font-size: 16px;
     padding: 0 10px;
     border-radius: var(--radius-s);
@@ -2276,18 +2303,18 @@
 
   .evolucion-handoff-morebtn {
     display: inline-flex !important;
-    min-width: 38px;
-    height: 38px;
+    min-width: 40px;
+    height: 40px;
     font-size: 18px !important;
     line-height: 1;
   }
 
   .evolucion-handoff-more .evolucion-handoff-btn {
     width: 100%;
-    height: 42px;
+    height: 44px;
     justify-content: flex-start;
     padding: 0 12px;
-    font-size: 13px;
+    font-size: 13.5px;
     gap: 8px;
   }
 
@@ -2299,7 +2326,7 @@
 
   .evolucion-handoff-more .evolucion-handoff-fontselect {
     width: 100%;
-    height: 40px;
+    height: 42px;
     font-size: 14px;
   }
 
@@ -2312,9 +2339,9 @@
   }
 
   .evolucion-handoff-btn {
-    height: 38px;
-    padding: 0 10px;
-    font-size: 12.5px;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
     gap: 5px;
     border-radius: var(--radius-s);
   }
@@ -2333,8 +2360,8 @@
   }
 
   .evolucion-handoff-th {
-    padding: 6px 4px;
-    font-size: 10.5px;
+    padding: 7px 5px;
+    font-size: 11px;
     letter-spacing: 0.01em;
     line-height: 1.2;
     text-align: left;
@@ -2346,28 +2373,30 @@
   }
 
   .evolucion-handoff-bedcell {
-    padding: 5px 4px;
+    padding: 6px 5px;
   }
 
   .evolucion-handoff-bedcell-inner {
-    gap: 3px;
+    gap: 4px;
   }
 
   .evolucion-handoff-bed-input {
     margin: 0;
-    padding: 3px 2px;
-    font-size: 12.5px;
+    padding: 8px 5px;
+    min-height: 40px;
+    font-size: 14px;
     text-align: left;
   }
 
   .evolucion-handoff-open-row {
-    height: 26px;
-    padding: 0 6px;
-    font-size: 10px;
+    height: 40px;
+    min-width: 56px;
+    padding: 0 8px;
+    font-size: 12.5px;
   }
 
   .evolucion-handoff-btn.evolucion-handoff-iconbtn {
-    width: 38px;
+    width: 40px;
     padding: 0;
   }
 
@@ -2380,15 +2409,16 @@
   }
 
   .evolucion-handoff-cell {
-    min-height: 36px;
-    padding: 4px 3px;
+    min-height: 38px;
+    padding: 5px 4px;
+    font-size: max(12px, var(--evolucion-handoff-fs, 11px));
     line-height: 1.36;
     border: none;
     background: transparent;
   }
 
   .evolucion-handoff-fontselect {
-    height: 38px;
+    height: 40px;
     font-size: 14px;
     padding: 0 4px 0 8px;
   }
