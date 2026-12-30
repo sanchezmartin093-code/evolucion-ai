@@ -33,6 +33,7 @@ Each provider's own privacy policy, data retention, and training terms apply to 
 | Settings and preferences | `data.json` in the plugin folder (Obsidian plugin data) |
 | API keys | Obsidian **SecretStorage** (`app.secretStorage`), IDs `evolucion-ai-key-<provider>`; never written to `data.json` by v1.0.0+ |
 | Handoff font size (default 12 px), column widths, focus/advanced mode, remote consent host | `data.json` (plugin settings) |
+| Recorrida notes and Pendientes tags per bed | IndexedDB local draft (`beds` store; never sent to the AI or included in handoff/export output) |
 | Token usage counters and model cache | `data.json` |
 | Window/UI layout (Obsidian) | Obsidian's own workspace data |
 | Rendered chart/images | Obsidian cache |

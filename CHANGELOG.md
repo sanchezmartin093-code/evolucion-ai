@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 — 2026-12-30
+
+### Added
+- **Compact previous-evolutions box** in the **Datos** tab: a smaller boxed textarea with its own scroll and **Pegar / Paste**, **Copiar / Copy**, and **Cargar ejemplo / Load example** buttons. Pasting appends clipboard text with a confirmation notice; copying gives button feedback. Only this field is boxed; columns and plain text stay borderless and auto-growing.
+- **Recorrida (Ward round)** tab: per-bed free-text notes for decisions made during the medical round (new medications, consultations, requested tests…).
+- **Pendientes (Pending)** tab: per-bed tag-style checklist; add items with **Agregar / Add** or Enter, each tag has a square checkbox for **done / not done**, a remove (×) button, and a done/total counter.
+- Per-bed persistence for both new tabs in IndexedDB drafts (`BedRecord.recorrida` / `BedRecord.pendientes`); old records normalize on load, `isBedEmpty` accounts for them, and clear-bed resets them. They are local-only (not sent to the AI).
+- English translations, mockup parity, E2E coverage (copy/paste box, Recorrida/Pendientes per bed, pending toggle/remove, English labels, 44 px targets, real-CSS fixture stages, boxed input scroll) and unit tests for bed emptiness.
+
+### Changed
+- Mobile tab strip now shows seven tabs (**Datos · Recorrida · Pendientes · DX · EVO · PLAN · Enviar**) and scrolls horizontally on narrow screens; tab labels/buttons keep 44 px targets. On mobile the new tabs hide the input/results pane; on desktop both new panels appear below the results.
+- Docs (README EN/ES, WORKFLOW, DATA-AND-PRIVACY, DEVELOPMENT, PRIVACY, FAQ) updated; versions bumped to 1.7.0.
+
 ## 1.6.0 — 2026-12-30
 
 ### Added

@@ -87,6 +87,8 @@
         </div>
         <div class="evolucion-nav" role="tablist">
           <button type="button" class="evolucion-nav-btn" data-nav="entrada">Datos</button>
+          <button type="button" class="evolucion-nav-btn" data-nav="recorrida">Recorrida</button>
+          <button type="button" class="evolucion-nav-btn" data-nav="pendientes">Pendientes</button>
           <button type="button" class="evolucion-nav-btn" data-nav="diagnostico">DX<span class="evolucion-tab-dot"></span></button>
           <button type="button" class="evolucion-nav-btn is-active" data-nav="evolucion">EVO<span class="evolucion-tab-dot"></span></button>
           <button type="button" class="evolucion-nav-btn" data-nav="plan">PLAN<span class="evolucion-tab-dot"></span></button>
@@ -97,8 +99,28 @@
         <div class="evolucion-status" id="status" role="status" aria-live="polite" aria-atomic="true">Listo para revisar</div>
       </div>
       <div class="evolucion-input-wrap" id="inputWrap">
-        <p>Entrada (oculta en resultado).</p>
-        <textarea class="evolucion-input"></textarea>
+        <div class="evolucion-intro">
+          <div class="evolucion-heading">EVOLUCIONES PREVIAS</div>
+          <div class="evolucion-sub">Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.</div>
+        </div>
+        <div class="evolucion-patient">
+          <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
+          <input class="evolucion-patient-input" type="text" value="PÉREZ, JUAN" />
+        </div>
+        <div class="evolucion-prev-box" id="prevBox">
+          <div class="evolucion-prev-actions">
+            <button type="button" class="evolucion-prev-btn" id="inputPasteBtn">Pegar</button>
+            <button type="button" class="evolucion-prev-btn" id="inputCopyBtn">Copiar</button>
+            <button type="button" class="evolucion-prev-btn evolucion-intro-example" id="introExampleBtn">Cargar ejemplo</button>
+          </div>
+          <textarea class="evolucion-input" id="input">16/12: TAC control muestra mejoría del infiltrado. Continúa cefalosporina de 3ra + macrólido. Pasa a sala.
+11/12 guardia: ingreso x dolor torácico opresivo. Se interna en observación.
+15/12: lúcido, Glasgow 15/15, eupneico en aire ambiente. TA 118/65 FC 72. Diuresis 1.2 ml/kg/h. Eco: FEVI 45%, hipoquinesia anteroseptal. Lab: troponina I 0.8 (13/12) y 0.2 ng/ml (15/12); Hb 12.8; plaquetas 210k; leucocitos 12.400; PCR 85. Cr 1.1, urea 38, ionograma normal. Se suspende heparina → enoxaparina. Hemocultivos x2 sin desarrollo.
+12/12 guardia: ECG supradesnivel ST V1-V4. Troponina I 2.3 ng/ml. Código infarto. TAC tórax: infiltrado LID. Carga de antiagregados, heparina, atorvastatina 80 mg.
+14/12 UTI: afebril, TA 120/70, FC 78, sin vasoactivos. K 4.2, Cr 1.1.
+12/12 23:10 hemodinamia: lesión crítica DA, stent, sin complicaciones.
+13/12: mejoría del dolor, sin disnea. Crepitantes en base derecha. Abdomen blando. Herida femoral sin hematoma. Clopidogrel 75 mg.</textarea>
+        </div>
       </div>
       <div class="evolucion-output" id="output">
         <div class="evolucion-empty-state"><div class="evolucion-empty-title">Todavía no procesaste esta cama</div></div>
@@ -116,6 +138,31 @@
             <textarea class="evolucion-col-text">- PLAN DE PRUEBA</textarea>
           </div>
         </div>
+      </div>
+      <div class="evolucion-extra" id="extra">
+        <section class="evolucion-pane evolucion-recorrida-pane" id="recorridaPane" aria-label="Recorrida">
+          <div class="evolucion-pane-head">
+            <div class="evolucion-pane-title">RECORRIDA</div>
+            <div class="evolucion-pane-hint">Decisiones de la recorrida médica para esta cama.</div>
+          </div>
+          <textarea class="evolucion-recorrida" id="recorrida" aria-label="Recorrida médica">Agregar enoxaparina; solicitar ecografía abdominal.</textarea>
+        </section>
+        <section class="evolucion-pane evolucion-pendientes-pane" id="pendientesPane" aria-label="Pendientes">
+          <div class="evolucion-pane-head">
+            <div class="evolucion-pane-title">Pendientes</div>
+            <div class="evolucion-pane-hint">Agregá pendientes y marcá cada uno cuando esté hecho.</div>
+          </div>
+          <form class="evolucion-pending-form" id="pendingForm">
+            <input class="evolucion-pending-input" id="pendingInput" type="text" aria-label="Nuevo pendiente" />
+            <button type="submit" class="evolucion-pending-add" id="pendingAdd">Agregar</button>
+          </form>
+          <ul class="evolucion-pending-list" id="pendingList" aria-live="polite">
+            <li class="evolucion-pending-tag" data-pending-id="p1"><button type="button" class="evolucion-pending-check" role="checkbox" aria-checked="true" aria-label="Marcar como no hecho: Solicitar ecografía abdominal"></button><span class="evolucion-pending-text">Solicitar ecografía abdominal</span><button type="button" class="evolucion-pending-remove" aria-label="Quitar pendiente: Solicitar ecografía abdominal">×</button></li>
+            <li class="evolucion-pending-tag is-done" data-pending-id="p2"><button type="button" class="evolucion-pending-check" role="checkbox" aria-checked="true" aria-label="Marcar como no hecho: Interconsulta cardiología"></button><span class="evolucion-pending-text">Interconsulta cardiología</span><button type="button" class="evolucion-pending-remove" aria-label="Quitar pendiente: Interconsulta cardiología">×</button></li>
+          </ul>
+          <div class="evolucion-pending-empty" id="pendingEmpty">Sin pendientes.</div>
+          <div class="evolucion-pending-count" id="pendingCount">1 de 2 hechos</div>
+        </section>
       </div>
       <div class="fixture-filler" id="filler"></div>
       <div class="evolucion-mobile-bar" id="mobileBar">

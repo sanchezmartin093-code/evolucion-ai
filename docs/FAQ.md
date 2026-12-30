@@ -10,6 +10,8 @@
 
 **Does the plugin ask before sending data to a remote provider?** Yes. The first clinical send to a remote host (processing, handoff generation, shortening) opens a consent modal naming that host; acceptance is remembered per host (`remoteConsentHost`). Local/LAN/Ollama endpoints never show it. Settings also offers a **Privacy mode** choice: **Use cloud** (Gemini) or **Use local Ollama**.
 
+**Where do I write ward-round decisions and pending items?** Use the **Recorrida / Ward round** and **Pendientes / Pending** tabs. Both are per-bed and saved in local drafts (IndexedDB); they are not sent to the AI provider. In **Pendientes**, add an item and press **Agregar / Add** or Enter; each tag has a square checkbox for done/not done and a × to remove it.
+
 **Why did the top bar not collapse while I was typing?** Collapse pauses while an editable field has focus (keyboard open on mobile) and needs real scrollable content; it resumes after you leave the field and scroll. It uses hysteresis and a short cooldown to avoid flicker.
 
 **Why did the plugin reject my HTTP endpoint?** Remote clinical data must use HTTPS. HTTP is only allowed for localhost, private LAN ranges, `.local`, or hostname `ollama`. Use HTTPS or local Ollama.

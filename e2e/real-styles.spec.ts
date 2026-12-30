@@ -108,6 +108,48 @@ test.describe("styles.css real (fixture sin mockup)", () => {
         expect(h, `${sel} táctil (${theme})`).toBeGreaterThanOrEqual(43.5);
       }
       await expect(page.locator("#inputWrap")).toBeHidden();
+      // Recorrida / Pendientes panes switch by stage on mobile.
+      await page.locator("#shell").evaluate((el) => ((el as HTMLElement).dataset.stage = "recorrida"));
+      await expect(page.locator("#recorridaPane")).toBeVisible();
+      await expect(page.locator("#pendientesPane")).toBeHidden();
+      await expect(page.locator("#output")).toBeHidden();
+      await expect(page.locator("#inputWrap")).toBeHidden();
+      await page.locator("#shell").evaluate((el) => ((el as HTMLElement).dataset.stage = "pendientes"));
+      await expect(page.locator("#pendientesPane")).toBeVisible();
+      await expect(page.locator("#recorridaPane")).toBeHidden();
+      for (const sel of ["#pendingInput", "#pendingAdd", ".evolucion-pending-tag", ".evolucion-pending-check", ".evolucion-pending-remove"]) {
+        const h = (await page.locator(sel).first().boundingBox())!.height;
+        expect(h, `${sel} táctil (${theme})`).toBeGreaterThanOrEqual(43.5);
+      }
+      const pendingOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      );
+      expect(pendingOverflow, `sin scroll horizontal en Pendientes (${theme})`).toBe(true);
+      // Datos: the previous-evolutions input is a small boxed field that scrolls inside.
+      await page.locator("#shell").evaluate((el) => ((el as HTMLElement).dataset.stage = "cargar"));
+      await expect(page.locator("#prevBox")).toBeVisible();
+      const prev = await page.locator("#input").evaluate((el) => {
+        const ta = el as HTMLTextAreaElement;
+        const cs = getComputedStyle(ta);
+        return {
+          height: ta.getBoundingClientRect().height,
+          overflowY: cs.overflowY,
+          border: cs.borderTopWidth,
+          scrollHeight: ta.scrollHeight,
+          clientHeight: ta.clientHeight,
+        };
+      });
+      expect(prev.border).toBe("1px");
+      expect(prev.overflowY).toBe("auto");
+      expect(prev.height).toBeGreaterThanOrEqual(120);
+      expect(prev.height).toBeLessThanOrEqual(191);
+      expect(prev.scrollHeight).toBeGreaterThan(prev.clientHeight);
+      for (const sel of ["#inputPasteBtn", "#inputCopyBtn", "#introExampleBtn"]) {
+        const h = (await page.locator(sel).boundingBox())!.height;
+        expect(h, `${sel} táctil (${theme})`).toBeGreaterThanOrEqual(43.5);
+      }
+      await page.locator("#shell").evaluate((el) => ((el as HTMLElement).dataset.stage = "resultado"));
+      await page.locator("#status").scrollIntoViewIfNeeded();
       await expect(page.locator("#status")).toHaveAttribute("role", "status");
       await expect(page.locator("#status")).toHaveAttribute("aria-live", "polite");
       await expect(page.locator("#output")).toBeVisible();

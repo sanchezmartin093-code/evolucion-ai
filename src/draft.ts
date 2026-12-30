@@ -16,6 +16,12 @@ export interface BedNoteRef {
   attachmentPaths: string[];
 }
 
+export interface PendingItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
 export interface BedRecord {
   id: string;
   name: string;
@@ -23,6 +29,10 @@ export interface BedRecord {
   input: string;
   patient: string;
   columns: Columns;
+  /** Notas de la recorrida médica (decisiones del día). */
+  recorrida?: string;
+  /** Lista de pendientes con estado hecho/no hecho. */
+  pendientes?: PendingItem[];
   updatedAt: number;
   /** Last note written in the vault for this bed, so edits can update it in place. */
   note?: BedNoteRef;
@@ -63,6 +73,8 @@ export function createBed(name: string, order: number): BedRecord {
     input: "",
     patient: "",
     columns: { diagnostico: "", evolucion: "", plan: "" },
+    recorrida: "",
+    pendientes: [],
     updatedAt: Date.now(),
   };
 }
@@ -73,7 +85,9 @@ export function isBedEmpty(bed: BedRecord): boolean {
     !bed.patient.trim() &&
     !bed.columns.diagnostico.trim() &&
     !bed.columns.evolucion.trim() &&
-    !bed.columns.plan.trim()
+    !bed.columns.plan.trim() &&
+    !(bed.recorrida ?? "").trim() &&
+    !(bed.pendientes ?? []).some((item) => item.text.trim())
   );
 }
 

@@ -577,19 +577,38 @@
     color: var(--text-muted);
   }
 
-  .evolucion-intro-example {
-    align-self: flex-start;
+  .evolucion-prev-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px 10px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+  }
+
+  .evolucion-prev-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .evolucion-prev-btn {
     height: 30px;
-    margin-top: 4px;
-    padding: 0 12px;
+    padding: 0 11px;
     font-family: inherit;
     font-size: 11.5px;
     font-weight: 600;
     color: var(--text-normal);
-    background: var(--background-secondary);
+    background: var(--background-primary);
     border: 1px solid var(--background-modifier-border);
     border-radius: 999px;
     cursor: pointer;
+  }
+
+  .evolucion-prev-btn:hover {
+    background: var(--background-modifier-hover);
   }
 
   .evolucion-input::placeholder { color: #8a8a8a; opacity: 1; }
@@ -612,6 +631,162 @@
   }
 
   .evolucion-input:focus { border-color: var(--interactive-accent); outline: none; }
+
+  .evolucion-prev-box .evolucion-input {
+    height: 126px;
+    min-height: 88px;
+    max-height: 170px;
+    resize: vertical;
+    overflow-y: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background: var(--background-primary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .evolucion-prev-box .evolucion-input:focus { border-color: var(--interactive-accent); outline: none; }
+
+  /* ---------- Recorrida y pendientes ---------- */
+  .evolucion-extra {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .evolucion-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+  }
+  .evolucion-pane-head { display: flex; flex-direction: column; gap: 2px; }
+  .evolucion-pane-title { font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em; color: var(--text-normal); }
+  .evolucion-pane-hint { font-size: 11px; color: var(--text-muted); }
+  .evolucion-recorrida {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 100px;
+    max-height: 210px;
+    resize: vertical;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-normal);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+  }
+  .evolucion-recorrida:focus, .evolucion-pending-input:focus { border-color: var(--interactive-accent); outline: none; }
+  .evolucion-pending-form { display: flex; gap: 6px; }
+  .evolucion-pending-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--text-normal);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+  }
+  .evolucion-pending-add {
+    height: 34px;
+    padding: 0 12px;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-normal);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .evolucion-pending-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .evolucion-pending-list:empty { display: none; }
+  .evolucion-pending-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    min-height: 32px;
+    padding: 2px 4px 2px 2px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 999px;
+    background: var(--background-primary);
+    font-size: 12px;
+    color: var(--text-normal);
+  }
+  .evolucion-pending-tag.is-done { opacity: 0.72; }
+  .evolucion-pending-tag.is-done .evolucion-pending-text { text-decoration: line-through; }
+  .evolucion-pending-text { padding-right: 2px; overflow-wrap: anywhere; }
+  .evolucion-pending-check {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .evolucion-pending-check::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 16px;
+    height: 16px;
+    transform: translate(-50%, -50%);
+    border: 2px solid var(--text-muted);
+    border-radius: 5px;
+    background: var(--background-primary);
+  }
+  .evolucion-pending-check[aria-checked="true"]::before {
+    background: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+  }
+  .evolucion-pending-check[aria-checked="true"]::after {
+    content: "✓";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -54%);
+    color: var(--text-on-accent, #fff);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .evolucion-pending-remove {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .evolucion-pending-remove:hover { color: var(--text-error, #fb464c); }
+  .evolucion-pending-empty { font-size: 12px; color: var(--text-muted); }
+  .evolucion-pending-count { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .evolucion-pending-count:empty { display: none; }
 
   .evolucion-toolbar {
     display: flex;
@@ -1290,28 +1465,45 @@
     .evolucion-intro { display: flex; flex-direction: column; gap: 3px; }
     .evolucion-heading { font-size: 12px; letter-spacing: 0.04em; }
     .evolucion-sub { display: block; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
-    .evolucion-intro-example { height: 44px; padding: 0 14px; font-size: 12.5px; }
+    .evolucion-prev-box { padding: 8px; gap: 6px; }
+    .evolucion-prev-btn { height: 44px; padding: 0 14px; font-size: 12.5px; }
     .evolucion-patient { flex-direction: column; align-items: stretch; gap: 4px; }
     .evolucion-patient-label { font-size: 11px; }
     .evolucion-patient-input { height: 44px; font-size: 16px; padding: 0 10px; }
-    .evolucion-input {
-      height: auto;
-      min-height: 0;
-      overflow: hidden;
+    .evolucion-prev-box .evolucion-input {
+      height: 150px;
+      min-height: 120px;
+      max-height: 190px;
+      overflow-y: auto;
       resize: none;
-      border: none;
-      border-radius: 0;
-      background: transparent;
+      border: 1px solid var(--background-modifier-border);
+      border-radius: 6px;
+      background: var(--background-primary);
       box-shadow: none;
-      padding: 2px 0 8px;
+      padding: 8px 10px;
       font-size: 16px;
       line-height: 1.5;
     }
-    .evolucion-input:focus { border: none; outline: none; }
+    .evolucion-prev-box .evolucion-input:focus { border-color: var(--interactive-accent); outline: none; }
     .evolucion-status { font-size: 13px; }
     .evolucion-stop-btn { height: 44px; padding: 0 12px; font-size: 12.5px; }
     .evolucion-shell[data-stage="cargar"] .evolucion-output { display: none; }
     .evolucion-shell[data-stage="resultado"] .evolucion-input-wrap { display: none; }
+    .evolucion-shell[data-stage="recorrida"] .evolucion-input-wrap,
+    .evolucion-shell[data-stage="pendientes"] .evolucion-input-wrap,
+    .evolucion-shell[data-stage="recorrida"] .evolucion-output,
+    .evolucion-shell[data-stage="pendientes"] .evolucion-output { display: none; }
+    .evolucion-shell:not([data-stage="recorrida"]) .evolucion-recorrida-pane,
+    .evolucion-shell:not([data-stage="pendientes"]) .evolucion-pendientes-pane { display: none; }
+    .evolucion-extra { grid-template-columns: 1fr; gap: 8px; }
+    .evolucion-pane { padding: 8px 10px; gap: 6px; }
+    .evolucion-recorrida { min-height: 140px; max-height: none; font-size: 16px; }
+    .evolucion-pending-input { height: 44px; font-size: 16px; }
+    .evolucion-pending-add { height: 44px; padding: 0 14px; font-size: 12.5px; }
+    .evolucion-pending-tag { min-height: 44px; padding: 2px; font-size: 13px; border-radius: 12px; }
+    .evolucion-pending-check { width: 44px; height: 44px; }
+    .evolucion-pending-check::before { width: 18px; height: 18px; }
+    .evolucion-pending-remove { width: 44px; height: 44px; font-size: 18px; }
     .evolucion-feedback:has(> :not(.evolucion-hidden):not(:empty)) {
       padding: 6px 8px;
       border: 1px solid var(--background-modifier-border);
@@ -1324,18 +1516,22 @@
       position: static;
       padding: 0;
       background: transparent;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
     }
+    .evolucion-nav::-webkit-scrollbar { display: none; }
     .evolucion-nav-btn {
-      flex: 1 1 0;
-      min-width: 0;
+      flex: 0 0 auto;
+      min-width: 44px;
       height: 44px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 4px;
-      padding: 0 4px;
+      padding: 0 9px;
       font-family: inherit;
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-weight: 600;
       color: var(--text-muted);
       background: var(--background-secondary);
@@ -1840,6 +2036,8 @@
             </div>
             <div class="evolucion-nav" role="tablist" aria-label="Navegación de Evolución AI">
               <button type="button" class="evolucion-nav-btn is-active" data-nav="entrada" role="tab" title="Carga de datos: pegar notas y fotos" aria-label="Carga de datos: pegar notas y fotos"><span class="evolucion-nav-label">Datos</span></button>
+              <button type="button" class="evolucion-nav-btn" data-nav="recorrida" role="tab" title="Decisiones de la recorrida médica para esta cama." aria-label="Recorrida" aria-selected="false"><span class="evolucion-nav-label">Recorrida</span></button>
+              <button type="button" class="evolucion-nav-btn" data-nav="pendientes" role="tab" title="Agregá pendientes y marcá cada uno cuando esté hecho." aria-label="Pendientes" aria-selected="false"><span class="evolucion-nav-label">Pendientes</span></button>
               <button type="button" class="evolucion-nav-btn" data-nav="diagnostico" role="tab" title="Diagnóstico" aria-label="Diagnóstico" aria-selected="false"><span class="evolucion-nav-label">DX</span><span class="evolucion-tab-dot"></span></button>
               <button type="button" class="evolucion-nav-btn" data-nav="evolucion" role="tab" title="Evolución" aria-label="Evolución" aria-selected="false"><span class="evolucion-nav-label">EVO</span><span class="evolucion-tab-dot"></span></button>
               <button type="button" class="evolucion-nav-btn" data-nav="plan" role="tab" title="Plan" aria-label="Plan" aria-selected="false"><span class="evolucion-nav-label">PLAN</span><span class="evolucion-tab-dot"></span></button>
@@ -1860,13 +2058,19 @@
             <div class="evolucion-intro">
               <div class="evolucion-heading">EVOLUCIONES PREVIAS</div>
               <div class="evolucion-sub">Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.</div>
-              <button type="button" class="evolucion-intro-example" id="introExampleBtn" title="Cargar un caso de ejemplo con datos ficticios">Cargar ejemplo</button>
             </div>
             <div class="evolucion-patient">
               <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
               <input id="patientInput" class="evolucion-patient-input" type="text" spellcheck="false" placeholder="Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" aria-label="Paciente, cama o servicio" />
             </div>
-            <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas" placeholder="Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas."></textarea>
+            <div class="evolucion-prev-box" id="prevBox">
+              <div class="evolucion-prev-actions">
+                <button type="button" class="evolucion-prev-btn" id="inputPasteBtn" title="Pegar del portapapeles">Pegar</button>
+                <button type="button" class="evolucion-prev-btn" id="inputCopyBtn" title="Copiar evoluciones previas">Copiar</button>
+                <button type="button" class="evolucion-prev-btn evolucion-intro-example" id="introExampleBtn" title="Cargar un caso de ejemplo con datos ficticios">Cargar ejemplo</button>
+              </div>
+              <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas" placeholder="Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas."></textarea>
+            </div>
 
           <div class="evolucion-toolbar">
             <button type="button" id="processBtn" class="mod-cta">Procesar</button>
@@ -2006,6 +2210,29 @@
           </div>
           <textarea id="plainText" class="evolucion-plain-text" spellcheck="false" aria-label="Texto plano editable" placeholder="Acá aparece el texto plano; podés editarlo y se actualizan las columnas…"></textarea>
         </div>
+        </div>
+
+        <div class="evolucion-extra" id="extra">
+          <section class="evolucion-pane evolucion-recorrida-pane" aria-label="Recorrida">
+            <div class="evolucion-pane-head">
+              <div class="evolucion-pane-title">RECORRIDA</div>
+              <div class="evolucion-pane-hint">Decisiones de la recorrida médica para esta cama.</div>
+            </div>
+            <textarea id="recorrida" class="evolucion-recorrida" spellcheck="false" aria-label="Recorrida médica" placeholder="Anotá lo que se decide en la recorrida: nuevos medicamentos, interconsultas, estudios solicitados…"></textarea>
+          </section>
+          <section class="evolucion-pane evolucion-pendientes-pane" aria-label="Pendientes">
+            <div class="evolucion-pane-head">
+              <div class="evolucion-pane-title">Pendientes</div>
+              <div class="evolucion-pane-hint">Agregá pendientes y marcá cada uno cuando esté hecho.</div>
+            </div>
+            <form class="evolucion-pending-form" id="pendingForm">
+              <input id="pendingInput" class="evolucion-pending-input" type="text" spellcheck="false" placeholder="Nuevo pendiente: ej. solicitar ecografía…" aria-label="Nuevo pendiente" />
+              <button type="submit" class="evolucion-pending-add" id="pendingAdd">Agregar</button>
+            </form>
+            <ul class="evolucion-pending-list" id="pendingList" aria-live="polite"></ul>
+            <div class="evolucion-pending-empty" id="pendingEmpty">Sin pendientes.</div>
+            <div class="evolucion-pending-count" id="pendingCount"></div>
+          </section>
         </div>
 
         <div class="evolucion-mobile-bar" id="mobileBar" role="toolbar" aria-label="Acciones">
@@ -2167,7 +2394,7 @@
 
 <p class="mock-caption">Mockup interactivo móvil-first · En móvil: bloque superior fijo <b>Camas + Datos · DX · EVO · PLAN · Enviar</b>, acciones al pie sobre la navbar de Obsidian simulada, <b>Entrega de guardia</b> a pantalla completa con tabla alineada, <b>← Volver</b>, menú <b>⋯</b> (incluye <b>Regenerar todas</b>), y menús <b>⋯</b> / <b>Ronda ▾</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script src="i18n.js?v=1.6.0"></script>
-<script src="app.js?v=1.6.0"></script>
+<script src="i18n.js?v=1.7.0"></script>
+<script src="app.js?v=1.7.0"></script>
 </body>
 </html>

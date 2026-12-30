@@ -209,6 +209,8 @@
       fresh: b.fresh,
       evoShort: b.evoShort || "",
       saved: b.saved || "",
+      recorrida: "",
+      pendientes: [],
       result: {
         diagnostico: b.fresh.diagnostico,
         evolucion: b.fresh.evolucion,
@@ -235,6 +237,11 @@
   try { advancedMode = localStorage.getItem("evolucion-advanced-mode") === "1"; } catch (e) { advancedMode = false; }
   var inputEl = $("input");
   var patientEl = $("patientInput");
+  var recorridaEl = $("recorrida");
+  var pendingListEl = $("pendingList");
+  var pendingInputEl = $("pendingInput");
+  var pendingEmptyEl = $("pendingEmpty");
+  var pendingCountEl = $("pendingCount");
   var plainEl = $("plainText");
   var checklistEl = $("checklist");
   var statusEl = $("status");
@@ -308,13 +315,11 @@
     }
     if (el.getClientRects().length === 0) return;
     el.style.height = "auto";
-    var minHeight = el === inputEl && !el.value.trim() ? 112 : 24;
-    el.style.height = Math.max(el.scrollHeight, minHeight) + "px";
+    el.style.height = Math.max(el.scrollHeight, 24) + "px";
     el.style.overflowY = "hidden";
   }
 
   function autosizeFields() {
-    autosizeField(inputEl);
     autosizeField(plainEl);
     KEYS.forEach(function (key) { autosizeField(areaOf(key)); });
   }
@@ -334,7 +339,7 @@
   /* ---------- Etapas y pestañas ---------- */
 
   function syncNav() {
-    var active = stage === "cargar" ? "entrada" : resultTab;
+    var active = stage === "cargar" ? "entrada" : (stage === "recorrida" || stage === "pendientes") ? stage : resultTab;
     document.querySelectorAll(".evolucion-nav-btn").forEach(function (btn) {
       var on = btn.getAttribute("data-nav") === active;
       btn.classList.toggle("is-active", on);
@@ -830,6 +835,8 @@
       evolucion: areaOf("evolucion").value,
       plan: areaOf("plan").value
     };
+    if (recorridaEl) bed.recorrida = recorridaEl.value;
+    if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
   }
 
   function loadBedToDom() {
@@ -837,6 +844,10 @@
     if (!bed) return;
     inputEl.value = bed.input;
     patientEl.value = bed.patient;
+    if (typeof bed.recorrida !== "string") bed.recorrida = "";
+    if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
+    if (recorridaEl) recorridaEl.value = bed.recorrida;
+    renderPendientes();
     KEYS.forEach(function (key) {
       areaOf(key).value = bed.result[key] || "";
       markCopied(key, false);
@@ -881,6 +892,8 @@
       fresh: NEW_BED_FRESH,
       evoShort: "",
       saved: "",
+      recorrida: "",
+      pendientes: [],
       result: { diagnostico: "", evolucion: "", plan: "" },
       processedSig: null
     });
@@ -1093,6 +1106,10 @@
     if (!bed) return;
     inputEl.value = "";
     patientEl.value = "";
+    if (recorridaEl) recorridaEl.value = "";
+    bed.recorrida = "";
+    bed.pendientes = [];
+    renderPendientes();
     thumbsEl.innerHTML = "";
     KEYS.forEach(function (key) { areaOf(key).value = ""; markCopied(key, false); });
     savedEl.style.display = "none";
@@ -1999,6 +2016,10 @@
         setStage("cargar");
         return;
       }
+      if (nav === "recorrida" || nav === "pendientes") {
+        setStage(nav);
+        return;
+      }
       setResultTab(nav);
       setStage("resultado");
     });
@@ -2468,6 +2489,110 @@
   window.addEventListener("resize", function () { expandMainBars(); });
   if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { expandMainBars(); });
 
+  function flashPrevButton(btn, original) {
+    if (!btn) return;
+    btn.textContent = T("¡Copiado!");
+    if (btn.__flashTimer) clearTimeout(btn.__flashTimer);
+    btn.__flashTimer = setTimeout(function () {
+      btn.textContent = T(original);
+      btn.__flashTimer = null;
+    }, 1500);
+  }
+
+  async function pasteInputFromClipboard() {
+    var text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch (e) {
+      showToast(T("No se pudo leer el portapapeles. Copia el texto y pégalo en el panel de Evolución AI."));
+      return;
+    }
+    if (!text || !text.trim()) {
+      showToast(T("El portapapeles está vacío."));
+      return;
+    }
+    var cur = inputEl.value;
+    inputEl.value = cur.trim() ? cur.replace(/\s+$/, "") + "\n" + text : text;
+    inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    inputEl.focus();
+    try { inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length); } catch (e) { /* ignore */ }
+    inputEl.scrollTop = inputEl.scrollHeight;
+    showToast(T("Pegado ✓"));
+  }
+
+  async function copyInputText() {
+    if (!inputEl.value.trim()) {
+      showToast(T("No hay datos para copiar."));
+      return;
+    }
+    var btn = $("inputCopyBtn");
+    try {
+      await navigator.clipboard.writeText(inputEl.value);
+      flashPrevButton(btn, "Copiar");
+    } catch (e) {
+      showToast(T("No se pudo copiar automáticamente. Selecciona el texto y copialo a mano."));
+    }
+  }
+
+  function renderPendientes() {
+    if (!pendingListEl) return;
+    var bed = beds[activeBed];
+    var items = bed && Array.isArray(bed.pendientes) ? bed.pendientes : [];
+    pendingListEl.innerHTML = "";
+    items.forEach(function (item) {
+      var tag = document.createElement("li");
+      tag.className = "evolucion-pending-tag" + (item.done ? " is-done" : "");
+      tag.setAttribute("data-pending-id", item.id);
+      var check = document.createElement("button");
+      check.type = "button";
+      check.className = "evolucion-pending-check";
+      check.setAttribute("role", "checkbox");
+      check.setAttribute("aria-checked", item.done ? "true" : "false");
+      check.setAttribute("aria-label", item.done ? TF("Marcar como no hecho: {text}", { text: item.text }) : TF("Marcar como hecho: {text}", { text: item.text }));
+      tag.appendChild(check);
+      var span = document.createElement("span");
+      span.className = "evolucion-pending-text";
+      span.textContent = item.text;
+      tag.appendChild(span);
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "evolucion-pending-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", TF("Quitar pendiente: {text}", { text: item.text }));
+      tag.appendChild(remove);
+      pendingListEl.appendChild(tag);
+    });
+    if (pendingEmptyEl) pendingEmptyEl.style.display = items.length ? "none" : "";
+    if (pendingCountEl) {
+      if (items.length) {
+        var done = items.filter(function (item) { return item.done; }).length;
+        pendingCountEl.textContent = TF("{done} de {total} hechos", { done: done, total: items.length });
+      } else {
+        pendingCountEl.textContent = "";
+      }
+    }
+  }
+
+  function addPending() {
+    if (!pendingInputEl) return;
+    var text = pendingInputEl.value.trim();
+    if (!text) {
+      showToast(T("Escribí un pendiente para agregarlo."));
+      return;
+    }
+    var bed = beds[activeBed];
+    if (!bed) return;
+    if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
+    bed.pendientes.push({
+      id: "p-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+      text: text,
+      done: false
+    });
+    pendingInputEl.value = "";
+    renderPendientes();
+    showToast(T("Pendiente agregado."));
+  }
+
   function loadDemoIntoActive() {
     if (busy) return;
     var bed = beds[activeBed];
@@ -2484,6 +2609,38 @@
   }
   var introExampleBtn = $("introExampleBtn");
   if (introExampleBtn) introExampleBtn.addEventListener("click", loadDemoIntoActive);
+  var inputPasteBtn = $("inputPasteBtn");
+  if (inputPasteBtn) inputPasteBtn.addEventListener("click", function () { void pasteInputFromClipboard(); });
+  var inputCopyBtn = $("inputCopyBtn");
+  if (inputCopyBtn) inputCopyBtn.addEventListener("click", function () { void copyInputText(); });
+  if (recorridaEl) recorridaEl.addEventListener("input", function () {
+    var bed = beds[activeBed];
+    if (bed) bed.recorrida = recorridaEl.value;
+  });
+  var pendingForm = $("pendingForm");
+  if (pendingForm) pendingForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    addPending();
+  });
+  if (pendingListEl) pendingListEl.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var tag = target.closest(".evolucion-pending-tag");
+    if (!tag) return;
+    var id = tag.getAttribute("data-pending-id");
+    var bed = beds[activeBed];
+    if (!id || !bed || !Array.isArray(bed.pendientes)) return;
+    if (target.closest(".evolucion-pending-check")) {
+      var item = bed.pendientes.find(function (entry) { return entry.id === id; });
+      if (!item) return;
+      item.done = !item.done;
+      renderPendientes();
+    } else if (target.closest(".evolucion-pending-remove")) {
+      bed.pendientes = bed.pendientes.filter(function (entry) { return entry.id !== id; });
+      renderPendientes();
+      showToast(T("Pendiente eliminado."));
+    }
+  });
 
   /* ---------- Inicio ---------- */
 

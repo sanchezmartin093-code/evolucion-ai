@@ -403,6 +403,11 @@ describe("beds helpers", () => {
     expect(isBedEmpty({ ...bed, input: "algo" })).toBe(false);
     expect(isBedEmpty({ ...bed, patient: "Pérez" })).toBe(false);
     expect(isBedEmpty({ ...bed, columns: { ...bed.columns, plan: "- x" } })).toBe(false);
+    expect(bed.recorrida).toBe("");
+    expect(bed.pendientes).toEqual([]);
+    expect(isBedEmpty({ ...bed, recorrida: "Agregar enoxaparina" })).toBe(false);
+    expect(isBedEmpty({ ...bed, pendientes: [{ id: "p1", text: "Solicitar eco", done: false }] })).toBe(false);
+    expect(isBedEmpty({ ...bed, pendientes: [{ id: "p1", text: "  ", done: true }] })).toBe(true);
   });
 
   it("names the next bed C<n> after the highest C number", () => {

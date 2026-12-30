@@ -4,7 +4,7 @@
 
 **Desktop and mobile share the same data model.** On mobile the layout is optimized for a 360–412 px viewport:
 
-- **Sticky top block**: bed chips + **Menú ▾ / Menu ▾** + five tabs (**Datos/Data · DX · EVO · PLAN · Enviar/Send**). It **auto-collapses** when scrolling down (slide-up transition) to give more room to the text/data and returns when scrolling up or back near the top.
+- **Sticky top block**: bed chips + **Menú ▾ / Menu ▾** + five tabs (**Datos/Data · Recorrida/Ward round · Pendientes/Pending · DX · EVO · PLAN · Enviar/Send**; the tab strip scrolls horizontally on narrow screens). It **auto-collapses** when scrolling down (slide-up transition) to give more room to the text/data and returns when scrolling up or back near the top.
 - **Bottom action bar** (mobile): stage-specific actions plus **Entrega / Handoff**, positioned above Obsidian's floating navbar using its real geometry (`--navbar-height`, `--navbar-bottom-offset`).
 - **Focus mode** (default): daily actions only; less frequent actions appear after enabling **Modo avanzado / Advanced mode** in the menu.
 - **Settings** hold the model, active template, UI language, limits, and integrations.
@@ -30,7 +30,7 @@ Each chip shows a status dot: grey/empty, amber (pending or edited since process
 ## Input (Datos / Data)
 
 - Patient/bed/service label (optional; updates the chip label).
-- Main text area for pasted progress notes, lab reports, discharge summaries, etc. On mobile it is borderless and integrated in the view: a compact **EVOLUCIONES PREVIAS / PREVIOUS EVOLUTIONS** heading, a helper line (**Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas / Copy and paste the previous evolution data here, or load the previous evolution data**), an empty-field placeholder with the same instruction, and a **Cargar ejemplo / Load example** button that fills the active bed with the fictional demo case. The text auto-grows to its full length with no inner scroll, and the page scrolls with one finger.
+- Main text area for pasted progress notes, lab reports, discharge summaries, etc. In the **Datos / Data** tab it is a compact boxed field under the **EVOLUCIONES PREVIAS / PREVIOUS EVOLUTIONS** heading, with a helper line (**Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas / Copy and paste the previous evolution data here, or load the previous evolution data**), an empty-field placeholder with the same instruction, and a toolbar with **Pegar / Paste** (appends clipboard text; confirms with a notice), **Copiar / Copy**, and **Cargar ejemplo / Load example** (fills the active bed with the fictional demo case). The textarea has its own scroll (about 150 px tall on mobile) and does not grow without limit; only this field is boxed.
 - Main action: **Procesar / Process** (desktop toolbar or mobile bottom bar).
 - **Fotos · N / Photos · N** opens the gallery/file picker (not the camera). Each photo can get a study date. Photos are compressed locally before storage/upload.
 - **Límites de texto / Text limits** (advanced): per-column unit (characters or words) and maximum; 0 = no limit. Changing limits updates counters immediately.
@@ -63,6 +63,8 @@ Sends the active bed's text, patient label, images, and template instructions to
 - Each column has a title (configurable in Settings), a live counter (`count / limit unit · remaining/over`), an editable textarea, and a **Copiar / Copy** button (`Copiado ✓ / Copied ✓` persists until edited or reprocessed). On mobile the column wrapper and textarea have no borders/background cards and no inner scroll: text is embedded directly in the app and grows to its full length, so you read it with the single page scroll while the top and bottom bars collapse out of the way.
 - On mobile only the active column is shown; the column header Copy button is hidden in favor of the bottom bar **Copiar / Copy**.
 - **Acortar / Shorten** appears when any column exceeds its limit; it asks the model to shorten only the over-limit columns while keeping diagnoses, dates, abnormal values, drugs, and doses.
+- **Recorrida / Ward round**: per-bed free-text notes for decisions made on the round (new medications, consultations, requested tests, etc.). Saved automatically in the bed draft (IndexedDB).
+- **Pendientes / Pending**: per-bed tag-style checklist. Type an item and press **Agregar / Add** (or Enter); each tag has a square checkbox to toggle **done / not done** and a × to remove it, plus a done/total counter. Saved per bed in IndexedDB.
 - **Enviar / Send** shows the review checklist (collapsible) and the plain-text editor (borderless, auto-growing, no inner scroll on mobile). Editing the plain text syncs back to the three columns and the patient label. The old full-screen **Expand** button was removed because the plain text now expands in place.
 - **Enviar actions**: **Copiar todo / Copy all**, **Compartir / Share** (OS share sheet), **WhatsApp** (`wa.me`, with `–` bullets), **Correo / Email** (`mailto:`). On mobile the bottom bar also exposes compact **WhatsApp** and **Email** icon buttons next to **Copiar / Copy** for one-tap sharing. Texts over ~2,000 characters are never silently truncated: the plugin tries the share sheet or copies the text with a warning.
 

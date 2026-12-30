@@ -61,14 +61,15 @@ The plugin bundle has **zero runtime dependencies**; the only external import is
 
 - **Never store API keys in `data.json`**. `settingsForStorage()` removes `apiKey`/`providerKeys`; `main.loadSettings()` migrates legacy keys into `app.secretStorage` and removes them from `data.json`.
 - UI preferences (`language`, `advancedMode`, `handoffFontSize` — default 12, `handoffColWidths`, `remoteConsentHost` — lowercase host accepted for remote clinical sends) live in settings, not `localStorage`.
-- IndexedDB (`evolucion-ai`, version 2) stores drafts/images only; document the schema when changing.
+- IndexedDB (`evolucion-ai`, version 2) stores drafts/images only; document the schema when changing. `BedRecord` includes optional `recorrida` (string) and `pendientes` (`{ id, text, done }[]`); old records are normalized on load and `isBedEmpty` accounts for both. The **Recorrida** and **Pendientes** tabs are local-only: they do not enter the AI prompt, handoff table, notes, or clipboard output.
 - No Node/Electron APIs in `src/`; no telemetry/eval/dynamic code loading.
 
 ## Testing
 
 - **Vitest** pure logic tests in `tests/`: `core`, `ai`, `pipeline`, `guardians`, `handoff` (includes docx/ZIP/XML checks), `notes`, `templates`, `settingsModel`/settings helpers, `i18n` (language resolution + all `tr`/`tf` keys present), `interaction` (`ScrollCollapseController` hysteresis/cooldown/focus guard, editable detection, auto-grow helpers).
+- **Tabs/stages**: `Stage = "cargar" | "resultado" | "recorrida" | "pendientes"` and `NavTab` adds `recorrida`/`pendientes`. On mobile each stage shows only its pane (`.evolucion-extra` panes are stage-gated); on desktop the `.evolucion-extra` grid is always visible below the results. The **Datos** input lives in `.evolucion-prev-box` and is intentionally a fixed-height inner-scroll box; columns/plain text stay auto-growing and borderless (do not remove the input from `autosizeFields` without reading `e2e/plugin.spec.ts`).
 - **Playwright**:
-  - `e2e/plugin.spec.ts`: mockup UI tests on desktop 1440×900 and Pixel 9 360×732: load, process, tabs, plain text sync, copy, beds, new day, pending/export, limits, shorten, no key, share, stop queue, handoff (alignment, fullscreen/rotate, compact menus, filter, columns, .docx, WhatsApp length fallbacks), Pixel 9 touch/overlap audits, English UI (`?lang=en`).
+  - `e2e/plugin.spec.ts`: mockup UI tests on desktop 1440×900 and Pixel 9 360×732: load, process, tabs, plain text sync, copy, beds, new day, pending/export, limits, shorten, no key, share, stop queue, handoff (alignment, fullscreen/rotate, compact menus, filter, columns, .docx, WhatsApp length fallbacks), Pixel 9 touch/overlap audits, previous-evolutions box copy/paste, Recorrida/Pendientes per-bed behavior, English UI (`?lang=en`).
   - `e2e/real-styles.spec.ts` + fixtures: loads the real `styles.css` at 1440×900 and Pixel 9, dark/light, asserts sticky topbar, navbar reserve, touch sizes (≥44 px, 40 px rotated), visible keyboard focus ring, WCAG AA text contrast in dark/light, `aria-live` status, no horizontal overflow, handoff mobile layout and fullscreen container release.
 - Run `npm run typecheck && npm test && npm run build && npm run e2e` before a PR (CI runs the same).
 

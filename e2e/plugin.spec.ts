@@ -244,6 +244,10 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#barHandoff")).toHaveText("Handoff");
     await expect(page.locator("#handoffBtn")).toHaveText("Ward handoff");
     await expect(page.locator("#introExampleBtn")).toHaveText("Load example");
+    await expect(page.locator("#inputPasteBtn")).toHaveText("Paste");
+    await expect(page.locator("#inputCopyBtn")).toHaveText("Copy");
+    await expect(page.locator('.evolucion-nav-btn[data-nav="recorrida"]')).toHaveText("Ward round");
+    await expect(page.locator('.evolucion-nav-btn[data-nav="pendientes"]')).toHaveText("Pending");
     await expect(page.locator(".evolucion-heading")).toHaveText("PREVIOUS EVOLUTIONS");
 
     await clickVisible(page, ["#barProcess", "#processBtn"]);
@@ -825,7 +829,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     }
   });
 
-  test("móvil: textos embebidos sin cajas ni scroll interno (entrada, columnas, texto plano)", async ({ page }) => {
+  test("móvil: caja compacta para evoluciones previas y resto embebido sin scroll interno", async ({ page }) => {
     test.skip(!isMobile(page), "solo aplica a móvil");
     const styleOf = async (selector: string) =>
       page.evaluate((sel) => {
@@ -842,20 +846,23 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
           height: el.getBoundingClientRect().height,
         };
       }, selector);
-    await expect
-      .poll(async () => {
-        const s = await styleOf("#input");
-        return s.scrollH <= s.clientH + 2;
-      })
-      .toBe(true);
+    // Datos: the previous-evolutions input is a small boxed field with its own scroll.
     const input = await styleOf("#input");
-    expect(input.border).toBe("0px");
-    expect(input.borderBottom).toBe("0px");
-    expect(input.bg).toBe("rgba(0, 0, 0, 0)");
-    expect(input.radius).toBe("0px");
-    expect(input.overflowY).toBe("hidden");
-    expect(input.scrollH).toBeLessThanOrEqual(input.clientH + 2);
-    expect(input.height).toBeGreaterThan(150); // grows with the pasted note instead of scrolling inside
+    expect(Number.parseFloat(input.border)).toBeGreaterThan(0);
+    expect(Number.parseFloat(input.borderBottom)).toBeGreaterThan(0);
+    expect(input.bg).not.toBe("rgba(0, 0, 0, 0)");
+    expect(Number.parseFloat(input.radius)).toBeGreaterThan(0);
+    expect(input.overflowY).toBe("auto");
+    expect(input.height).toBeGreaterThanOrEqual(120);
+    expect(input.height).toBeLessThanOrEqual(191);
+    expect(input.scrollH).toBeGreaterThan(input.clientH);
+    await expect(page.locator("#prevBox")).toBeVisible();
+    await expect(page.locator("#prevBox #input")).toBeVisible();
+    await expect(page.locator("#prevBox #inputPasteBtn")).toBeVisible();
+    await expect(page.locator("#prevBox #inputCopyBtn")).toBeVisible();
+    await expect(page.locator("#prevBox #introExampleBtn")).toBeVisible();
+    await expect(page.locator("#inputPasteBtn")).toHaveText("Pegar");
+    await expect(page.locator("#inputCopyBtn")).toHaveText("Copiar");
     await expect(page.locator(".evolucion-heading")).toBeVisible();
     await expect(page.locator(".evolucion-heading")).toHaveText("EVOLUCIONES PREVIAS");
     await expect(page.locator(".evolucion-sub")).toBeVisible();
@@ -868,7 +875,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       "placeholder",
       "Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.",
     );
-    await expect(page.locator(".evolucion-input")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     await processActive(page);
     await expect(page.locator('.evolucion-col[data-column="evolucion"]')).toBeVisible();
@@ -916,12 +922,117 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#input")).toHaveValue(/16\/12: TAC control/);
     await expect(page.locator("#patientInput")).toHaveValue(/PÉREZ, JUAN/);
     if (isMobile(page)) {
-      await expect
-        .poll(async () =>
-          page.locator("#input").evaluate((el) => (el as HTMLTextAreaElement).scrollHeight <= el.clientHeight + 2 && el.clientHeight > 150),
-        )
-        .toBe(true);
+      const box = await page.locator("#input").evaluate((el) => {
+        const textarea = el as HTMLTextAreaElement;
+        return {
+          height: textarea.getBoundingClientRect().height,
+          scrollHeight: textarea.scrollHeight,
+          clientHeight: textarea.clientHeight,
+          overflowY: getComputedStyle(textarea).overflowY,
+        };
+      });
+      expect(box.height).toBeGreaterThanOrEqual(120);
+      expect(box.height).toBeLessThanOrEqual(191);
+      expect(box.overflowY).toBe("auto");
+      expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);
     }
+  });
+
+  test("Datos: la caja de evoluciones previas copia, pega y carga ejemplo", async ({ page }) => {
+    const initial = await page.locator("#input").inputValue();
+    await page.locator("#inputCopyBtn").click();
+    await expect.poll(() => readClipboard(page)).toBe(initial);
+    await expect(page.locator("#inputCopyBtn")).toHaveText("¡Copiado!");
+    await expect(page.locator("#inputCopyBtn")).toHaveText("Copiar", { timeout: 3000 });
+
+    await page.evaluate(() => navigator.clipboard.writeText("16/12: línea pegada desde el portapapeles."));
+    await page.locator("#inputPasteBtn").click();
+    await expect(page.locator("#input")).toHaveValue(/Clopidogrel 75 mg\.\n16\/12: línea pegada desde el portapapeles\.$/);
+    await expect(page.locator("#toast")).toContainText("Pegado ✓");
+
+    // El botón Copiar ahora copia también lo pegado.
+    await page.locator("#inputCopyBtn").click();
+    await expect.poll(() => readClipboard(page)).toContain("línea pegada desde el portapapeles.");
+
+    // Pegar con el campo vacío reemplaza sin dejar salto inicial.
+    await page.locator("#input").fill("");
+    await page.evaluate(() => navigator.clipboard.writeText("Nota única pegada."));
+    await page.locator("#inputPasteBtn").click();
+    await expect(page.locator("#input")).toHaveValue("Nota única pegada.");
+    await expect(page.locator("#prevBox .evolucion-input")).toBeVisible();
+  });
+
+  test("Recorrida y Pendientes: notas y tags por cama con hecho/no hecho", async ({ page }) => {
+    const openExtra = async (tab: "recorrida" | "pendientes"): Promise<void> => {
+      if (isMobile(page)) await showTab(page, tab);
+    };
+    const openBed = async (index: number): Promise<void> => {
+      await page.locator(`.evolucion-bed[data-bed-idx="${index}"]`).click();
+    };
+
+    // Recorrida: free text per bed.
+    await openExtra("recorrida");
+    await expect(page.locator(".evolucion-recorrida-pane")).toBeVisible();
+    if (isMobile(page)) {
+      await expect(page.locator("#inputWrap")).toBeHidden();
+      await expect(page.locator("#output")).toBeHidden();
+    }
+    await page.locator("#recorrida").fill("Agregar enoxaparina. Solicitar ecografía abdominal. Interconsulta cardiología.");
+    await expect(page.locator("#recorrida")).toHaveValue(/Agregar enoxaparina/);
+
+    // Pendientes: add with button and Enter, tags with checkbox.
+    await openExtra("pendientes");
+    await expect(page.locator(".evolucion-pendientes-pane")).toBeVisible();
+    await expect(page.locator("#pendingEmpty")).toBeVisible();
+    await expect(page.locator("#pendingList .evolucion-pending-tag")).toHaveCount(0);
+    await page.locator("#pendingInput").fill("Solicitar ecografía abdominal");
+    await page.locator("#pendingAdd").click();
+    await page.locator("#pendingInput").fill("Interconsulta cardiología");
+    await page.locator("#pendingInput").press("Enter");
+    await expect(page.locator("#pendingInput")).toHaveValue("");
+    const tags = page.locator("#pendingList .evolucion-pending-tag");
+    await expect(tags).toHaveCount(2);
+    await expect(tags.nth(0)).toContainText("Solicitar ecografía abdominal");
+    await expect(tags.nth(1)).toContainText("Interconsulta cardiología");
+    await expect(page.locator("#pendingCount")).toHaveText("0 de 2 hechos");
+    await expect(page.locator("#pendingEmpty")).toBeHidden();
+    const check0 = tags.nth(0).locator(".evolucion-pending-check");
+    await expect(check0).toHaveAttribute("role", "checkbox");
+    await expect(check0).toHaveAttribute("aria-checked", "false");
+    await check0.click();
+    await expect(tags.nth(0)).toHaveClass(/is-done/);
+    await expect(check0).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("#pendingCount")).toHaveText("1 de 2 hechos");
+    await tags.nth(0).locator(".evolucion-pending-check").click();
+    await expect(tags.nth(0)).not.toHaveClass(/is-done/);
+    await expect(page.locator("#pendingCount")).toHaveText("0 de 2 hechos");
+    await tags.nth(0).locator(".evolucion-pending-check").click();
+    await tags.nth(1).locator(".evolucion-pending-remove").click();
+    await expect(tags).toHaveCount(1);
+    await expect(tags.nth(0)).toHaveClass(/is-done/);
+    await expect(page.locator("#pendingCount")).toHaveText("1 de 1 hechos");
+
+    // Switching beds keeps each bed's own data.
+    await openBed(1);
+    await expect(page.locator("#pendingList .evolucion-pending-tag")).toHaveCount(0);
+    await expect(page.locator("#pendingEmpty")).toBeVisible();
+    await openExtra("recorrida");
+    await expect(page.locator("#recorrida")).toHaveValue("");
+    await page.locator("#recorrida").fill("C2: controlar laboratorio y diuresis.");
+    await openExtra("pendientes");
+    await page.locator("#pendingInput").fill("Controlar laboratorio");
+    await page.locator("#pendingAdd").click();
+    await expect(tags).toHaveCount(1);
+    await expect(tags.nth(0)).toContainText("Controlar laboratorio");
+    await expect(tags.nth(0)).not.toHaveClass(/is-done/);
+
+    await openBed(0);
+    await openExtra("pendientes");
+    await expect(tags).toHaveCount(1);
+    await expect(tags.nth(0)).toContainText("Solicitar ecografía abdominal");
+    await expect(tags.nth(0)).toHaveClass(/is-done/);
+    await openExtra("recorrida");
+    await expect(page.locator("#recorrida")).toHaveValue(/Agregar enoxaparina/);
   });
 
   test("móvil: escribir pausa el colapso por scroll (teclado abierto) y se reanuda al salir", async ({ page }) => {
@@ -1059,9 +1170,23 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     // Datos (cargar)
     await audit("Datos");
     await hit("#menuBtn");
-    for (const nav of ["entrada", "diagnostico", "evolucion", "plan", "todo"]) {
+    for (const nav of ["entrada", "recorrida", "pendientes", "diagnostico", "evolucion", "plan", "todo"]) {
       await hit('.evolucion-nav-btn[data-nav="' + nav + '"]');
     }
+    await showTab(page, "recorrida");
+    await expect(page.locator("#recorrida")).toBeVisible();
+    await hit("#recorrida");
+    await audit("Recorrida");
+    await showTab(page, "pendientes");
+    await expect(page.locator("#pendingInput")).toBeVisible();
+    await page.locator("#pendingInput").fill("Solicitar ecografía abdominal");
+    await page.locator("#pendingAdd").click();
+    await expect(page.locator("#pendingList .evolucion-pending-tag")).toHaveCount(1);
+    await hit("#pendingInput");
+    await hit("#pendingAdd");
+    await audit("Pendientes");
+    await showTab(page, "entrada");
+    await expect(page.locator("#input")).toBeVisible();
     for (const id of ["#barAttach", "#barProcess", "#barHandoff"]) await hit(id);
     for (const sel of [".evolucion-bed", ".evolucion-icon-btn", ".evolucion-nav-btn", "#barAttach", "#barProcess", "#barHandoff"]) {
       const h = (await page.locator(sel).first().boundingBox())!.height;

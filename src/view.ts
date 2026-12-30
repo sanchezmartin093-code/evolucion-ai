@@ -49,6 +49,7 @@ import {
   saveDraftImage,
   type BedRecord,
   type DraftImage,
+  type PendingItem,
 } from "./draft";
 import { groundingViolations, guardianWarnings, type GuardianViolation } from "./guardians";
 import {
@@ -67,9 +68,9 @@ import { tr, tf } from "./i18n";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
-type Stage = "cargar" | "resultado";
+type Stage = "cargar" | "resultado" | "recorrida" | "pendientes";
 type ResultTab = ColumnKey | "todo";
-type NavTab = "entrada" | ColumnKey | "todo";
+type NavTab = "entrada" | "recorrida" | "pendientes" | ColumnKey | "todo";
 type ShareState = "" | "ok" | "warn" | "over";
 
 interface ColumnBox {
@@ -138,6 +139,11 @@ export class EvolucionView extends ItemView {
   private reviewBodyEl!: HTMLElement;
   private reviewOpen = false;
   private plainEditTimer: number | null = null;
+  private recorridaEl!: HTMLTextAreaElement;
+  private pendingListEl!: HTMLElement;
+  private pendingInputEl!: HTMLInputElement;
+  private pendingEmptyEl!: HTMLElement;
+  private pendingCountEl!: HTMLElement;
   private skipPlainSync = false;
   private barHandoffBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
@@ -236,17 +242,6 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-sub",
       text: tr("Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas."),
     });
-    const introExample = intro.createEl("button", {
-      cls: "evolucion-intro-example",
-      text: tr("Cargar ejemplo"),
-      attr: {
-        type: "button",
-        title: tr("Cargar un caso de ejemplo con datos ficticios"),
-      },
-    });
-    this.registerDomEvent(introExample, "click", () => {
-      void this.loadExample();
-    });
 
     const patientRow = inputWrap.createDiv({ cls: "evolucion-patient" });
     patientRow.createDiv({
@@ -263,7 +258,31 @@ export class EvolucionView extends ItemView {
       },
     });
 
-    this.inputEl = inputWrap.createEl("textarea", {
+    const prevBox = inputWrap.createDiv({ cls: "evolucion-prev-box" });
+    const prevActions = prevBox.createDiv({ cls: "evolucion-prev-actions" });
+    const pasteBtn = prevActions.createEl("button", {
+      cls: "evolucion-prev-btn",
+      text: tr("Pegar"),
+      attr: { type: "button", title: tr("Pegar del portapapeles") },
+    });
+    const copyBtn = prevActions.createEl("button", {
+      cls: "evolucion-prev-btn",
+      text: tr("Copiar"),
+      attr: { type: "button", title: tr("Copiar evoluciones previas") },
+    });
+    const introExample = prevActions.createEl("button", {
+      cls: "evolucion-prev-btn evolucion-intro-example",
+      text: tr("Cargar ejemplo"),
+      attr: {
+        type: "button",
+        title: tr("Cargar un caso de ejemplo con datos ficticios"),
+      },
+    });
+    this.registerDomEvent(introExample, "click", () => {
+      void this.loadExample();
+    });
+
+    this.inputEl = prevBox.createEl("textarea", {
       cls: "evolucion-input",
       attr: {
         placeholder: tr(
@@ -271,6 +290,12 @@ export class EvolucionView extends ItemView {
         ),
         spellcheck: "false",
       },
+    });
+    this.registerDomEvent(pasteBtn, "click", () => {
+      void this.pasteInputFromClipboard();
+    });
+    this.registerDomEvent(copyBtn, "click", () => {
+      void this.copyInputText(copyBtn);
     });
 
     const toolbar = inputWrap.createDiv({ cls: "evolucion-toolbar" });
@@ -431,6 +456,7 @@ export class EvolucionView extends ItemView {
       },
     });
 
+    this.buildExtras(shell);
     this.buildMobileBar(shell);
 
     this.registerDomEvent(this.patientEl, "input", () => {
@@ -439,10 +465,26 @@ export class EvolucionView extends ItemView {
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.inputEl, "input", () => {
-      this.autosizeField(this.inputEl);
       this.updateActiveChipLabel();
       this.updateTokenChip();
       this.scheduleDraftSave();
+    });
+    this.registerDomEvent(this.recorridaEl, "input", () => {
+      const bed = this.activeBed();
+      if (bed) bed.recorrida = this.recorridaEl.value;
+      this.scheduleDraftSave();
+    });
+    this.registerDomEvent(this.pendingListEl, "click", (event) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.closest<HTMLElement>(".evolucion-pending-tag");
+      const id = tag?.dataset.pendingId;
+      if (!id) return;
+      if (target?.closest(".evolucion-pending-check")) this.togglePending(id);
+      else if (target?.closest(".evolucion-pending-remove")) this.removePending(id);
+    });
+    this.registerDomEvent(this.pendingInputEl.closest("form")!, "submit", (event) => {
+      event.preventDefault();
+      this.addPending();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
       void this.copyPlain();
@@ -673,7 +715,9 @@ export class EvolucionView extends ItemView {
       attr: { role: "tablist", "aria-label": tr("Navegación de Evolución AI") },
     });
     const items: Array<[NavTab, string, string]> = [
-      ["entrada", tr("Datos"), "Carga de datos: pegar notas y fotos"],
+      ["entrada", tr("Datos"), tr("Carga de datos: pegar notas y fotos")],
+      ["recorrida", tr("Recorrida"), tr("Decisiones de la recorrida médica para esta cama.")],
+      ["pendientes", tr("Pendientes"), tr("Agregá pendientes y marcá cada uno cuando esté hecho.")],
       ["diagnostico", "DX", tr("Diagnóstico")],
       ["evolucion", "EVO", tr("Evolución")],
       ["plan", "PLAN", "Plan"],
@@ -685,7 +729,9 @@ export class EvolucionView extends ItemView {
         attr: { type: "button", role: "tab", title, "aria-label": title, "data-nav": id },
       });
       btn.createSpan({ cls: "evolucion-nav-label", text: label });
-      if (id !== "entrada") btn.createSpan({ cls: "evolucion-tab-dot" });
+      if (id !== "entrada" && id !== "recorrida" && id !== "pendientes") {
+        btn.createSpan({ cls: "evolucion-tab-dot" });
+      }
       this.registerDomEvent(btn, "click", () => this.onNavClick(id));
       this.navBtns.set(id, btn);
     }
@@ -1008,7 +1054,6 @@ export class EvolucionView extends ItemView {
   }
 
   private autosizeFields(): void {
-    this.autosizeField(this.inputEl);
     this.autosizeField(this.plainTextEl);
     for (const box of this.boxes.values()) this.autosizeField(box.textEl);
   }
@@ -1106,7 +1151,12 @@ export class EvolucionView extends ItemView {
   }
 
   private syncNav(): void {
-    const active: NavTab = this.stage === "cargar" ? "entrada" : this.resultTab;
+    const active: NavTab =
+      this.stage === "cargar"
+        ? "entrada"
+        : this.stage === "recorrida" || this.stage === "pendientes"
+          ? this.stage
+          : this.resultTab;
     for (const [id, btn] of this.navBtns) {
       const on = id === active;
       btn.classList.toggle("is-active", on);
@@ -1117,6 +1167,10 @@ export class EvolucionView extends ItemView {
   private onNavClick(tab: NavTab): void {
     if (tab === "entrada") {
       this.setStage("cargar");
+      return;
+    }
+    if (tab === "recorrida" || tab === "pendientes") {
+      this.setStage(tab);
       return;
     }
     this.setResultTab(tab);
@@ -1281,8 +1335,11 @@ export class EvolucionView extends ItemView {
     const bed = this.activeBed();
     if (!bed) return;
     const bedId = bed.id;
+    if (typeof bed.recorrida !== "string") bed.recorrida = "";
+    if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
     this.inputEl.value = bed.input;
     this.patientEl.value = bed.patient;
+    this.recorridaEl.value = bed.recorrida;
     for (const key of COLUMN_KEYS) {
       const box = this.boxes.get(key);
       if (!box) continue;
@@ -1307,6 +1364,7 @@ export class EvolucionView extends ItemView {
     this.updateActiveChipLabel();
     this.updateTokenChip();
     this.updateChecklist();
+    this.renderPending();
     this.scheduleAutosize();
   }
 
@@ -1314,6 +1372,8 @@ export class EvolucionView extends ItemView {
     bed.input = this.inputEl?.value ?? "";
     bed.patient = this.patientEl?.value ?? "";
     bed.columns = this.currentColumns();
+    if (this.recorridaEl) bed.recorrida = this.recorridaEl.value;
+    if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
     bed.updatedAt = Date.now();
   }
 
@@ -1436,6 +1496,9 @@ export class EvolucionView extends ItemView {
     }
     this.inputEl.value = "";
     this.patientEl.value = "";
+    this.recorridaEl.value = "";
+    bed.recorrida = "";
+    bed.pendientes = [];
     this.images = [];
     this.bedsWithImages.delete(bed.id);
     this.pendingIds.delete(bed.id);
@@ -1459,6 +1522,7 @@ export class EvolucionView extends ItemView {
     this.updateTokenChip();
     this.updateChecklist();
     this.updateEmptyState();
+    this.renderPending();
     new Notice(tf("Cama limpia: {name}.", { name: bed.name }), 3500);
   }
 
@@ -1532,6 +1596,181 @@ export class EvolucionView extends ItemView {
       return;
     }
     new ExportAllModal(this.app, text).open();
+  }
+
+  private buildExtras(parent: HTMLElement): void {
+    const wrap = parent.createDiv({ cls: "evolucion-extra" });
+    const rec = wrap.createEl("section", {
+      cls: "evolucion-pane evolucion-recorrida-pane",
+      attr: { "aria-label": tr("Recorrida") },
+    });
+    const recHead = rec.createDiv({ cls: "evolucion-pane-head" });
+    recHead.createDiv({ cls: "evolucion-pane-title", text: tr("RECORRIDA") });
+    recHead.createDiv({
+      cls: "evolucion-pane-hint",
+      text: tr("Decisiones de la recorrida médica para esta cama."),
+    });
+    this.recorridaEl = rec.createEl("textarea", {
+      cls: "evolucion-recorrida",
+      attr: {
+        placeholder: tr("Anotá lo que se decide en la recorrida: nuevos medicamentos, interconsultas, estudios solicitados…"),
+        "aria-label": tr("Recorrida médica"),
+        spellcheck: "false",
+      },
+    });
+
+    const pend = wrap.createEl("section", {
+      cls: "evolucion-pane evolucion-pendientes-pane",
+      attr: { "aria-label": tr("Pendientes") },
+    });
+    const pendHead = pend.createDiv({ cls: "evolucion-pane-head" });
+    pendHead.createDiv({ cls: "evolucion-pane-title", text: tr("Pendientes") });
+    pendHead.createDiv({
+      cls: "evolucion-pane-hint",
+      text: tr("Agregá pendientes y marcá cada uno cuando esté hecho."),
+    });
+    const form = pend.createEl("form", { cls: "evolucion-pending-form" });
+    this.pendingInputEl = form.createEl("input", {
+      cls: "evolucion-pending-input",
+      attr: {
+        type: "text",
+        placeholder: tr("Nuevo pendiente: ej. solicitar ecografía…"),
+        "aria-label": tr("Nuevo pendiente"),
+        spellcheck: "false",
+      },
+    });
+    form.createEl("button", {
+      cls: "evolucion-pending-add",
+      text: tr("Agregar"),
+      attr: { type: "submit" },
+    });
+    this.pendingListEl = pend.createEl("ul", {
+      cls: "evolucion-pending-list",
+      attr: { "aria-live": "polite" },
+    });
+    this.pendingEmptyEl = pend.createDiv({ cls: "evolucion-pending-empty", text: tr("Sin pendientes.") });
+    this.pendingCountEl = pend.createDiv({ cls: "evolucion-pending-count" });
+  }
+
+  private async pasteInputFromClipboard(): Promise<void> {
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      new Notice(
+        tr("No se pudo leer el portapapeles. Copia el texto y pégalo en el panel de Evolución AI."),
+        6000,
+      );
+      return;
+    }
+    if (!text.trim()) {
+      new Notice(tr("El portapapeles está vacío."));
+      return;
+    }
+    const current = this.inputEl.value;
+    this.inputEl.value = current.trim() ? `${current.replace(/\s+$/, "")}\n${text}` : text;
+    this.inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    this.inputEl.focus();
+    const end = this.inputEl.value.length;
+    try {
+      this.inputEl.setSelectionRange(end, end);
+    } catch {
+      // ignore
+    }
+    this.inputEl.scrollTop = this.inputEl.scrollHeight;
+    new Notice(tr("Pegado ✓"), 2000);
+  }
+
+  private async copyInputText(button: HTMLButtonElement): Promise<void> {
+    const text = this.inputEl.value;
+    if (!text.trim()) {
+      new Notice(tr("No hay datos para copiar."));
+      return;
+    }
+    const ok = await copyText(text);
+    if (!ok) {
+      new Notice(
+        tr("No se pudo copiar automáticamente. Selecciona el texto y copialo a mano."),
+        5000,
+      );
+      return;
+    }
+    this.flashCopied(button, tr("Copiar"));
+  }
+
+  private addPending(): void {
+    const text = this.pendingInputEl.value.trim();
+    if (!text) {
+      new Notice(tr("Escribí un pendiente para agregarlo."));
+      return;
+    }
+    const bed = this.activeBed();
+    if (!bed) return;
+    if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
+    const item: PendingItem = {
+      id: `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      text,
+      done: false,
+    };
+    bed.pendientes.push(item);
+    this.pendingInputEl.value = "";
+    this.renderPending();
+    this.scheduleDraftSave();
+  }
+
+  private togglePending(id: string): void {
+    const bed = this.activeBed();
+    const item = bed?.pendientes?.find((entry) => entry.id === id);
+    if (!item) return;
+    item.done = !item.done;
+    this.renderPending();
+    this.scheduleDraftSave();
+  }
+
+  private removePending(id: string): void {
+    const bed = this.activeBed();
+    if (!bed || !Array.isArray(bed.pendientes)) return;
+    bed.pendientes = bed.pendientes.filter((entry) => entry.id !== id);
+    this.renderPending();
+    this.scheduleDraftSave();
+  }
+
+  private renderPending(): void {
+    if (!this.pendingListEl || !this.pendingEmptyEl || !this.pendingCountEl) return;
+    const bed = this.activeBed();
+    const items = bed?.pendientes ?? [];
+    this.pendingListEl.empty();
+    for (const item of items) {
+      const tag = this.pendingListEl.createEl("li", {
+        cls: `evolucion-pending-tag${item.done ? " is-done" : ""}`,
+        attr: { "data-pending-id": item.id },
+      });
+      tag.createEl("button", {
+        cls: "evolucion-pending-check",
+        attr: {
+          type: "button",
+          role: "checkbox",
+          "aria-checked": item.done ? "true" : "false",
+          "aria-label": item.done
+            ? tf("Marcar como no hecho: {text}", { text: item.text })
+            : tf("Marcar como hecho: {text}", { text: item.text }),
+        },
+      });
+      tag.createSpan({ cls: "evolucion-pending-text", text: item.text });
+      tag.createEl("button", {
+        cls: "evolucion-pending-remove",
+        text: "×",
+        attr: {
+          type: "button",
+          "aria-label": tf("Quitar pendiente: {text}", { text: item.text }),
+        },
+      });
+    }
+    this.pendingEmptyEl.classList.toggle("evolucion-hidden", items.length > 0);
+    const done = items.filter((item) => item.done).length;
+    this.pendingCountEl.setText(
+      items.length ? tf("{done} de {total} hechos", { done, total: items.length }) : "",
+    );
   }
 
   private persistDraft(): void {
