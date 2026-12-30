@@ -368,7 +368,7 @@ export class HandoffView extends ItemView {
     }
     const thead = table.createEl("thead");
     const headRow = thead.createEl("tr", {
-      cls: "evolucion-handoff-row evolucion-handoff-head",
+      cls: "evolucion-handoff-row evolucion-handoff-headrow",
     });
     const headCells: HTMLElement[] = [];
     headCells.push(

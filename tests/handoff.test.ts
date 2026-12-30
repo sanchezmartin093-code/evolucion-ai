@@ -297,3 +297,16 @@ describe("exportación a Word (.doc A4 una hoja)", () => {
     expect(handoffWordBaseName(TODAY)).toBe("26-12-30 Entrega de guardia");
   });
 });
+
+
+describe("encabezado de la tabla de entrega", () => {
+  it("no reutiliza la clase del encabezado de la barra (evita el colapso del thead)", async () => {
+    const fs = await import("node:fs");
+    const view = fs.readFileSync("src/handoffView.ts", "utf8");
+    const css = fs.readFileSync("styles.css", "utf8");
+    expect(view).toContain('"evolucion-handoff-row evolucion-handoff-headrow"');
+    expect(view).not.toContain('"evolucion-handoff-row evolucion-handoff-head"');
+    expect(css).toMatch(/\.evolucion-handoff-head \{[^}]*display: flex/);
+    expect(css).not.toMatch(/\.evolucion-handoff-row\.evolucion-handoff-head/);
+  });
+});
