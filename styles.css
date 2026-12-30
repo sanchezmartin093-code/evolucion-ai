@@ -1829,7 +1829,7 @@ body.is-phone .evolucion-native-action,
 .evolucion-handoff-fontsel { order: 7; }
 .evolucion-handoff-morebtn { order: 8; }
 
-.evolucion-handoff-regen-row {
+.evolucion-handoff-open-row {
   align-self: flex-start;
   height: 20px;
   padding: 0 6px;
@@ -1845,7 +1845,7 @@ body.is-phone .evolucion-native-action,
   box-shadow: none;
 }
 
-.evolucion-handoff-regen-row:hover {
+.evolucion-handoff-open-row:hover {
   color: var(--text-normal);
   background: var(--background-modifier-hover);
 }
@@ -2444,7 +2444,7 @@ body.is-phone .evolucion-native-action,
     text-align: left;
   }
 
-  .evolucion-handoff-regen-row {
+  .evolucion-handoff-open-row {
     height: 26px;
     padding: 0 6px;
     font-size: 10px;

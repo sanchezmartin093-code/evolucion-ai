@@ -541,7 +541,7 @@ export class HandoffView extends ItemView {
     ]) {
       if (btn) btn.disabled = busy;
     }
-    for (const btn of Array.from(this.tbodyEl?.querySelectorAll<HTMLButtonElement>(".evolucion-handoff-regen-row") ?? [])) {
+    for (const btn of Array.from(this.tbodyEl?.querySelectorAll<HTMLButtonElement>(".evolucion-handoff-open-row") ?? [])) {
       btn.disabled = busy;
     }
   }
@@ -697,21 +697,20 @@ export class HandoffView extends ItemView {
         this.plugin.reloadViewBeds();
       });
 
-      const regenRow = bedCell.createEl("button", {
-        cls: "evolucion-handoff-regen-row",
-        text: "↻ Regenerar",
+      const openRow = bedCell.createEl("button", {
+        cls: "evolucion-handoff-open-row",
+        text: "Ir →",
         attr: {
           type: "button",
-          title: `Regenerar esta cama con IA: ${bed.name}`,
-          "aria-label": `Regenerar ${bed.name} con IA`,
+          title: `Abrir este paciente en Evolución AI: ${bed.name}`,
+          "aria-label": `Abrir ${bed.name} en Evolución AI`,
         },
       });
-      regenRow.disabled = this.busy;
-      regenRow.addEventListener("click", (event) => {
+      openRow.disabled = this.busy;
+      openRow.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (this.busy) return;
-        void this.generate(true, bed.id);
+        void this.openBed(bed.id);
       });
 
       const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
@@ -931,6 +930,14 @@ export class HandoffView extends ItemView {
     if (this.fullscreen) this.exitFullscreen();
     await this.flushPending();
     await this.plugin.activateView();
+  }
+
+  private async openBed(bedId: string): Promise<void> {
+    if (this.busy) return;
+    this.closeMoreMenu();
+    if (this.fullscreen) this.exitFullscreen();
+    await this.flushPending();
+    await this.plugin.activateView(bedId);
   }
 
   private async exportWord(): Promise<void> {

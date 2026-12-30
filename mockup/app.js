@@ -1569,16 +1569,30 @@
         row.setAttribute("data-search", cleaned + " " + patient);
       });
       bedCell.appendChild(nameInput);
-      var regenRow = document.createElement("button");
-      regenRow.type = "button";
-      regenRow.className = "hm-reg-row";
-      regenRow.textContent = "↻ Regenerar";
-      regenRow.title = "Regenerar esta cama con IA: " + bed.name;
-      regenRow.setAttribute("aria-label", "Regenerar " + bed.name + " con IA");
-      regenRow.addEventListener("click", function () {
-        showToast("Cama regenerada (demo): " + bed.name + ".");
+      var openRowBtn = document.createElement("button");
+      openRowBtn.type = "button";
+      openRowBtn.className = "hm-open";
+      openRowBtn.textContent = "Ir →";
+      openRowBtn.title = "Abrir este paciente en Evolución AI: " + bed.name;
+      openRowBtn.setAttribute("aria-label", "Abrir " + bed.name + " en Evolución AI");
+      openRowBtn.addEventListener("click", function () {
+        closeHandoffMock();
+        if (activeBed !== index) {
+          snapshotActiveBed();
+          activeBed = index;
+          renderBeds();
+          loadBedToDom();
+        }
+        if (hasColumns(beds[activeBed].result)) {
+          setResultTab("evolucion");
+          setStage("resultado");
+        } else {
+          setStage("cargar");
+        }
+        if (window.scrollTo) window.scrollTo(0, 0);
+        showToast("Abriendo " + bedChip(bed) + " en Evolución AI.");
       });
-      bedCell.appendChild(regenRow);
+      bedCell.appendChild(openRowBtn);
       bedTd.appendChild(bedCell);
       row.appendChild(bedTd);
       ["afiliacion", "diagnosticos", "tratamiento", "planes"].forEach(function (key) {

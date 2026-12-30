@@ -806,6 +806,20 @@ export class EvolucionView extends ItemView {
     await this.flushActiveBed();
   }
 
+  async openBed(id: string): Promise<void> {
+    await this.ready;
+    if (this.busy) return;
+    if (!this.beds.some((bed) => bed.id === id)) return;
+    if (this.activeBedId !== id) await this.selectBed(id);
+    const bed = this.activeBed();
+    if (bed && COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim().length > 0)) {
+      this.setResultTab("evolucion");
+      this.setStage("resultado");
+    } else {
+      this.setStage("cargar");
+    }
+  }
+
   /* ---------- Construcción de la interfaz ---------- */
 
   private buildKeyBanner(parent: HTMLElement): void {

@@ -362,7 +362,7 @@ export default class EvolucionPlugin extends Plugin {
     return leaf.view instanceof HandoffView ? leaf.view : null;
   }
 
-  async activateView(): Promise<EvolucionView | null> {
+  async activateView(bedId?: string): Promise<EvolucionView | null> {
     const { workspace } = this.app;
     const existing = workspace.getLeavesOfType(VIEW_TYPE_EVOLUCION)[0];
     const leaf = existing ?? workspace.getLeaf(true);
@@ -370,7 +370,9 @@ export default class EvolucionPlugin extends Plugin {
       await leaf.setViewState({ type: VIEW_TYPE_EVOLUCION, active: true });
     }
     await workspace.revealLeaf(leaf);
-    return leaf.view instanceof EvolucionView ? leaf.view : null;
+    const view = leaf.view instanceof EvolucionView ? leaf.view : null;
+    if (view && bedId) await view.openBed(bedId);
+    return view;
   }
 
   private async processClipboard(): Promise<void> {

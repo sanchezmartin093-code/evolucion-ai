@@ -479,9 +479,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await firstDiagnosis.fill(originalDiagnosis);
     await expect(page.locator(".hm-row:visible")).toHaveCount(3);
 
-    await page.locator(".hm-reg-row").first().click();
-    await expect(page.locator("#toast")).toContainText("Cama regenerada (demo): C1.");
-
     await page.locator("#handoffMockRefresh").click();
     await expect(page.locator("#toast")).toContainText("Camas actualizadas.");
     if (isMobile(page)) {
@@ -508,6 +505,28 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#handoffMock")).not.toHaveClass(/is-rotated/);
     await expect(page.locator("#handoffMockFull")).toHaveText("Ampliar");
     await expectColumnsAligned(page);
+  });
+
+  test("Entrega de guardia: botón Ir abre ese paciente en Evolución AI", async ({ page }) => {
+    await openHandoff(page);
+    await expect(page.locator(".hm-reg-row")).toHaveCount(0);
+    await expect(page.locator(".hm-open")).toHaveCount(3);
+    await page.locator(".hm-open").nth(1).click();
+    await expect(page.locator("#handoffMock")).toBeHidden();
+    await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("C2");
+    await expect(page.locator("#patientInput")).toHaveValue(/GÓMEZ, ANA/);
+    await expect(page.locator('#shell')).toHaveAttribute("data-stage", "resultado");
+    if (isMobile(page)) {
+      await expect(page.locator('.evolucion-nav-btn[data-nav="evolucion"]')).toHaveClass(/is-active/);
+      await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue(/VASOACTIVO SUSPENDIDO/);
+    } else {
+      await expect(page.locator(`${DX_COL} textarea`)).toHaveValue(/SEPSIS DE ORIGEN ABDOMINAL/);
+    }
+    await expect(page.locator("#toast")).toContainText("Abriendo C2");
+    await openHandoff(page);
+    await page.locator(".hm-open").first().click();
+    await expect(page.locator("#handoffMock")).toBeHidden();
+    await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("C1");
   });
 
   test("Entrega de guardia: columnas redimensionables mantienen alineación", async ({ page }) => {
