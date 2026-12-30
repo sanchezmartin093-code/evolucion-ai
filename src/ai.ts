@@ -46,27 +46,51 @@ export function chatEndpoint(baseUrl: string): string {
   return `${base}/chat/completions`;
 }
 
-function errorDetail(text: string): string {
+export function errorDetail(text: string): string {
+  const pick = (value: unknown): string | undefined => {
+    if (typeof value === "string") return value.trim() || undefined;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = pick(item);
+        if (found) return found;
+      }
+      return undefined;
+    }
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      for (const key of ["message", "detail", "error", "errors", "cause"]) {
+        const found = pick(record[key]);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
   try {
-    const data = JSON.parse(text) as {
-      error?: { message?: string } | string;
-      message?: string;
-    };
-    const err = data.error;
-    if (typeof err === "string") return err;
-    if (err && typeof err.message === "string") return err.message;
-    if (typeof data.message === "string") return data.message;
+    const found = pick(JSON.parse(text) as unknown);
+    if (found) return found.slice(0, 400);
   } catch {
     // not JSON
   }
   return text.slice(0, 400);
 }
 
-function statusHint(status: number): string {
+function statusHint(status: number, detail = ""): string {
   if (status === 401 || status === 403) return " Revisá la API key en Ajustes.";
+  if (
+    status === 400 &&
+    /(api key|authorization|unauthorized|invalid.*key|missing.*key)/i.test(detail)
+  ) {
+    return " Revisá la API key en Ajustes.";
+  }
   if (status === 404) return " Revisá la URL base y el nombre del modelo en Ajustes.";
   if (status === 429) return " Límite de uso o cuota agotada; probá más tarde o revisá tu plan.";
   return "";
+}
+
+function isRemoteProvider(baseUrl: string): boolean {
+  const trimmed = baseUrl.trim();
+  if (!/^https:\/\//i.test(trimmed)) return false;
+  return !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(trimmed) && !/ollama/i.test(trimmed);
 }
 
 function extractContent(data: unknown): string {
@@ -99,6 +123,11 @@ export async function chat(
   const url = chatEndpoint(cfg.baseUrl);
   if (!url) throw new AIError("Falta la URL base del proveedor en Ajustes.");
   if (!cfg.model.trim()) throw new AIError("Falta el nombre del modelo en Ajustes.");
+  if (!cfg.apiKey.trim() && isRemoteProvider(cfg.baseUrl)) {
+    throw new AIError(
+      "Falta la API key. Andá a Ajustes → Evolución AI → API key, pegala y probá de nuevo.",
+    );
+  }
 
   const payload: Record<string, unknown> = {
     model: cfg.model.trim(),
@@ -152,7 +181,7 @@ export async function chat(
   if (res.status >= 400) {
     const detail = errorDetail(res.text);
     throw new AIError(
-      `Error del proveedor (${res.status}): ${detail}${statusHint(res.status)}`,
+      `Error del proveedor (${res.status}): ${detail}${statusHint(res.status, detail)}`,
       res.text.slice(0, 2000),
     );
   }

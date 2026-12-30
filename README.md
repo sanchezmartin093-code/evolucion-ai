@@ -54,6 +54,10 @@ Ajustes → Complementos de la comunidad → Explorar → buscar **Evolución AI
 2. Copialos en `<tu-vault>/.obsidian/plugins/evolucion-ai/`.
 3. Recargá Obsidian y activá el plugin en Ajustes → Complementos de la comunidad.
 
+### Instalar en el teléfono sin Sync (BRAT)
+
+Si no querés depender de Obsidian Sync para el plugin: instalá **BRAT** desde Complementos comunitarios y agregá el repo `sanchezmartin093-code/evolucion-ai` como *beta plugin*.
+
 ### Desarrollo
 
 ```bash
@@ -165,7 +169,7 @@ tests/pipeline.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.5.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.5.1` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia
