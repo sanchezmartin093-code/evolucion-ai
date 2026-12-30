@@ -412,8 +412,8 @@
     var text = document.createElement("span");
     text.className = "evolucion-review-text";
     text.textContent = warnings.length
-      ? warnings.length + " observación" + (warnings.length === 1 ? "" : "es") + " para revisar"
-      : "Sin observaciones automáticas · lista para enviar";
+      ? warnings.length + " " + (warnings.length === 1 ? "OBSERVACIÓN" : "OBSERVACIONES")
+      : "SIN OBSERVACIONES";
     chip.appendChild(text);
     var caret = document.createElement("span");
     caret.className = "evolucion-review-caret";

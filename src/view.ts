@@ -794,21 +794,21 @@ export class EvolucionView extends ItemView {
     });
     const actions = bar.createDiv({ cls: "evolucion-beds-actions" });
     this.bedMenuBtn = actions.createEl("button", {
-      cls: "evolucion-icon-btn",
-      text: "⋯",
+      cls: "evolucion-icon-btn evolucion-bed-menu-btn",
+      text: "Cama ▾",
       attr: {
         type: "button",
-        title: "Opciones de la cama: renombrar, mover, nuevo día, limpiar, borrar",
-        "aria-label": "Opciones de la cama",
+        title: "Menú de la cama: plantilla, renombrar, mover, nuevo día, limpiar, borrar",
+        "aria-label": "Menú de la cama",
       },
     });
     this.roundMenuBtn = actions.createEl("button", {
       cls: "evolucion-icon-btn evolucion-round-btn",
-      text: "Ronda ⋯",
+      text: "Ronda ▾",
       attr: {
         type: "button",
-        title: "Opciones de la ronda: procesar pendientes, exportar, límites, ajustes",
-        "aria-label": "Opciones de la ronda",
+        title: "Menú de la ronda: plantilla, modelo, procesar pendientes, exportar, límites, ajustes",
+        "aria-label": "Menú de la ronda",
       },
     });
     this.registerDomEvent(this.bedMenuBtn, "click", (event) => this.openBedMenu(event));
@@ -821,7 +821,7 @@ export class EvolucionView extends ItemView {
       attr: { role: "tablist", "aria-label": "Navegación de Evolución AI" },
     });
     const items: Array<[NavTab, string, string]> = [
-      ["entrada", "Entrada", "Pegar notas y fotos"],
+      ["entrada", "Datos", "Carga de datos: pegar notas y fotos"],
       ["diagnostico", "DX", "Diagnóstico"],
       ["evolucion", "EVO", "Evolución"],
       ["plan", "PLAN", "Plan"],
@@ -1951,12 +1951,12 @@ export class EvolucionView extends ItemView {
     if (!warnings.length) {
       this.setTabStatus("todo", "ok");
       this.checklistEl.addClass("is-ok");
-      this.reviewChipTextEl.setText("Sin observaciones automáticas · lista para enviar");
+      this.reviewChipTextEl.setText("SIN OBSERVACIONES");
     } else {
       this.setTabStatus("todo", "warn");
       this.checklistEl.addClass("is-warn");
       this.reviewChipTextEl.setText(
-        `${warnings.length} observación${warnings.length === 1 ? "" : "es"} para revisar`,
+        `${warnings.length} ${warnings.length === 1 ? "OBSERVACIÓN" : "OBSERVACIONES"}`,
       );
       const list = this.reviewBodyEl.createEl("ul", { cls: "evolucion-checklist-list" });
       for (const warning of warnings) list.createEl("li", { text: warning });
