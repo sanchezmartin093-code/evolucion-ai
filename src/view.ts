@@ -18,7 +18,15 @@ import {
   providerIdFor,
   shortPatientName,
 } from "./core";
-import { AIError, QUICK_MODELS, estimateRequestTokens, listModels, modelInfoFor } from "./ai";
+import {
+  AIError,
+  QUICK_MODELS,
+  estimateRequestTokens,
+  isLocalEndpoint,
+  listModels,
+  modelInfoFor,
+  type ModelInfo,
+} from "./ai";
 import { formatTokenCount, providerKeyFor } from "./settings";
 import type { ClinicalTemplate } from "./templates";
 import { MAX_IMAGES, compressImageFile, type PendingImage } from "./images";
@@ -1093,7 +1101,7 @@ export class EvolucionView extends ItemView {
     for (const id of [settings.model, ...quick, ...fromCache.map((model) => model.id)]) {
       if (id && !ids.includes(id)) ids.push(id);
     }
-    const info = modelInfoFor(provider, settings.model);
+    const info = this.currentModelInfo();
     this.showMenu(event, (menu) => {
       menu.addItem((item) =>
         item
@@ -1118,6 +1126,7 @@ export class EvolucionView extends ItemView {
               settings.model = id;
               await this.plugin.saveSettings();
               this.updateQuickBar();
+              this.updateTokenChip();
             }),
         );
       }
@@ -1252,11 +1261,31 @@ export class EvolucionView extends ItemView {
       this.tokenChipEl.setText("");
       return;
     }
-    const info = modelInfoFor(this.providerId(), this.plugin.settings.model);
+    const info = this.currentModelInfo();
     const ctx = info.contextWindow
       ? ` · ${((approx / info.contextWindow) * 100).toFixed(1).replace(".", ",")} % de ${formatTokenCount(info.contextWindow)}`
       : "";
-    this.tokenChipEl.setText(`≈ ${formatTokenCount(approx)} tokens de entrada (estimado)${ctx}`);
+    const warnings: string[] = [];
+    if (info.contextWindow && approx > info.contextWindow * 0.8) {
+      warnings.push("cerca del límite de contexto del modelo");
+    }
+    if (images > 0 && info.vision === false) {
+      warnings.push("este modelo no lee fotos");
+    }
+    const warn = warnings.length ? ` · ⚠ ${warnings.join(" · ")}` : "";
+    this.tokenChipEl.setText(`≈ ${formatTokenCount(approx)} tokens de entrada (estimado)${ctx}${warn}`);
+  }
+
+  /** Model info from the last "Actualizar modelos" cache (Ollama /api/show, OpenRouter, etc.), else curated. */
+  private currentModelInfo(): ModelInfo {
+    const settings = this.plugin.settings;
+    const provider = this.providerId();
+    const cache = settings.modelCache;
+    if (cache && cache.providerId === provider) {
+      const found = cache.models.find((model) => model.id === settings.model);
+      if (found) return found;
+    }
+    return modelInfoFor(provider, settings.model);
   }
 
   private applyReviewOpen(): void {
@@ -1315,9 +1344,7 @@ export class EvolucionView extends ItemView {
   private needsKey(): boolean {
     const settings = this.plugin.settings;
     if (!settings.baseUrl.trim() || !settings.model.trim()) return true;
-    if (/^https?:\/\/(localhost|127\.0\.0\.1)|ollama/i.test(settings.baseUrl.trim())) {
-      return false;
-    }
+    if (isLocalEndpoint(settings.baseUrl)) return false;
     return !providerKeyFor(settings).trim();
   }
 

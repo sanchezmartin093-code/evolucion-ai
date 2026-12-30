@@ -71,6 +71,7 @@ export interface QuotaInfo {
 }
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
+export const LOCAL_TIMEOUT_MS = 600_000;
 
 export const CURATED_MODELS: Record<
   string,
@@ -91,6 +92,19 @@ export const CURATED_MODELS: Record<
   o3: { contextWindow: 200_000, maxOutput: 100_000, vision: true },
   "o4-mini": { contextWindow: 200_000, maxOutput: 100_000, vision: true },
   "llama3.2-vision": { contextWindow: 128_000, vision: true },
+  "medgemma2:26b": { contextWindow: 262_144, vision: true },
+  "medgemma2:e4b": { contextWindow: 131_072, vision: true },
+  medgemma2: { contextWindow: 131_072, vision: true },
+  "medgemma-2-26b": { contextWindow: 262_144, vision: true },
+  "medgemma-2-e4b": { contextWindow: 131_072, vision: true },
+  "medgemma:27b": { contextWindow: 131_072, vision: true },
+  "medgemma:4b": { contextWindow: 131_072, vision: true },
+  medgemma: { contextWindow: 131_072, vision: true },
+  "meditron:70b": { contextWindow: 4_096 },
+  "meditron:7b": { contextWindow: 2_048 },
+  meditron: { contextWindow: 2_048 },
+  biomistral: { contextWindow: 32_768 },
+  marmoka: { contextWindow: 131_072 },
 };
 
 export const QUICK_MODELS: Record<string, string[]> = {
@@ -107,7 +121,7 @@ export const QUICK_MODELS: Record<string, string[]> = {
     "openai/gpt-4o-mini",
     "anthropic/claude-sonnet-4",
   ],
-  ollama: ["llama3.2-vision"],
+  ollama: ["medgemma2:e4b", "medgemma2:26b", "llama3.2-vision"],
   custom: [],
 };
 
@@ -116,7 +130,9 @@ export function modelInfoFor(provider: string, modelId: string): ModelInfo {
   const exact = CURATED_MODELS[id];
   let curated = exact;
   if (!curated) {
-    const key = Object.keys(CURATED_MODELS).find((name) => id.startsWith(name));
+    const key = Object.keys(CURATED_MODELS)
+      .filter((name) => id.startsWith(name))
+      .sort((a, b) => b.length - a.length)[0];
     if (key) curated = CURATED_MODELS[key];
   }
   return {
@@ -143,10 +159,35 @@ function withTimeout<T>(
   });
 }
 
+export function isOllamaEndpoint(baseUrl: string): boolean {
+  const base = baseUrl.trim();
+  if (!base) return false;
+  return /ollama/i.test(base) || /:11434(?:\/|$)/i.test(base);
+}
+
+/** Localhost, LAN and Ollama hosts: no key needed and slower generation allowed. */
+export function isLocalEndpoint(baseUrl: string): boolean {
+  const base = baseUrl.trim();
+  if (!base) return false;
+  if (isOllamaEndpoint(base)) return true;
+  try {
+    const host = new URL(base).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (host === "localhost" || host === "::1" || host.endsWith(".local")) return true;
+    if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return true;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function chatEndpoint(baseUrl: string): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
   if (!base) return "";
   if (/\/chat\/completions$/i.test(base)) return base;
+  if (isOllamaEndpoint(base) && !/\/v1$/i.test(base)) {
+    return `${base.replace(/\/api$/i, "")}/v1/chat/completions`;
+  }
   return `${base}/chat/completions`;
 }
 
@@ -192,9 +233,7 @@ function statusHint(status: number, detail = ""): string {
 }
 
 function isRemoteProvider(baseUrl: string): boolean {
-  const trimmed = baseUrl.trim();
-  if (!/^https:\/\//i.test(trimmed)) return false;
-  return !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(trimmed) && !/ollama/i.test(trimmed);
+  return !isLocalEndpoint(baseUrl) && /^https:\/\//i.test(baseUrl.trim());
 }
 
 function extractContent(data: unknown): string {
@@ -309,7 +348,8 @@ export async function chatWithMeta(
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (cfg.apiKey.trim()) headers.Authorization = `Bearer ${cfg.apiKey.trim()}`;
 
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const local = isLocalEndpoint(cfg.baseUrl);
+  const timeoutMs = opts.timeoutMs ?? (local ? LOCAL_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
   const send = async (body: Record<string, unknown>) => {
     try {
       return await withTimeout(
@@ -323,7 +363,9 @@ export async function chatWithMeta(
         timeoutMs,
         () =>
           new AIError(
-            `El proveedor tardó más de ${Math.round(timeoutMs / 1000)} s en responder. Revisá la conexión y reintentá.`,
+            local
+              ? `El modelo local tardó más de ${Math.round(timeoutMs / 1000)} s en responder. Puede estar cargando en memoria o sin contexto suficiente; probá de nuevo o usá un modelo más chico.`
+              : `El proveedor tardó más de ${Math.round(timeoutMs / 1000)} s en responder. Revisá la conexión y reintentá.`,
           ),
       );
     } catch (error) {
@@ -390,7 +432,7 @@ export async function testConnection(cfg: ChatConfig): Promise<string> {
   const reply = await chat(
     { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model },
     [{ role: "user", content: "Respondé únicamente: OK" }],
-    {},
+    { timeoutMs: 180_000 },
   );
   return reply.slice(0, 80);
 }
@@ -406,7 +448,41 @@ function chatBase(baseUrl: string): string {
 }
 
 function ollamaRoot(baseUrl: string): string {
-  return chatBase(baseUrl).replace(/\/v1$/i, "");
+  return chatBase(baseUrl)
+    .replace(/\/v1$/i, "")
+    .replace(/\/api$/i, "");
+}
+
+async function postJson(
+  url: string,
+  body: unknown,
+  timeoutMs = 8_000,
+): Promise<{ status: number; data: unknown; text: string }> {
+  let res;
+  try {
+    res = await withTimeout(
+      requestUrl({
+        url,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        throw: false,
+      }),
+      timeoutMs,
+      () => new AIError("timeout"),
+    );
+  } catch (error) {
+    throw error instanceof AIError
+      ? error
+      : new AIError(`No se pudo conectar con el proveedor (${error instanceof Error ? error.message : String(error)}).`);
+  }
+  let data: unknown;
+  try {
+    data = res.json;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data, text: res.text };
 }
 
 async function getJson(
@@ -512,7 +588,10 @@ function parseGenericModels(data: unknown, provider: string): ModelInfo[] {
   return out;
 }
 
-function parseOllamaModels(data: unknown, provider: string): ModelInfo[] {
+const OLLAMA_VISION_HINT =
+  /vision|llava|minicpm-v|qwen2\.5-vl|qwen3-vl|moondream|pixtral|medgemma|gemma\s?3|gemma3|:-vl|vl:/i;
+
+export function parseOllamaModels(data: unknown, provider: string): ModelInfo[] {
   const list = (data as { models?: Array<Record<string, unknown>> })?.models;
   if (!Array.isArray(list)) return [];
   const out: ModelInfo[] = [];
@@ -520,10 +599,60 @@ function parseOllamaModels(data: unknown, provider: string): ModelInfo[] {
     const id = typeof item.name === "string" ? item.name : typeof item.model === "string" ? item.model : "";
     if (!id) continue;
     const info = modelInfoFor(provider, id);
-    if (!info.vision && /vision|llava|minicpm-v|qwen2\.5-vl/i.test(id)) info.vision = true;
+    if (!info.vision && OLLAMA_VISION_HINT.test(id)) info.vision = true;
     out.push(info);
   }
   return out;
+}
+
+export interface OllamaShowInfo {
+  contextWindow?: number;
+  vision?: boolean;
+}
+
+/** Reads context length and vision support from Ollama's /api/show payload. */
+export function parseOllamaShow(data: unknown): OllamaShowInfo {
+  const record = (data ?? {}) as Record<string, unknown>;
+  const info = (record.model_info ?? {}) as Record<string, unknown>;
+  const arch = typeof info["general.architecture"] === "string" ? (info["general.architecture"] as string) : "";
+  let contextWindow =
+    (arch ? toNumber(info[`${arch}.context_length`]) : undefined) ??
+    toNumber(info["context_length"]) ??
+    toNumber(info["general.context_length"]);
+  if (contextWindow === undefined) {
+    for (const [key, value] of Object.entries(info)) {
+      if (!/\.context_length$/i.test(key)) continue;
+      contextWindow = toNumber(value);
+      if (contextWindow !== undefined) break;
+    }
+  }
+  const caps = Array.isArray(record.capabilities) ? (record.capabilities as unknown[]) : [];
+  const vision = caps.includes("vision") || Boolean(record.projector_info);
+  return {
+    contextWindow: contextWindow && contextWindow > 0 ? Math.round(contextWindow) : undefined,
+    vision: caps.length || record.projector_info ? vision : undefined,
+  };
+}
+
+const OLLAMA_SHOW_LIMIT = 16;
+
+/** Enriches the first models with /api/show details; failures keep the curated fallback. */
+async function enrichOllamaModels(root: string, models: ModelInfo[]): Promise<ModelInfo[]> {
+  await Promise.all(
+    models.slice(0, OLLAMA_SHOW_LIMIT).map(async (model) => {
+      try {
+        const res = await postJson(`${root}/api/show`, { model: model.id });
+        if (res.status >= 400) return;
+        const data = res.data ?? (res.text ? (JSON.parse(res.text) as unknown) : null);
+        const shown = parseOllamaShow(data);
+        if (shown.contextWindow !== undefined) model.contextWindow = shown.contextWindow;
+        if (shown.vision !== undefined) model.vision = shown.vision;
+      } catch {
+        // keep curated info when /api/show is unavailable or slow
+      }
+    }),
+  );
+  return models;
 }
 
 /** Lists available models for the configured provider, including context limits when the API exposes them. */
@@ -551,11 +680,12 @@ export async function listModels(cfg: { baseUrl: string; apiKey: string }): Prom
     return parseOpenRouterModels(res.data, provider).sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  if (provider === "ollama" || /localhost|127\.0\.0\.1/i.test(baseUrl) && /:11434/.test(baseUrl)) {
+  if (provider === "ollama" || isOllamaEndpoint(baseUrl)) {
     const root = ollamaRoot(baseUrl);
     const res = await getJson(`${root}/api/tags`, {});
     if (res.status >= 400) throw failModels(res.status, res.text);
-    return parseOllamaModels(res.data, "ollama").sort((a, b) => a.id.localeCompare(b.id));
+    const models = parseOllamaModels(res.data, "ollama").sort((a, b) => a.id.localeCompare(b.id));
+    return enrichOllamaModels(root, models);
   }
 
   const headers: Record<string, string> = {};

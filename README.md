@@ -81,7 +81,7 @@ Funciona con cualquier API **compatible con OpenAI** (`/chat/completions`). En A
 | **Google Gemini (por defecto)** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
 | OpenRouter | `https://openrouter.ai/api/v1` | `google/gemini-2.5-flash` |
-| Ollama local | `http://localhost:11434/v1` | `llama3.2-vision` |
+| Ollama local | `http://localhost:11434/v1` | `medgemma2:e4b` |
 | Personalizado | la que quieras | el que quieras |
 
 Para Gemini: creá una API key en Google AI Studio, pegala en Ajustes → Evolución AI → **API key de Google Gemini** y usá **Probar conexión**. La clave se guarda solo en `data.json` de este plugin, en tu dispositivo. El modelo debe tener **visión** para leer las fotos.
@@ -89,6 +89,18 @@ Para Gemini: creá una API key en Google AI Studio, pegala en Ajustes → Evoluc
 - **Claves por proveedor**: al cambiar el selector de proveedor se guarda y restaura la API key de cada uno (`providerKeys`), sin volver a pegar claves.
 - **Modelos**: **Actualizar modelos** trae la lista real del proveedor con su ventana de contexto, salida máxima y visión (`gemini-2.5-flash`: 1.048.576 / 65.536; OpenRouter además muestra precio por millón). Podés elegir del selector o escribir un id a mano.
 - **Tokens y cuota**: consumo local del día, restante estimado contra tu **presupuesto diario**, últimas cabeceras `x-ratelimit-*` recibidas y, en OpenRouter, saldo real con **Consultar saldo**. Gemini no expone cuota restante por API: se controla con el contador local + presupuesto.
+
+#### Modelos locales (Ollama) — opcional
+
+El plugin sigue usando **Gemini** por defecto; si querés privacidad total o trabajar sin internet, podés elegir el proveedor **Ollama local** sin tocar la configuración de Gemini (cada proveedor guarda su clave, URL y modelo):
+
+1. Instalá [Ollama](https://ollama.com) y bajá un modelo médico abierto: `ollama pull medgemma2:e4b` (~7 GB, corre con 8–12 GB de RAM) o `ollama pull medgemma2:26b` (~18 GB, necesita 24 GB+ de RAM; en una Mac de 32 GB va bien). MedGemma 2 lee fotos, tiene 128K de contexto y corre bajo licencia HAI-DEF (pesos abiertos, no open source).
+2. En Ajustes → **Proveedor**: **Ollama local**, URL `http://localhost:11434/v1` (o solo `http://localhost:11434`: el plugin agrega `/v1`), sin API key. **Actualizar modelos** consulta `/api/tags` y `/api/show` para mostrar contexto y visión de cada modelo.
+3. Subí el contexto de Ollama: por defecto usa 4K y puede cortar notas largas. En la app de Ollama → Settings → **Context length** (16K o más) o arrancá con `OLLAMA_CONTEXT_LENGTH=16384 ollama serve`.
+4. Desde el **Pixel** en la misma Wi-Fi: `OLLAMA_HOST=0.0.0.0 ollama serve` en la Mac y en el teléfono poné `http://IP-DE-TU-MAC:11434/v1`. El modelo corre en la Mac; el teléfono solo muestra el resultado.
+5. Los modelos locales tienen hasta **10 minutos** de espera por respuesta (los de la nube, 2 minutos). En Ajustes → **Tokens disponibles y consumo** se muestra la ventana de contexto y que no hay cuota ni costo.
+
+MedGemma y Marmoka están calibrados sobre todo en inglés/QA médica: probalos con tus evoluciones antes de confiar en el formato. Para uso diario y fotos, Gemini 2.5 Flash sigue siendo más rápido y fiel al formato.
 
 ### Plantillas clínicas
 
@@ -191,7 +203,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.6.4` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.6.5` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia

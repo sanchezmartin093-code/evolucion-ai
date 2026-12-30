@@ -411,7 +411,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("URL base del API")
       .setDesc(
-        "Endpoint compatible con OpenAI. Por defecto Google Gemini (necesita clave de Google AI Studio). Otros: OpenAI https://api.openai.com/v1 · OpenRouter https://openrouter.ai/api/v1 · Ollama local http://localhost:11434/v1",
+        "Endpoint compatible con OpenAI. Por defecto Google Gemini (necesita clave de Google AI Studio). Otros: OpenAI https://api.openai.com/v1 · OpenRouter https://openrouter.ai/api/v1 · Ollama local http://localhost:11434/v1 · Ollama en tu Mac desde el Pixel http://IP-DE-TU-MAC:11434/v1",
       )
       .addText((text) => {
         text.inputEl.addClass("evolucion-setting-wide");
@@ -441,6 +441,18 @@ export class EvolucionSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           });
       });
+
+    if (provider === "ollama") {
+      new Setting(containerEl)
+        .setName("Modelos locales con Ollama (MedGemma 2)")
+        .setDesc(
+          "1) Instalá Ollama y bajá el modelo: ollama pull medgemma2:e4b (4B, ~7 GB, corre con 8–12 GB de RAM) o ollama pull medgemma2:26b (MoE, ~18 GB, pide 24 GB+ de RAM). " +
+            "2) Usá «Actualizar modelos» y elegí el que quieras; «Probar conexión» verifica que responda. " +
+            "3) Subí el contexto en la app de Ollama (Settings → Context length, 16K o más) o arrancá con OLLAMA_CONTEXT_LENGTH=16384 ollama serve: por defecto usa 4K y puede cortar notas largas. " +
+            "4) Para usarlo desde el Pixel en la misma Wi-Fi: arrancá Ollama con OLLAMA_HOST=0.0.0.0 ollama serve y poné en la URL base http://IP-DE-TU-MAC:11434/v1 (sin API key). " +
+            "El modelo corre en tu equipo: los datos no salen de tu red, pero la velocidad y la calidad dependen de la RAM y del modelo elegido.",
+        );
+    }
 
     const cache = settings.modelCache;
     const providerModels = cache && cache.providerId === provider ? cache.models : [];
@@ -482,7 +494,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Modelo (editable)")
       .setDesc(
-        "Para leer fotos de estudios tiene que ser un modelo con visión (p. ej. gemini-2.5-flash, gemini-2.5-pro, gpt-4o).",
+        "Para leer fotos de estudios tiene que ser un modelo con visión (p. ej. gemini-2.5-flash, gpt-4o, medgemma2:e4b o medgemma2:26b en Ollama). En Ollama usá el nombre exacto que muestra ollama list.",
       )
       .addText((text) => {
         text.inputEl.addClass("evolucion-setting-wide");
@@ -538,7 +550,11 @@ export class EvolucionSettingTab extends PluginSettingTab {
       tokensLines.push(
         "Google Gemini no expone la cuota restante por API: se muestra el consumo local y tu presupuesto diario (también podes configurar RPD/TPM en tu plan de AI Studio).",
       );
-    } else if (provider !== "ollama") {
+    } else if (provider === "ollama") {
+      tokensLines.push(
+        `Modelo local: sin costo ni cuota de tokens; el único límite es la ventana de contexto del modelo (${info.contextWindow ? `${formatTokenCount(info.contextWindow)} tokens` : "desconocida: actualizá la lista de modelos"}) y la memoria de tu equipo.`,
+      );
+    } else {
       tokensLines.push(
         "Si el proveedor envía cabeceras x-ratelimit-* en sus respuestas, el contador de arriba se completa solo.",
       );

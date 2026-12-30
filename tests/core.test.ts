@@ -467,6 +467,8 @@ describe("provider presets", () => {
     expect(providerIdFor("https://api.openai.com/v1")).toBe("openai");
     expect(providerIdFor("https://openrouter.ai/api/v1")).toBe("openrouter");
     expect(providerIdFor("http://localhost:11434/v1")).toBe("ollama");
+    expect(providerIdFor("http://192.168.1.50:11434/v1")).toBe("ollama");
+    expect(providerIdFor("http://localhost:11434")).toBe("ollama");
     expect(providerIdFor("https://mi-servidor.local/v1")).toBe("custom");
     expect(providerIdFor("")).toBe("custom");
     expect(PROVIDER_PRESETS.some((preset) => preset.id === "gemini" && preset.model.includes("gemini"))).toBe(true);

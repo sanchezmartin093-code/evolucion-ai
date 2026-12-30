@@ -3,14 +3,20 @@ import { requestUrl as obsidianRequestUrl } from "obsidian";
 
 import {
   AIError,
+  LOCAL_TIMEOUT_MS,
   chat,
+  chatEndpoint,
   chatWithMeta,
   errorDetail,
   estimateRequestTokens,
   extractRateLimits,
   extractUsage,
   fetchQuota,
+  isLocalEndpoint,
+  isOllamaEndpoint,
   listModels,
+  modelInfoFor,
+  parseOllamaShow,
 } from "../src/ai";
 
 const mockRequestUrl = obsidianRequestUrl as unknown as ReturnType<typeof vi.fn>;
@@ -248,6 +254,44 @@ describe("catálogo de modelos", () => {
     ).rejects.toThrow(/No se pudieron listar los modelos \(401\): Invalid API key.*Revisá la API key/);
   });
 
+  it("lists Ollama models and completes context/vision from /api/show", async () => {
+    mockRequestUrl.mockImplementation(async (req: { url: string; body?: string }) => {
+      if (req.url.endsWith("/api/tags")) {
+        return {
+          status: 200,
+          text: "{}",
+          json: { models: [{ name: "medgemma2:e4b" }, { name: "modelo-raro:latest" }] },
+        };
+      }
+      if (req.url.endsWith("/api/show")) {
+        const body = JSON.parse(req.body ?? "{}") as { model?: string };
+        const json =
+          body.model === "medgemma2:e4b"
+            ? {
+                model_info: { "general.architecture": "gemma4", "gemma4.context_length": 131072 },
+                capabilities: ["completion", "vision"],
+              }
+            : {
+                model_info: { "general.architecture": "llama", "llama.context_length": 8192 },
+                capabilities: ["completion"],
+              };
+        return { status: 200, text: JSON.stringify(json), json };
+      }
+      return { status: 404, text: "{}", json: null };
+    });
+    const models = await listModels({ baseUrl: "http://192.168.1.50:11434", apiKey: "" });
+    expect(models.map((m) => m.id)).toEqual(["medgemma2:e4b", "modelo-raro:latest"]);
+    expect(models[0]).toMatchObject({ provider: "ollama", contextWindow: 131072, vision: true });
+    expect(models[1]).toMatchObject({ contextWindow: 8192, vision: false });
+    const urls = mockRequestUrl.mock.calls.map((call) => (call[0] as { url: string }).url);
+    expect(urls).toContain("http://192.168.1.50:11434/api/tags");
+    expect(urls).toContain("http://192.168.1.50:11434/api/show");
+    const showCall = mockRequestUrl.mock.calls.find((call) =>
+      (call[0] as { url: string }).url.endsWith("/api/show"),
+    )?.[0] as { method?: string; body?: string };
+    expect(showCall.method).toBe("POST");
+  });
+
   it("reads OpenRouter balance", async () => {
     mockRequestUrl.mockResolvedValue({
       status: 200,
@@ -264,5 +308,101 @@ describe("catálogo de modelos", () => {
     });
     expect(quota?.note).toContain("7.50");
     expect(await fetchQuota({ baseUrl: BASE.baseUrl, apiKey: "x" })).toBeNull();
+  });
+});
+
+describe("modelos locales (Ollama / MedGemma)", () => {
+  beforeEach(() => {
+    mockRequestUrl.mockReset();
+  });
+
+  it("recognises MedGemma 2 and other medical models with context and vision", () => {
+    expect(modelInfoFor("ollama", "medgemma2:e4b")).toMatchObject({
+      contextWindow: 131072,
+      vision: true,
+    });
+    expect(modelInfoFor("ollama", "medgemma2:26b")).toMatchObject({
+      contextWindow: 262144,
+      vision: true,
+    });
+    expect(modelInfoFor("ollama", "medgemma2:e4b-q4_K_M")).toMatchObject({
+      contextWindow: 131072,
+      vision: true,
+    });
+    expect(modelInfoFor("ollama", "medgemma2:26b-q8_0")).toMatchObject({
+      contextWindow: 262144,
+      vision: true,
+    });
+    expect(modelInfoFor("ollama", "medgemma:4b")).toMatchObject({
+      contextWindow: 131072,
+      vision: true,
+    });
+    expect(modelInfoFor("ollama", "meditron:7b")).toMatchObject({ contextWindow: 2048 });
+  });
+
+  it("normalises the Ollama URL even when /v1 is missing", () => {
+    expect(chatEndpoint("http://localhost:11434")).toBe(
+      "http://localhost:11434/v1/chat/completions",
+    );
+    expect(chatEndpoint("http://localhost:11434/")).toBe(
+      "http://localhost:11434/v1/chat/completions",
+    );
+    expect(chatEndpoint("http://localhost:11434/v1")).toBe(
+      "http://localhost:11434/v1/chat/completions",
+    );
+    expect(chatEndpoint("http://192.168.1.50:11434")).toBe(
+      "http://192.168.1.50:11434/v1/chat/completions",
+    );
+    expect(chatEndpoint("http://localhost:1234/v1")).toBe(
+      "http://localhost:1234/v1/chat/completions",
+    );
+    expect(chatEndpoint("https://generativelanguage.googleapis.com/v1beta/openai")).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    );
+  });
+
+  it("detects local and Ollama endpoints", () => {
+    expect(isLocalEndpoint("http://localhost:11434/v1")).toBe(true);
+    expect(isLocalEndpoint("http://192.168.1.50:11434/v1")).toBe(true);
+    expect(isLocalEndpoint("http://mac-de-martin.local:11434/v1")).toBe(true);
+    expect(isLocalEndpoint("https://api.openai.com/v1")).toBe(false);
+    expect(isOllamaEndpoint("http://10.0.0.5:11434")).toBe(true);
+    expect(isOllamaEndpoint("http://localhost:1234/v1")).toBe(false);
+  });
+
+  it("reads context and vision from /api/show", () => {
+    expect(
+      parseOllamaShow({
+        model_info: { "general.architecture": "gemma4", "gemma4.context_length": 131072 },
+        capabilities: ["completion", "vision", "tools"],
+      }),
+    ).toEqual({ contextWindow: 131072, vision: true });
+    expect(
+      parseOllamaShow({
+        model_info: { "general.architecture": "qwen3", "qwen3.context_length": 40960 },
+        capabilities: ["completion"],
+      }),
+    ).toEqual({ contextWindow: 40960, vision: false });
+    expect(parseOllamaShow({ model_info: { "llama.context_length": 8192 } })).toEqual({
+      contextWindow: 8192,
+      vision: undefined,
+    });
+    expect(parseOllamaShow(null)).toEqual({ contextWindow: undefined, vision: undefined });
+  });
+
+  it("gives local models a longer timeout and explains it", async () => {
+    vi.useFakeTimers();
+    try {
+      mockRequestUrl.mockImplementation(() => new Promise(() => {}));
+      const pending = chatWithMeta(
+        { baseUrl: "http://localhost:11434/v1", apiKey: "", model: "medgemma2:e4b" },
+        [{ role: "user", content: "hola" }],
+      );
+      const assertion = expect(pending).rejects.toThrow(/modelo local tardó más de 600 s/);
+      await vi.advanceTimersByTimeAsync(LOCAL_TIMEOUT_MS + 10);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

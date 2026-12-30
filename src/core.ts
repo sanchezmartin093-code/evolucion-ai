@@ -405,7 +405,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     id: "ollama",
     name: "Ollama local",
     baseUrl: "http://localhost:11434/v1",
-    model: "llama3.2-vision",
+    model: "medgemma2:e4b",
   },
   { id: "custom", name: "Personalizado", baseUrl: "", model: "" },
 ];
@@ -415,7 +415,9 @@ export function providerIdFor(baseUrl: string): string {
   const found = PROVIDER_PRESETS.find(
     (preset) => preset.baseUrl && preset.baseUrl.replace(/\/+$/, "").toLowerCase() === norm,
   );
-  return found ? found.id : "custom";
+  if (found) return found.id;
+  if (/ollama/i.test(norm) || /:11434(?:\/|$)/.test(norm)) return "ollama";
+  return "custom";
 }
 
 /**
