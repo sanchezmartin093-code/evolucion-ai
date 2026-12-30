@@ -150,8 +150,6 @@ export class EvolucionView extends ItemView {
   private barProcessBtn!: HTMLButtonElement;
   private barShortenBtn!: HTMLButtonElement;
   private barCopyBtn!: HTMLButtonElement;
-  private barWaBtn!: HTMLButtonElement;
-  private barMailBtn!: HTMLButtonElement;
   private stopBtns: HTMLButtonElement[] = [];
   private stage: Stage = "cargar";
   private resultTab: ResultTab = "evolucion";
@@ -764,24 +762,6 @@ export class EvolucionView extends ItemView {
       text: tr("Copiar"),
       attr: { type: "button" },
     });
-    this.barWaBtn = resultado.createEl("button", {
-      cls: "evolucion-bar-btn evolucion-bar-icon",
-      attr: {
-        type: "button",
-        title: tr("Compartir por WhatsApp"),
-        "aria-label": tr("Compartir por WhatsApp"),
-      },
-    });
-    this.barWaBtn.appendChild(whatsappIconSvg());
-    this.barMailBtn = resultado.createEl("button", {
-      cls: "evolucion-bar-btn evolucion-bar-icon",
-      attr: {
-        type: "button",
-        title: tr("Compartir por correo"),
-        "aria-label": tr("Compartir por correo"),
-      },
-    });
-    setIcon(this.barMailBtn, "mail");
     this.barHandoffBtn = bar.createEl("button", {
       cls: "evolucion-bar-btn evolucion-bar-handoff",
       text: tr("Entrega"),
@@ -810,12 +790,6 @@ export class EvolucionView extends ItemView {
     });
     this.registerDomEvent(this.barCopyBtn, "click", () => {
       void this.copyActiveColumnOrPlain();
-    });
-    this.registerDomEvent(this.barWaBtn, "click", () => {
-      this.openWhatsApp();
-    });
-    this.registerDomEvent(this.barMailBtn, "click", () => {
-      this.openMail();
     });
     this.registerDomEvent(this.barShortenBtn, "click", () => {
       void this.shortenOverLimit();
@@ -2243,8 +2217,6 @@ export class EvolucionView extends ItemView {
     this.barProcessBtn.disabled = busy;
     this.barShortenBtn.disabled = busy;
     this.barCopyBtn.disabled = busy;
-    this.barWaBtn.disabled = busy;
-    this.barMailBtn.disabled = busy;
     this.barHandoffBtn.disabled = busy;
     this.handoffToolbarBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);

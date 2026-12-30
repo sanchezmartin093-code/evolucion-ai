@@ -258,12 +258,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await showTab(page, "todo");
     await expect(page.locator("#expandPlain")).toHaveCount(0);
     await expect(page.locator("#barShare")).toHaveCount(0);
-    if (isMobile(page)) {
-      await expect(page.locator("#barWa")).toBeVisible();
-      await expect(page.locator("#barMail")).toBeVisible();
-      await expect(page.locator("#barWa")).toHaveAttribute("aria-label", "Share via WhatsApp");
-      await expect(page.locator("#barMail")).toHaveAttribute("aria-label", "Share via email");
-    }
 
     await page.locator("#menuBtn").click();
     const menu = page.locator("#mockMenu");
@@ -1188,6 +1182,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await showTab(page, "entrada");
     await expect(page.locator("#input")).toBeVisible();
     for (const id of ["#barAttach", "#barProcess", "#barHandoff"]) await hit(id);
+    await expect(page.locator("#barWa")).toHaveCount(0);
+    await expect(page.locator("#barMail")).toHaveCount(0);
     for (const sel of [".evolucion-bed", ".evolucion-icon-btn", ".evolucion-nav-btn", "#barAttach", "#barProcess", "#barHandoff"]) {
       const h = (await page.locator(sel).first().boundingBox())!.height;
       expect(h, sel + " objetivo táctil de 44 px").toBeGreaterThanOrEqual(43.5);
@@ -1221,8 +1217,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await showTab(page, "todo");
     await audit("Enviar");
     await expect(page.locator("#expandPlain")).toHaveCount(0);
-    await hit("#barWa");
-    await hit("#barMail");
 
     // Avanzado + menú completo + límites.
     await enableAdvanced(page);

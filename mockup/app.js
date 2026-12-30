@@ -270,8 +270,6 @@
   var barProcess = $("barProcess");
   var barShorten = $("barShorten");
   var barCopy = $("barCopy");
-  var barWa = $("barWa");
-  var barMail = $("barMail");
   var barStop = $("barStop");
   var keyBanner = $("keyBanner");
   var keyBtn = $("keyBtn");
@@ -1052,7 +1050,7 @@
 
   /* ---------- Estado ocupado / progreso ---------- */
 
-  var busyButtons = [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, barWa, barMail, $("barHandoff"), $("handoffBtn")];
+  var busyButtons = [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, $("barHandoff"), $("handoffBtn")];
 
   function setBusy(value) {
     busy = value;
@@ -2300,7 +2298,7 @@
     shareText(exportAllTextEl.value, "Evoluciones");
   });
 
-  [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, barWa, barMail].forEach(function (btn) {
+  [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy].forEach(function (btn) {
     btn.disabled = false;
   });
 
@@ -2308,8 +2306,6 @@
   copyPlainEl.addEventListener("click", copyPlain);
   barCopy.addEventListener("click", copyActiveColumnOrPlain);
   sharePlainBtn.addEventListener("click", sharePlain);
-  if (barWa) barWa.addEventListener("click", function () { waBtn.click(); });
-  if (barMail) barMail.addEventListener("click", function () { mailBtn.click(); });
   plainExpandTextEl.addEventListener("input", function () {
     plainEl.value = plainExpandTextEl.value;
     syncPlainFromText();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 — 2026-12-30
+
+### Changed
+- Removed the **WhatsApp** and **Email** icon buttons from the mobile bottom action bar (`#barWa`, `#barMail` in the mockup/fixture; `barWaBtn`/`barMailBtn` in the plugin). They remain available in the plain-text toolbar (**Enviar**) and in the handoff actions; the mobile bar now shows Acortar, Copiar, and Entrega (plus Fotos/Procesar in Datos).
+- Cleaned up their CSS, mockup JS bindings, E2E checks, real-styles fixture, README/docs wording; versions bumped to 1.8.0.
+
 ## 1.7.0 — 2026-12-30
 
 ### Added

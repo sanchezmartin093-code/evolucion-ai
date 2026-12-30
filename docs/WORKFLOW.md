@@ -66,7 +66,7 @@ Sends the active bed's text, patient label, images, and template instructions to
 - **Recorrida / Ward round**: per-bed free-text notes for decisions made on the round (new medications, consultations, requested tests, etc.). Saved automatically in the bed draft (IndexedDB).
 - **Pendientes / Pending**: per-bed tag-style checklist. Type an item and press **Agregar / Add** (or Enter); each tag has a square checkbox to toggle **done / not done** and a × to remove it, plus a done/total counter. Saved per bed in IndexedDB.
 - **Enviar / Send** shows the review checklist (collapsible) and the plain-text editor (borderless, auto-growing, no inner scroll on mobile). Editing the plain text syncs back to the three columns and the patient label. The old full-screen **Expand** button was removed because the plain text now expands in place.
-- **Enviar actions**: **Copiar todo / Copy all**, **Compartir / Share** (OS share sheet), **WhatsApp** (`wa.me`, with `–` bullets), **Correo / Email** (`mailto:`). On mobile the bottom bar also exposes compact **WhatsApp** and **Email** icon buttons next to **Copiar / Copy** for one-tap sharing. Texts over ~2,000 characters are never silently truncated: the plugin tries the share sheet or copies the text with a warning.
+- **Enviar actions**: **Copiar todo / Copy all**, **Compartir / Share** (OS share sheet), **WhatsApp** (`wa.me`, with `–` bullets), **Correo / Email** (`mailto:`). The mobile bottom bar no longer includes WhatsApp/Email icons (removed); those actions stay in the plain-text toolbar and handoff actions. Texts over ~2,000 characters are never silently truncated: the plugin tries the share sheet or copies the text with a warning.
 
 ## Notes and drafts
 
