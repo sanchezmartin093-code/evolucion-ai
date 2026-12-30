@@ -501,7 +501,18 @@ const EN: Record<string, string> = {
   "EVOLUCIONES PREVIAS": "PREVIOUS EVOLUTIONS",
   "Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.": "Copy and paste the previous evolution data here, or load the previous evolution data.",
   "Datos de ejemplo cargados.": "Example data loaded.",
-  "Cargar un caso de ejemplo con datos ficticios": "Load a sample case with fictional data"
+  "Cargar un caso de ejemplo con datos ficticios": "Load a sample case with fictional data",
+  "Progreso": "Progress",
+  "Enviar datos clínicos a un proveedor remoto": "Send clinical data to a remote provider",
+  "Vas a enviar el texto clínico y las imágenes a {host}.": "You are about to send clinical text and images to {host}.",
+  "Puede incluir datos identificables del paciente. Verificá que tu institución lo permite y revisá la política de privacidad del proveedor. Para que los datos no salgan de tu equipo, elegí Ollama local en Ajustes.": "It may include identifiable patient data. Verify your institution allows it and review the provider's privacy policy. To keep data on your device, choose local Ollama in Settings.",
+  "Entendido, enviar": "Understood, send",
+  "Modo de privacidad": "Privacy mode",
+  "Elegí cómo querés procesar: en la nube (Google Gemini, OpenAI, OpenRouter) o local con Ollama. En modo local el texto y las fotos no salen de tu equipo o red.": "Choose how to process: cloud (Google Gemini, OpenAI, OpenRouter) or local with Ollama. In local mode text and photos never leave your computer or network.",
+  "Usar nube": "Use cloud",
+  "Usar Ollama local": "Use local Ollama",
+  "Modo nube (Google Gemini) seleccionado. Pegá tu API key y probá la conexión.": "Cloud mode (Google Gemini) selected. Paste your API key and test the connection.",
+  "Modo local (Ollama) seleccionado. Arrancá Ollama y probá la conexión; los datos quedan en tu red.": "Local mode (Ollama) selected. Start Ollama and test the connection; data stays on your network."
 };
 
 export function setUiLanguage(language: UiLanguage): void {

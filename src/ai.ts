@@ -176,6 +176,18 @@ export function isOllamaEndpoint(baseUrl: string): boolean {
   }
 }
 
+/** Hostname that requires a first-use privacy confirmation, or "" for local/LAN/empty URLs. */
+export function remoteConsentHost(baseUrl: string): string {
+  const trimmed = baseUrl.trim();
+  if (!trimmed) return "";
+  if (isLocalEndpoint(trimmed)) return "";
+  try {
+    return new URL(trimmed).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 /** Rejects remote plain-HTTP endpoints so clinical data never travels unencrypted. */
 export function assertSecureEndpoint(baseUrl: string): void {
   const trimmed = baseUrl.trim();

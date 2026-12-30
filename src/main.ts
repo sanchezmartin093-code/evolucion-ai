@@ -13,7 +13,8 @@ import {
 } from "./settings";
 import { EvolucionView, VIEW_TYPE_EVOLUCION } from "./view";
 import { HandoffView, VIEW_TYPE_ENTREGA } from "./handoffView";
-import { chatWithMeta, type ChatConfig, type ChatMeta } from "./ai";
+import { chatWithMeta, remoteConsentHost, type ChatConfig, type ChatMeta } from "./ai";
+import { RemoteConsentModal } from "./viewModals";
 import { builtinTemplates, findTemplate, type ClinicalTemplate } from "./templates";
 import { listAllTemplates } from "./templateStore";
 import { saveEvolucionNote, updateEvolucionNote } from "./notes";
@@ -248,6 +249,28 @@ export default class EvolucionPlugin extends Plugin {
 
   async flushAllViews(): Promise<void> {
     await Promise.all(Array.from(this.views).map((view) => view.flushNow()));
+  }
+
+  /**
+   * Explicit first-use confirmation before sending clinical text/images to a
+   * remote provider host. Local/LAN endpoints and Ollama never prompt.
+   */
+  ensureRemoteConsent(): Promise<boolean> {
+    const host = remoteConsentHost(this.settings.baseUrl);
+    if (!host) return Promise.resolve(true);
+    if (this.settings.remoteConsentHost === host) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let settled = false;
+      new RemoteConsentModal(this.app, host, (accepted) => {
+        if (settled) return;
+        settled = true;
+        if (accepted) {
+          this.settings.remoteConsentHost = host;
+          void this.saveSettings();
+        }
+        resolve(accepted);
+      }).open();
+    });
   }
 
   openSettings(): void {

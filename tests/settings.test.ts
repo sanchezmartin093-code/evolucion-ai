@@ -12,8 +12,9 @@ describe("settings: prefs, secrets and storage", () => {
   it("sanitizes UI preference fields and defaults them", () => {
     const defaults = mergeSettings(null);
     expect(defaults.advancedMode).toBe(false);
-    expect(defaults.handoffFontSize).toBe(11);
+    expect(defaults.handoffFontSize).toBe(12);
     expect(defaults.handoffColWidths).toBeNull();
+    expect(defaults.remoteConsentHost).toBe("");
 
     const loaded = mergeSettings({
       advancedMode: true,
@@ -28,8 +29,13 @@ describe("settings: prefs, secrets and storage", () => {
       handoffFontSize: 99,
       handoffColWidths: [1, 2, 3],
     });
-    expect(bad.handoffFontSize).toBe(11);
+    expect(bad.handoffFontSize).toBe(12);
     expect(bad.handoffColWidths).toBeNull();
+  });
+
+  it("sanitizes the remote consent host", () => {
+    expect(mergeSettings({ remoteConsentHost: "  API.OpenAI.com " }).remoteConsentHost).toBe("api.openai.com");
+    expect(mergeSettings({ remoteConsentHost: 123 as unknown as string }).remoteConsentHost).toBe("");
   });
 
   it("never writes API keys to data.json payloads", () => {

@@ -147,6 +147,56 @@
   var canShare = (typeof navigator !== "undefined" && typeof navigator.share === "function") || SHARE_PARAM;
 
   function $(id) { return document.getElementById(id); }
+
+  function isEditableElement(el) {
+    if (!el || typeof el !== "object") return false;
+    if (el.isContentEditable) return true;
+    var tag = (el.tagName || "").toUpperCase();
+    if (tag === "TEXTAREA") return true;
+    if (tag === "INPUT") {
+      var type = (el.type || "text").toLowerCase();
+      return ["button", "submit", "checkbox", "radio", "file", "range", "color", "reset"].indexOf(type) === -1;
+    }
+    return false;
+  }
+
+  function makeCollapseController(opts) {
+    opts = opts || {};
+    var collapseAfter = opts.collapseAfter !== undefined ? opts.collapseAfter : 32;
+    var expandAt = opts.expandAt !== undefined ? opts.expandAt : 16;
+    var hysteresis = opts.hysteresis !== undefined ? opts.hysteresis : 8;
+    var cooldownMs = opts.cooldownMs !== undefined ? opts.cooldownMs : 160;
+    var minScrollable = opts.minScrollable !== undefined ? opts.minScrollable : 40;
+    var collapsed = false;
+    var lastTop = 0;
+    var cooldownUntil = 0;
+    return {
+      isCollapsed: function () { return collapsed; },
+      reset: function () { collapsed = false; lastTop = 0; cooldownUntil = 0; },
+      handle: function (top, scrollHeight, clientHeight, now, blocked) {
+        var safeTop = Math.max(0, top);
+        if (blocked) {
+          lastTop = safeTop;
+          if (collapsed) { collapsed = false; cooldownUntil = now + cooldownMs; }
+          return collapsed;
+        }
+        if (now < cooldownUntil) { lastTop = safeTop; return collapsed; }
+        var scrollable = scrollHeight - clientHeight;
+        var delta = safeTop - lastTop;
+        if (!collapsed) {
+          if (scrollable >= minScrollable && safeTop > collapseAfter && delta > hysteresis) {
+            collapsed = true;
+            cooldownUntil = now + cooldownMs;
+          }
+        } else if (delta < -hysteresis || safeTop <= expandAt) {
+          collapsed = false;
+          cooldownUntil = now + cooldownMs;
+        }
+        lastTop = safeTop;
+        return collapsed;
+      }
+    };
+  }
   function sigOf(input, patient) { return (input || "").trim() + "\u001f" + (patient || "").trim(); }
 
   var beds = BEDS.map(function (b) {
@@ -1014,10 +1064,13 @@
     if (done === null || !total) {
       progressEl.classList.add("evolucion-hidden");
       progressBarEl.style.width = "0%";
+      progressEl.setAttribute("aria-valuenow", "0");
       return;
     }
     progressEl.classList.remove("evolucion-hidden");
-    progressBarEl.style.width = Math.max(0, Math.min(100, Math.round((done / total) * 100))) + "%";
+    var pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+    progressBarEl.style.width = pct + "%";
+    progressEl.setAttribute("aria-valuenow", String(pct));
   }
 
   /* ---------- Limpiar, borrar, nuevo día ---------- */
@@ -1233,7 +1286,7 @@
   var handoffMockFilter = $("handoffMockFilter");
   var handoffFontSelect = $("handoffMockFont");
   var HANDOFF_FONT_SIZES = [7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
-  var HANDOFF_FONT_DEFAULT = 11;
+  var HANDOFF_FONT_DEFAULT = 12;
   var hmCustomCols = false;
   var hmColWidths = null;
   var HANDOFF_DEMO = [
@@ -1827,7 +1880,7 @@
       tbody.appendChild(row);
     });
     handoffMockEl.classList.remove("is-collapsed");
-    handoffLastScroll = 0;
+    handoffCollapse.reset();
     handoffMockEl.classList.remove("is-rotated");
     var hmScroll = handoffMockEl.querySelector(".handoff-mock-scroll");
     if (hmScroll) hmScroll.scrollTop = 0;
@@ -1847,29 +1900,45 @@
     handoffMockEl.classList.remove("is-collapsed");
   }
 
-  var handoffLastScroll = 0;
-  var handoffIgnoreScrollUntil = 0;
+  var handoffCollapse = makeCollapseController({ collapseAfter: 24, expandAt: 16, hysteresis: 6, cooldownMs: 150, minScrollable: 40 });
+  function applyHandoffCollapsed(collapsed) {
+    handoffMockEl.classList.toggle("is-collapsed", collapsed);
+    if (collapsed) closeHandoffMore();
+  }
   var handoffScrollNode = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
   if (handoffScrollNode) {
     handoffScrollNode.addEventListener("scroll", function () {
-      var top = handoffScrollNode.scrollTop;
-      var now = Date.now();
-      if (now < handoffIgnoreScrollUntil) { handoffLastScroll = top; return; }
-      var delta = top - handoffLastScroll;
-      if (top <= 16) handoffMockEl.classList.remove("is-collapsed");
-      else if (delta > 6 && top > 24) {
-        handoffMockEl.classList.add("is-collapsed");
-        closeHandoffMore();
-        handoffIgnoreScrollUntil = now + 150;
-      } else if (delta < -6) handoffMockEl.classList.remove("is-collapsed");
-      handoffLastScroll = top;
+      var active = document.activeElement;
+      var blocked = isEditableElement(active) && handoffScrollNode.contains(active);
+      var collapsed = handoffCollapse.handle(
+        handoffScrollNode.scrollTop,
+        handoffScrollNode.scrollHeight,
+        handoffScrollNode.clientHeight,
+        Date.now(),
+        blocked
+      );
+      applyHandoffCollapsed(collapsed);
     }, { passive: true });
+    handoffScrollNode.addEventListener("focusin", function (event) {
+      if (isEditableElement(event.target)) {
+        handoffCollapse.reset();
+        applyHandoffCollapsed(false);
+      }
+    });
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", function () {
+      if (!handoffMockEl || handoffMockEl.hidden) return;
+      handoffCollapse.reset();
+      applyHandoffCollapsed(false);
+    });
   }
   var handoffRestoreBtn = $("handoffMockRestore");
   if (handoffRestoreBtn) {
     handoffRestoreBtn.addEventListener("click", function () {
-      handoffMockEl.classList.remove("is-collapsed");
-      handoffLastScroll = handoffScrollNode ? handoffScrollNode.scrollTop : 0;
+      handoffCollapse.reset();
+      applyHandoffCollapsed(false);
+      if (handoffScrollNode) handoffScrollNode.scrollTop = 0;
     });
   }
 
@@ -2381,15 +2450,23 @@
   if (emptyProcessBtn) emptyProcessBtn.addEventListener("click", processActive);
   if (emptyDataBtn) emptyDataBtn.addEventListener("click", function () { setStage("cargar"); });
 
-  var lastTopbarScroll = 0;
+  var mainCollapse = makeCollapseController({ collapseAfter: 32, expandAt: 16, hysteresis: 8, cooldownMs: 160, minScrollable: 40 });
+  function expandMainBars() {
+    mainCollapse.reset();
+    shell.classList.remove("is-topbar-collapsed");
+  }
   window.addEventListener("scroll", function () {
     var y = window.scrollY || document.documentElement.scrollTop || 0;
-    var delta = y - lastTopbarScroll;
-    if (y <= 16) shell.classList.remove("is-topbar-collapsed");
-    else if (delta > 6 && y > 32) shell.classList.add("is-topbar-collapsed");
-    else if (delta < -6) shell.classList.remove("is-topbar-collapsed");
-    lastTopbarScroll = y;
+    var blocked = isEditableElement(document.activeElement) && shell.contains(document.activeElement);
+    var collapsed = mainCollapse.handle(y, document.documentElement.scrollHeight, window.innerHeight, Date.now(), blocked);
+    shell.classList.toggle("is-topbar-collapsed", collapsed);
   }, { passive: true });
+  shell.addEventListener("focusin", function (event) {
+    if (isEditableElement(event.target)) expandMainBars();
+  });
+  shell.addEventListener("focusout", function () { mainCollapse.reset(); });
+  window.addEventListener("resize", function () { expandMainBars(); });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { expandMainBars(); });
 
   function loadDemoIntoActive() {
     if (busy) return;

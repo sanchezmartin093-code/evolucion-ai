@@ -157,6 +157,36 @@ export class EvolucionSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName(tr("Modo de privacidad"))
+      .setDesc(
+        tr("Elegí cómo querés procesar: en la nube (Google Gemini, OpenAI, OpenRouter) o local con Ollama. En modo local el texto y las fotos no salen de tu equipo o red."),
+      )
+      .addButton((button) =>
+        button.setButtonText(tr("Usar nube")).onClick(async () => {
+          const preset = PROVIDER_PRESETS.find((item) => item.id === "gemini");
+          if (!preset) return;
+          settings.baseUrl = preset.baseUrl;
+          settings.model = preset.model;
+          settings.apiKey = settings.providerKeys[preset.id] ?? "";
+          await this.plugin.saveSettings();
+          this.render();
+          new Notice(tr("Modo nube (Google Gemini) seleccionado. Pegá tu API key y probá la conexión."), 5000);
+        }),
+      )
+      .addButton((button) =>
+        button.setButtonText(tr("Usar Ollama local")).onClick(async () => {
+          const preset = PROVIDER_PRESETS.find((item) => item.id === "ollama");
+          if (!preset) return;
+          settings.baseUrl = preset.baseUrl;
+          settings.model = preset.model;
+          settings.apiKey = "";
+          await this.plugin.saveSettings();
+          this.render();
+          new Notice(tr("Modo local (Ollama) seleccionado. Arrancá Ollama y probá la conexión; los datos quedan en tu red."), 5000);
+        }),
+      );
+
+    new Setting(containerEl)
       .setName(tr("Idioma / Language"))
       .setDesc(
         tr("Elegí el idioma de la interfaz. El contenido clínico generado sigue el idioma de la plantilla y del texto original."),
@@ -929,6 +959,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
               apiKey: settings.apiKey,
               model: settings.model,
               providerKeys: settings.providerKeys,
+              remoteConsentHost: settings.remoteConsentHost,
               templateId: settings.templateId,
               templatesFolder: settings.templatesFolder,
             };

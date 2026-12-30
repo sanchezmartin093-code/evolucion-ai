@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0 — 2026-12-30
+
+### Added
+- **Remote-send consent**: before the first clinical send to a remote host (processing, handoff generation, shortening), a modal names that host and asks for confirmation; the accepted host is remembered per host in `remoteConsentHost`. Local/LAN/Ollama endpoints never prompt.
+- **Privacy mode** at the top of Settings: one-click **Use cloud** (Gemini) or **Use local Ollama** choice, with the remote-consent explanation and the local endpoint hint.
+- **Accessibility pass**: visible `:focus-visible` outlines, `role="status"`/`aria-live="polite"` status, `role="progressbar"` with `aria-valuenow`, `prefers-reduced-motion` support, 44 px mobile touch targets (40 px in rotated fullscreen), scrollable handoff ⋯ menu, and WCAG AA dark/light contrast checks in E2E fixtures.
+- Pure `src/interaction.ts` module (`ScrollCollapseController`, editable-focus detection, narrow-panel check, auto-grow helper) with unit tests.
+
+### Changed
+- **Robust scroll collapse** in the main panel, handoff view and mockup: pauses while an editable field or handoff cell has focus (keyboard open), requires real scrollable content (`minScrollable`), and uses hysteresis + a short cooldown instead of a single threshold; resets on viewport resize/restore.
+- Handoff default font size is now **12 px** (still configurable 7–24 px).
+- Refactored modal construction (remote-consent modal added; legacy plain-text modal removed) and extracted interaction helpers from `view.ts`/`handoffView.ts`.
+- README/README.es/docs updated (English/Spanish) for consent, privacy mode, accessibility, touch sizing and the refactor; versions bumped to 1.6.0.
+
+### Fixed
+- Scroll collapse no longer flickers near the threshold or hides controls while typing on mobile.
+
 ## 1.5.0 — 2026-12-30
 
 ### Added

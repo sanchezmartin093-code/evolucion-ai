@@ -222,3 +222,49 @@ export class ExportAllModal extends Modal {
   }
 }
 
+
+export class RemoteConsentModal extends Modal {
+  private host: string;
+  private onDecision: (accepted: boolean) => void;
+  private decided = false;
+
+  constructor(app: App, host: string, onDecision: (accepted: boolean) => void) {
+    super(app);
+    this.host = host;
+    this.onDecision = onDecision;
+  }
+
+  onOpen(): void {
+    this.titleEl.setText(tr("Enviar datos clínicos a un proveedor remoto"));
+    this.modalEl.addClass("evolucion-bed-modal");
+    this.contentEl.createEl("p", {
+      cls: "evolucion-confirm-text",
+      text: tf("Vas a enviar el texto clínico y las imágenes a {host}.", { host: this.host }),
+    });
+    this.contentEl.createEl("p", {
+      cls: "evolucion-confirm-text",
+      text: tr(
+        "Puede incluir datos identificables del paciente. Verificá que tu institución lo permite y revisá la política de privacidad del proveedor. Para que los datos no salgan de tu equipo, elegí Ollama local en Ajustes.",
+      ),
+    });
+    const row = this.contentEl.createDiv({ cls: "evolucion-bed-modal-actions" });
+    const cancel = row.createEl("button", { text: tr("Cancelar") });
+    const confirm = row.createEl("button", {
+      cls: "mod-cta",
+      text: tr("Entendido, enviar"),
+    });
+    cancel.addEventListener("click", () => this.close());
+    confirm.addEventListener("click", () => {
+      this.decided = true;
+      this.close();
+      this.onDecision(true);
+    });
+    cancel.focus();
+  }
+
+  onClose(): void {
+    const accepted = this.decided;
+    this.contentEl.empty();
+    if (!accepted) this.onDecision(false);
+  }
+}

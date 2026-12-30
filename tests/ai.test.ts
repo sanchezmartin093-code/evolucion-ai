@@ -18,6 +18,7 @@ import {
   listModels,
   modelInfoFor,
   parseOllamaShow,
+  remoteConsentHost,
 } from "../src/ai";
 
 const mockRequestUrl = obsidianRequestUrl as unknown as ReturnType<typeof vi.fn>;
@@ -373,6 +374,16 @@ describe("modelos locales (Ollama / MedGemma)", () => {
     expect(isLocalEndpoint("http://evil.example/ollama")).toBe(false);
     expect(isLocalEndpoint("http://ollama.attacker.example/v1")).toBe(false);
     expect(isOllamaEndpoint("http://evil.example/ollama")).toBe(false);
+  });
+
+  it("identifies the hostname that requires remote consent (local/LAN/empty need none)", () => {
+    expect(remoteConsentHost("https://api.openai.com/v1")).toBe("api.openai.com");
+    expect(remoteConsentHost("https://API.OpenRouter.ai/api/v1")).toBe("api.openrouter.ai");
+    expect(remoteConsentHost("http://localhost:11434/v1")).toBe("");
+    expect(remoteConsentHost("http://192.168.1.50:11434/v1")).toBe("");
+    expect(remoteConsentHost("http://ollama:11434/v1")).toBe("");
+    expect(remoteConsentHost("")).toBe("");
+    expect(remoteConsentHost("not a url")).toBe("");
   });
 
   it("rejects plain HTTP remote endpoints (only HTTPS or local/LAN HTTP allowed)", () => {

@@ -8,7 +8,7 @@ Evolución AI is a local-first Obsidian plugin for drafting clinical documentati
 
 No clinical data leaves your device unless you trigger an AI action (**Procesar**, **Procesar pendientes/todas**, **Generar / Regenerar todas** in the handoff view, **Probar conexión**, **Actualizar modelos**, or OpenRouter balance). At that point:
 
-- The text you pasted in the active bed, the patient label, and any attached study images are sent to the provider configured in **Settings → Evolución AI**.
+- The text you pasted in the active bed, the patient label, and any attached study images are sent to the provider configured in **Settings → Evolución AI**. Before the first clinical send to a remote host (process, handoff generation, shorten), a consent modal names that host and requires confirmation; the accepted host is stored in `remoteConsentHost`. Local/LAN/Ollama hosts skip this modal.
 - The active **system prompt** and **clinical template** instructions are also sent.
 - For **Entrega de guardia**, the bed names, handoff cells (and bed columns when generating), and patient labels are sent.
 
@@ -32,7 +32,7 @@ Each provider's own privacy policy, data retention, and training terms apply to 
 | Drafts and pending photos | IndexedDB database `evolucion-ai` on the device |
 | Settings and preferences | `data.json` in the plugin folder (Obsidian plugin data) |
 | API keys | Obsidian **SecretStorage** (`app.secretStorage`), IDs `evolucion-ai-key-<provider>`; never written to `data.json` by v1.0.0+ |
-| Handoff font size, column widths, focus/advanced mode | `data.json` (plugin settings) |
+| Handoff font size (default 12 px), column widths, focus/advanced mode, remote consent host | `data.json` (plugin settings) |
 | Token usage counters and model cache | `data.json` |
 | Window/UI layout (Obsidian) | Obsidian's own workspace data |
 | Rendered chart/images | Obsidian cache |

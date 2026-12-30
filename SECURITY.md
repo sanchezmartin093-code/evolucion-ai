@@ -16,7 +16,7 @@ We aim to acknowledge reports within a few days and will coordinate a fix and di
 ## Security model and hardening
 
 - **API keys** are stored in Obsidian **SecretStorage** (requires Obsidian 1.11.4+) and are not written to `data.json`. Legacy keys are migrated and removed from `data.json`.
-- **Remote endpoints** must use `https://`; plain `http://` is accepted only for localhost, private LAN addresses, `.local` hosts, or an `ollama` local hostname. This prevents sending clinical data unencrypted to a remote host.
+- **Remote endpoints** must use `https://`; plain `http://` is accepted only for localhost, private LAN addresses, `.local` hosts, or an `ollama` local hostname. This prevents sending clinical data unencrypted to a remote host. The first clinical send to a remote host also requires explicit consent in a modal naming that host (remembered per host in `remoteConsentHost`).
 - **No telemetry, analytics, ads, self-update, remote code loading, `eval`, or `new Function`.**
 - **No Node.js/Electron APIs** are used; the plugin is mobile-compatible.
 - **Network requests** use Obsidian `requestUrl` only to the configured provider or fixed provider endpoints listed in [PRIVACY.md](PRIVACY.md).

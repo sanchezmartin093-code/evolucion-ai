@@ -60,16 +60,16 @@ The plugin bundle has **zero runtime dependencies**; the only external import is
 ### State/storage conventions
 
 - **Never store API keys in `data.json`**. `settingsForStorage()` removes `apiKey`/`providerKeys`; `main.loadSettings()` migrates legacy keys into `app.secretStorage` and removes them from `data.json`.
-- UI preferences (`language`, `advancedMode`, `handoffFontSize`, `handoffColWidths`) live in settings, not `localStorage`.
+- UI preferences (`language`, `advancedMode`, `handoffFontSize` — default 12, `handoffColWidths`, `remoteConsentHost` — lowercase host accepted for remote clinical sends) live in settings, not `localStorage`.
 - IndexedDB (`evolucion-ai`, version 2) stores drafts/images only; document the schema when changing.
 - No Node/Electron APIs in `src/`; no telemetry/eval/dynamic code loading.
 
 ## Testing
 
-- **Vitest** pure logic tests in `tests/`: `core`, `ai`, `pipeline`, `guardians`, `handoff` (includes docx/ZIP/XML checks), `notes`, `templates`, `settingsModel`/settings helpers, `i18n` (language resolution + all `tr`/`tf` keys present).
+- **Vitest** pure logic tests in `tests/`: `core`, `ai`, `pipeline`, `guardians`, `handoff` (includes docx/ZIP/XML checks), `notes`, `templates`, `settingsModel`/settings helpers, `i18n` (language resolution + all `tr`/`tf` keys present), `interaction` (`ScrollCollapseController` hysteresis/cooldown/focus guard, editable detection, auto-grow helpers).
 - **Playwright**:
   - `e2e/plugin.spec.ts`: mockup UI tests on desktop 1440×900 and Pixel 9 360×732: load, process, tabs, plain text sync, copy, beds, new day, pending/export, limits, shorten, no key, share, stop queue, handoff (alignment, fullscreen/rotate, compact menus, filter, columns, .docx, WhatsApp length fallbacks), Pixel 9 touch/overlap audits, English UI (`?lang=en`).
-  - `e2e/real-styles.spec.ts` + fixtures: loads the real `styles.css` at 1440×900 and Pixel 9, dark/light, asserts sticky topbar, navbar reserve, touch sizes, no horizontal overflow, handoff mobile layout and fullscreen container release.
+  - `e2e/real-styles.spec.ts` + fixtures: loads the real `styles.css` at 1440×900 and Pixel 9, dark/light, asserts sticky topbar, navbar reserve, touch sizes (≥44 px, 40 px rotated), visible keyboard focus ring, WCAG AA text contrast in dark/light, `aria-live` status, no horizontal overflow, handoff mobile layout and fullscreen container release.
 - Run `npm run typecheck && npm test && npm run build && npm run e2e` before a PR (CI runs the same).
 
 ## Internationalization (i18n)
@@ -82,11 +82,12 @@ The plugin bundle has **zero runtime dependencies**; the only external import is
 
 ## CSS / UI conventions
 
-- Scroll-collapse behaviors: the main panel listens to scroll on the Obsidian `.view-content` host and toggles `.is-topbar-collapsed` on the shell (slides the sticky topbar up and the sticky bottom mobile bar down); the handoff view listens to `.evolucion-handoff-scroll` and toggles `.is-collapsed` on the shell (hides bar/status, with a floating restore button and a clamp guard). Mockup equivalents live in `mockup/app.js` (`window` scroll → `.is-topbar-collapsed`; handoff scroll → `.is-collapsed` on `#handoffMock`). E2E covers both.
+- Scroll-collapse behaviors: both views use the pure `ScrollCollapseController` from `src/interaction.ts` (hysteresis, cooldown, `minScrollable`, and a focus/keyboard guard). The main panel listens to scroll on the Obsidian `.view-content` host and toggles `.is-topbar-collapsed` on the shell (slides the sticky topbar up and the sticky bottom mobile bar down), expanding when an editable field receives focus or the viewport resizes; the handoff view listens to `.evolucion-handoff-scroll` and toggles `.is-collapsed` (hides bar/status, floating restore button, focus-in-cell pause). Mockup parity lives in `mockup/app.js` (`makeCollapseController`, `isEditableElement`). E2E covers typing-pause, resume after blur, focus ring, reduced motion and aria roles.
 - Mobile reading mode (`@container`): `.evolucion-input`, `.evolucion-col` (wrapper), `.evolucion-col-text`, `.evolucion-plain-text` are borderless/transparent and auto-sized by JS (`autosizeField`/`scheduleAutosize` in `src/view.ts` and `mockup/app.js`) so there is **no inner scroll**: the whole page scrolls. Keep this in sync when touching those fields; E2E checks computed border/background/overflow and `scrollHeight <= clientHeight`.
 - `styles.css` is organized: base/desktop (`@container` mobile block at the end). Mobile rules should target the container width (`@container (max-width: 760px)`) where possible; `body.is-mobile` rules handle Obsidian navbar geometry (`--navbar-height` / `--navbar-bottom-offset`) and such variables must be declared outside `@container` on `.evolucion-root` (an element cannot query its own container).
-- Touch targets ≥ 36 px in rotated fullscreen and ≥ 40 px in standard mobile mode; test at Pixel 9 360×732.
-- `src/i18n.ts` strings must stay in sync with mockup translations for coherent demos.
+- Touch targets ≥ **44 px** in standard mobile mode and ≥ **40 px** in rotated fullscreen; test at Pixel 9 360×732. Add `:focus-visible` outlines and include new motion in the `prefers-reduced-motion` block. Status/error elements use `role="status" aria-live="polite"`; progress uses `role="progressbar"` with updated `aria-valuenow`.
+- `src/i18n.ts` strings must stay in sync with mockup translations for coherent demos; regenerate `mockup/i18n.js` from the EN map after editing the dictionary.
+- **Remote consent**: `remoteConsentHost(baseUrl)` in `src/ai.ts` returns the lowercase host for remote HTTPS endpoints and `""` for local/LAN/empty. `View`/`HandoffView` call `ensureRemoteConsent()` (from `main.ts`, using `RemoteConsentModal`) before any clinical send; acceptance is stored in `settings.remoteConsentHost`.
 
 ## Releasing
 

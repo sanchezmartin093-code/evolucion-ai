@@ -52,6 +52,8 @@ export interface EvolucionSettings {
   advancedMode: boolean;
   handoffFontSize: number;
   handoffColWidths: number[] | null;
+  /** Remote provider host for which the user accepted sending clinical data. */
+  remoteConsentHost: string;
 }
 
 export const DEFAULT_SETTINGS: EvolucionSettings = {
@@ -76,8 +78,9 @@ export const DEFAULT_SETTINGS: EvolucionSettings = {
   templatesFolder: DEFAULT_TEMPLATES_FOLDER,
   language: "auto",
   advancedMode: false,
-  handoffFontSize: 11,
+  handoffFontSize: 12,
   handoffColWidths: null,
+  remoteConsentHost: "",
 };
 
 function sanitizeProviderKeys(input: unknown): Record<string, string> {
@@ -237,6 +240,10 @@ export function mergeSettings(
       )
         ? loaded.handoffColWidths.slice()
         : null,
+    remoteConsentHost:
+      typeof loaded.remoteConsentHost === "string"
+        ? loaded.remoteConsentHost.trim().toLowerCase()
+        : defaults.remoteConsentHost,
   };
 }
 

@@ -30,11 +30,11 @@ Cells are editable; edits save to the bed draft in IndexedDB (debounced). Ground
 
 - Real `<table>` with `<colgroup>` shared by header and cells; headers and cells always align, even after resizing columns.
 - **Drag** the header edge to resize a column; **double-tap** resets to automatic widths. Saved in Settings (`handoffColWidths`).
-- **Font size** (7–24 px) saved in Settings (`handoffFontSize`).
+- **Font size** (7–24 px, default **12 px**) saved in Settings (`handoffFontSize`) and in the mobile ⋯ menu.
 - Mobile vertical: columns keep a readable minimum width (~116 px) and the table scrolls horizontally; the Bed column is sticky left; the header row is sticky top.
 - **Fullscreen (Ampliar / Fullscreen)** opens a fixed overlay across the viewport; **Girar / Rotate** rotates the sheet for landscape use on phones. During fullscreen, the container query is disabled on the root (`is-handoff-expanded`) so the wide layout is used and drag resizing follows the rotated axis. On phones, rotation is attempted via `screen.orientation.lock("landscape")` when available, with a manual rotate fallback.
-- Touch targets: 40–44 px in normal mobile mode, 36 px in rotated fullscreen; header stacks into two rows on narrow screens (date/chips above, Back/Refresh/Fullscreen below), with a single action row: Search, Generate, Word, ⋯.
-- **Collapse on scroll**: scrolling the table down past ~24 px hides the header/title/chips and the action bar (`is-collapsed`), so the table uses the full height; scrolling up (or returning near the top) brings them back; a small floating **▾ / Show controls** button also restores the header when the table fits without scrolling. Works in vertical and rotated fullscreen; opening/reloading the handoff resets to the expanded header.
+- Touch targets: **44 px** in normal mobile mode, **40 px** in rotated fullscreen; header stacks into two rows on narrow screens (date/chips above, Back/Refresh/Fullscreen below), with a single action row: Search, Generate, Word, ⋯. The ⋯ menu scrolls if it exceeds the viewport.
+- **Collapse on scroll**: scrolling the table down past ~24 px hides the header/title/chips and the action bar (`is-collapsed`), so the table uses the full height; scrolling up (or returning near the top) brings them back; a small floating **▾ / Show controls** button also restores the header when the table fits without scrolling. Collapse pauses while a cell/input has focus (typing with the keyboard open), needs real scrollable content (at least 40 px), and uses hysteresis + a 150 ms cooldown to avoid flicker near the threshold. Works in vertical and rotated fullscreen; opening/reloading the handoff resets to the expanded header. Before the first generation sent to a remote host, the remote-consent modal must be accepted (local/LAN hosts skip it). Status is announced with `aria-live="polite"`; transitions respect `prefers-reduced-motion`.
 
 ## Saving and exporting
 

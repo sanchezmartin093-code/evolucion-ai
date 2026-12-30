@@ -6,19 +6,21 @@ This page summarizes what the plugin does with data; see [PRIVACY.md](../PRIVACY
 
 - **Vault notes and exports**: `Evoluciones/` (configurable): processed `.md` notes, handoff `.md`, `.docx`, `Exportadas/` JSON backups.
 - **Drafts**: IndexedDB database `evolucion-ai` on the device (text, patient label, columns, pending photos).
-- **Settings**: `data.json` in the plugin folder (provider URLs/models, templates selection, limits, UI language, font size, column widths, usage counters, model cache). **No API keys.**
+- **Settings**: `data.json` in the plugin folder (provider URLs/models, templates selection, limits, UI language, focus/advanced mode, handoff font size and column widths, remote-consent host `remoteConsentHost`, usage counters, model cache). **No API keys.**
 - **API keys**: Obsidian SecretStorage (`evolucion-ai-key-<provider>`), excluded from `data.json` and Sync.
 - **No telemetry, no analytics, no ads, no plugin accounts, no self-update, no remote code loading.**
 
 ## What leaves your device and when
 
-Only explicit actions send data to the provider configured in Settings:
+Only explicit actions send data to the provider configured in Settings. The first clinical send to a remote host (processing, handoff generation, shortening) requires accepting a consent modal that names that host; the accepted host is remembered in `remoteConsentHost`. Localhost/LAN/Ollama hosts never show the modal. Settings also starts with a **Privacy mode** choice (**Use cloud** / **Use local Ollama**).
+
+Actions that send data:
 
 - **Procesar / Process** and **Process pending/all**: pasted text, patient label, images (if any), template/system prompts, model name.
 - **Handoff Generate / Regenerate**: bed name, patient label, source text/columns or handoff cells, model name.
 - **Test connection**, **Refresh models**, **Check balance**: minimal request to the provider; balance/model list may include the API key in headers/query as required by the provider API.
 
-Provider domains: `generativelanguage.googleapis.com`, `api.openai.com`, `openrouter.ai`, your Ollama host, or your custom HTTPS endpoint. Provider terms, retention, and training policies apply; check your institution's rules before sending identifiable patient data to cloud providers.
+Provider domains: `generativelanguage.googleapis.com`, `api.openai.com`, `openrouter.ai`, your Ollama host, or your custom HTTPS endpoint. Remote hosts must use HTTPS; plain HTTP is only allowed for localhost, private LAN ranges, `.local`, or the `ollama` hostname. Provider terms, retention, and training policies apply; check your institution's rules before sending identifiable patient data to cloud providers.
 
 ## Device capabilities
 
@@ -29,7 +31,7 @@ Provider domains: `generativelanguage.googleapis.com`, `api.openai.com`, `openro
 
 ## Recommended practices for clinical use
 
-1. Prefer **local Ollama** or an institution-approved provider/endpoint for identifiable patient data.
+1. Prefer **local Ollama** (the Settings privacy-mode button switches provider/base URL/model in one step) or an institution-approved provider/endpoint for identifiable patient data.
 2. Confirm your institution permits the chosen provider and retention terms; the plugin is not HIPAA/GDPR certified and does not sign BAAs.
 3. Keep the vault and backups on approved, encrypted devices; exclude sensitive folders from unapproved Sync/sharing.
 4. Never attach real patient data, notes, or API keys to issues, PRs, or screenshots.

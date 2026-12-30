@@ -13,6 +13,7 @@ import {
 } from "./handoff";
 import { formatDayLabel, stripAccents, whatsAppDashes } from "./core";
 import { saveHandoffNote, saveHandoffWord } from "./notes";
+import { ScrollCollapseController, isEditableElement } from "./interaction";
 import {
   WHATSAPP_TEXT_LIMIT,
   copyText,
@@ -27,7 +28,7 @@ export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "planes";
 
 const FONT_SIZES = [7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
-const FONT_SIZE_DEFAULT = 11;
+const FONT_SIZE_DEFAULT = 12;
 
 const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
   { key: "afiliacion", label: "Datos de afiliación", title: "Datos de afiliación" },
@@ -130,6 +131,13 @@ export class HandoffView extends ItemView {
   private fullscreen = false;
   private rotated = false;
   private ready: Promise<void> = Promise.resolve();
+  private collapseController = new ScrollCollapseController({
+    collapseAfter: 24,
+    expandAt: 16,
+    hysteresis: 6,
+    cooldownMs: 150,
+    minScrollable: 40,
+  });
 
   constructor(leaf: WorkspaceLeaf, plugin: EvolucionPlugin) {
     super(leaf);
@@ -323,7 +331,10 @@ export class HandoffView extends ItemView {
       this.customCols = false;
     }
 
-    this.statusEl = shell.createDiv({ cls: "evolucion-handoff-status" });
+    this.statusEl = shell.createDiv({
+      cls: "evolucion-handoff-status",
+      attr: { role: "status", "aria-live": "polite", "aria-atomic": "true" },
+    });
     this.collapseRestoreBtn = shell.createEl("button", {
       cls: "evolucion-handoff-restore",
       text: "▾",
@@ -393,26 +404,27 @@ export class HandoffView extends ItemView {
     this.registerDomEvent(this.refreshBtn, "click", () => {
       void this.reload();
     });
-    let lastHandoffScroll = 0;
-    let ignoreScrollUntil = 0;
     this.registerDomEvent(scroll, "scroll", () => {
-      const top = scroll.scrollTop;
-      const now = Date.now();
-      if (now < ignoreScrollUntil) {
-        lastHandoffScroll = top;
-        return;
-      }
-      const delta = top - lastHandoffScroll;
-      if (top <= 16) {
-        this.setCollapsed(false);
-      } else if (delta > 6 && top > 24) {
-        this.setCollapsed(true);
-        ignoreScrollUntil = now + 150;
-      } else if (delta < -6) {
-        this.setCollapsed(false);
-      }
-      lastHandoffScroll = top;
+      const active = document.activeElement;
+      const blocked = isEditableElement(active) && scroll.contains(active as Node);
+      const collapsed = this.collapseController.handle(
+        scroll.scrollTop,
+        scroll.scrollHeight,
+        scroll.clientHeight,
+        Date.now(),
+        blocked,
+      );
+      this.applyCollapsed(collapsed);
     });
+    this.registerDomEvent(scroll, "focusin", (event) => {
+      if (isEditableElement(event.target)) this.setCollapsed(false);
+    });
+    const viewport = window.visualViewport;
+    if (viewport) {
+      const onViewportResize = (): void => this.setCollapsed(false);
+      viewport.addEventListener("resize", onViewportResize);
+      this.register(() => viewport.removeEventListener("resize", onViewportResize));
+    }
     this.registerDomEvent(this.fontSelect, "change", () => {
       const size = Number(this.fontSelect.value);
       const next = Number.isFinite(size) ? size : FONT_SIZE_DEFAULT;
@@ -542,10 +554,15 @@ export class HandoffView extends ItemView {
     });
   }
 
-  private setCollapsed(collapsed: boolean): void {
+  private applyCollapsed(collapsed: boolean): void {
     if (!this.shellEl) return;
     this.shellEl.classList.toggle("is-collapsed", collapsed);
     if (collapsed) this.closeMoreMenu();
+  }
+
+  private setCollapsed(collapsed: boolean): void {
+    this.collapseController.reset();
+    this.applyCollapsed(collapsed);
   }
 
   private setStatus(message: string, isError = false): void {
@@ -870,6 +887,7 @@ export class HandoffView extends ItemView {
   private async generate(force = false, onlyBedId?: string): Promise<void> {
     if (this.busy) return;
     await this.flushPending();
+    if (!(await this.plugin.ensureRemoteConsent())) return;
     this.setBusy(true);
     try {
       await this.plugin.flushAllViews();

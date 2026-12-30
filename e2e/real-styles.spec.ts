@@ -12,6 +12,59 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       const navbar = (await page.locator("#navbar").boundingBox())!;
       const bar = page.locator("#mobileBar");
       await expect(bar).toBeVisible();
+      // Keyboard focus ring is visible.
+      await page.keyboard.press("Tab");
+      const focusStyle = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return { outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth };
+      });
+      expect(focusStyle).not.toBeNull();
+      expect(focusStyle!.outlineStyle).toBe("solid");
+      expect(focusStyle!.outlineWidth).toBe("2px");
+      // WCAG AA contrast for normal text in both dark and light themes.
+      const contrasts = await page.evaluate(() => {
+        const parse = (value: string): [number, number, number, number] => {
+          const nums = value.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 1];
+          return [nums[0] ?? 0, nums[1] ?? 0, nums[2] ?? 0, nums[3] ?? 1];
+        };
+        const lum = ([r, g, b]: number[]): number => {
+          const f = (v: number) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          };
+          return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        };
+        const effectiveBg = (el: Element): [number, number, number, number] => {
+          let node: Element | null = el;
+          while (node) {
+            const bg = parse(getComputedStyle(node).backgroundColor);
+            if (bg[3] > 0.5) return bg;
+            node = node.parentElement;
+          }
+          return [255, 255, 255, 1];
+        };
+        const ratioFor = (selector: string): number | null => {
+          const el = document.querySelector(selector);
+          if (!el) return null;
+          const fg = parse(getComputedStyle(el).color);
+          const bg = effectiveBg(el);
+          const l1 = lum(fg);
+          const l2 = lum(bg);
+          const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1];
+          return (hi + 0.05) / (lo + 0.05);
+        };
+        return {
+          title: ratioFor(".evolucion-col-title"),
+          counter: ratioFor(".evolucion-counter"),
+          status: ratioFor("#status"),
+        };
+      });
+      for (const [name, ratio] of Object.entries(contrasts)) {
+        expect(ratio, `contraste ${name} (${theme})`).not.toBeNull();
+        expect(ratio!, `contraste ${name} (${theme})`).toBeGreaterThanOrEqual(4.5);
+      }
       await page.locator("#shell").evaluate((el) => el.classList.add("is-topbar-collapsed"));
       await expect(page.locator("#topbar")).toHaveCSS("opacity", "0");
       await page.locator("#shell").evaluate((el) => el.classList.remove("is-topbar-collapsed"));
@@ -29,7 +82,7 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       expect(barBox.y).toBeGreaterThan(0);
       for (const id of ["#barCopy", "#barShorten", "#barWa", "#barMail", "#barHandoff"]) {
         const box = (await page.locator(id).boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(40);
+        expect(box.height).toBeGreaterThanOrEqual(43.5);
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
         const hit = await page.evaluate(
@@ -52,9 +105,11 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       await page.waitForTimeout(60);
       for (const sel of [".evolucion-bed", ".evolucion-nav-btn", ".evolucion-icon-btn"]) {
         const h = (await page.locator(sel).first().boundingBox())!.height;
-        expect(h, `${sel} táctil (${theme})`).toBeGreaterThanOrEqual(38);
+        expect(h, `${sel} táctil (${theme})`).toBeGreaterThanOrEqual(43.5);
       }
       await expect(page.locator("#inputWrap")).toBeHidden();
+      await expect(page.locator("#status")).toHaveAttribute("role", "status");
+      await expect(page.locator("#status")).toHaveAttribute("aria-live", "polite");
       await expect(page.locator("#output")).toBeVisible();
       await expect(page.locator("#status")).toBeVisible();
       await expect(page.locator(".evolucion-col .evolucion-copy").first()).toBeHidden();
@@ -97,7 +152,7 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     await expect(page.locator("#filter")).toHaveCSS("font-size", "16px");
     for (const sel of ["#back", "#refresh", "#full", "#filter", "#gen", "#morebtn"]) {
       const box = (await page.locator(sel).boundingBox())!;
-      expect(box.height, `${sel} táctil`).toBeGreaterThanOrEqual(40);
+      expect(box.height, `${sel} táctil`).toBeGreaterThanOrEqual(43.5);
     }
     await expect(page.locator("#morebtn")).toBeVisible();
     await expect(page.locator("#regen")).toBeHidden();

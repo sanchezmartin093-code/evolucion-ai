@@ -175,6 +175,9 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("C1");
     await expect(page.locator("#input")).not.toHaveValue("");
     await expect(page.locator("#patientInput")).not.toHaveValue("");
+    await expect(page.locator("#status")).toHaveAttribute("role", "status");
+    await expect(page.locator("#status")).toHaveAttribute("aria-live", "polite");
+    await expect(page.locator("#progress")).toHaveAttribute("role", "progressbar");
 
     if (isMobile(page)) {
       const viewport = page.viewportSize()!;
@@ -921,6 +924,65 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     }
   });
 
+  test("móvil: escribir pausa el colapso por scroll (teclado abierto) y se reanuda al salir", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    await page.locator("#input").focus();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(320);
+    await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
+    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(topbar.y).toBeGreaterThanOrEqual(-1);
+    await expect(page.locator("#mobileBar")).toHaveCSS("opacity", "1");
+    await page.locator("#input").evaluate((el) => (el as HTMLTextAreaElement).blur());
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(80);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(320);
+    await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
+  });
+
+  test("Entrega de guardia: escribir en una celda mantiene la cabecera visible", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    await openHandoff(page);
+    const cell = page.locator(".hm-cell").first();
+    await cell.focus();
+    await page.evaluate(() => {
+      (document.querySelector(".handoff-mock-scroll") as HTMLElement).scrollTop = 160;
+    });
+    await page.waitForTimeout(220);
+    await expect(page.locator("#handoffMock")).not.toHaveClass(/is-collapsed/);
+    await expect(page.locator(".handoff-mock-head")).toBeVisible();
+    await cell.evaluate((el) => (el as HTMLTextAreaElement).blur());
+    await page.evaluate(() => {
+      (document.querySelector(".handoff-mock-scroll") as HTMLElement).scrollTop = 0;
+    });
+    await page.waitForTimeout(60);
+    await page.evaluate(() => {
+      (document.querySelector(".handoff-mock-scroll") as HTMLElement).scrollTop = 160;
+    });
+    await page.waitForTimeout(220);
+    await expect(page.locator("#handoffMock")).toHaveClass(/is-collapsed/);
+  });
+
+  test("móvil: respeta prefers-reduced-motion y mantiene foco visible", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const duration = await page
+      .locator(".evolucion-topbar")
+      .evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration));
+    expect(duration).toBeLessThan(0.01);
+    await page.keyboard.press("Tab");
+    const outline = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return { style: cs.outlineStyle, width: cs.outlineWidth };
+    });
+    expect(outline).not.toBeNull();
+    expect(outline!.style).toBe("solid");
+    expect(outline!.width).toBe("2px");
+  });
+
   test("móvil: estado vacío guiado antes de procesar", async ({ page }) => {
     test.skip(!isMobile(page), "solo aplica a móvil");
     await page.locator(".evolucion-bed-add").click();
@@ -1001,6 +1063,10 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       await hit('.evolucion-nav-btn[data-nav="' + nav + '"]');
     }
     for (const id of ["#barAttach", "#barProcess", "#barHandoff"]) await hit(id);
+    for (const sel of [".evolucion-bed", ".evolucion-icon-btn", ".evolucion-nav-btn", "#barAttach", "#barProcess", "#barHandoff"]) {
+      const h = (await page.locator(sel).first().boundingBox())!.height;
+      expect(h, sel + " objetivo táctil de 44 px").toBeGreaterThanOrEqual(43.5);
+    }
     const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
     const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
     expect(navBox.y).toBeGreaterThanOrEqual(topbar.y + 40);
@@ -1222,10 +1288,10 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       expect(ok, id + " clicable").toBe(true);
     }
     const openBox = (await page.locator(".hm-open").first().boundingBox())!;
-    expect(openBox.height).toBeGreaterThanOrEqual(40);
+    expect(openBox.height).toBeGreaterThanOrEqual(43.5);
     expect(openBox.width).toBeGreaterThanOrEqual(56);
     const nameBox = (await page.locator(".hm-name-input").first().boundingBox())!;
-    expect(nameBox.height).toBeGreaterThanOrEqual(40);
+    expect(nameBox.height).toBeGreaterThanOrEqual(43.5);
     expect(parseFloat(await page.locator(".hm-name-input").first().evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
     const thStyle = await page.locator(".hm-th").nth(1).evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -1315,7 +1381,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await auditHandoff("girada");
     for (const sel of ["#handoffMockBack", "#handoffMockRefresh", "#handoffMockFull", "#handoffMockFilter", "#handoffMockGen", "#handoffMockWord", "#handoffMockMore"]) {
       const box = (await page.locator(sel).boundingBox())!;
-      expect(Math.min(box.width, box.height), sel + " táctil girada").toBeGreaterThanOrEqual(35.5);
+      expect(Math.min(box.width, box.height), sel + " táctil girada").toBeGreaterThanOrEqual(39.5);
     }
     const rotatedTh = await page.locator(".hm-th").nth(1).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(rotatedTh).toBeGreaterThanOrEqual(10);

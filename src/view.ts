@@ -30,6 +30,12 @@ import {
 import { formatTokenCount, providerKeyFor } from "./settings";
 import type { ClinicalTemplate } from "./templates";
 import { EXAMPLE_INPUT, EXAMPLE_PATIENT } from "./examples";
+import {
+  ScrollCollapseController,
+  autoGrowHeight,
+  isEditableElement,
+  isNarrowPanelWidth,
+} from "./interaction";
 import { MAX_IMAGES, compressImageFile, type PendingImage } from "./images";
 import {
   clearBedImages,
@@ -111,6 +117,13 @@ export class EvolucionView extends ItemView {
   private bedsEl!: HTMLElement;
   private menuBtn!: HTMLButtonElement;
   private advancedMode = false;
+  private topbarCollapse = new ScrollCollapseController({
+    collapseAfter: 32,
+    expandAt: 16,
+    hysteresis: 8,
+    cooldownMs: 160,
+    minScrollable: 40,
+  });
   private exportAllBtn!: HTMLButtonElement;
   private handoffToolbarBtn!: HTMLButtonElement;
   private processAllBtn!: HTMLButtonElement;
@@ -184,8 +197,20 @@ export class EvolucionView extends ItemView {
     this.buildBedsBar(topbar);
     this.buildNav(topbar);
     const feedback = shell.createDiv({ cls: "evolucion-feedback" });
-    this.statusEl = feedback.createDiv({ cls: "evolucion-status" });
-    this.progressEl = feedback.createDiv({ cls: "evolucion-progress evolucion-hidden" });
+    this.statusEl = feedback.createDiv({
+      cls: "evolucion-status",
+      attr: { role: "status", "aria-live": "polite", "aria-atomic": "true" },
+    });
+    this.progressEl = feedback.createDiv({
+      cls: "evolucion-progress evolucion-hidden",
+      attr: {
+        role: "progressbar",
+        "aria-label": tr("Progreso"),
+        "aria-valuemin": "0",
+        "aria-valuemax": "100",
+        "aria-valuenow": "0",
+      },
+    });
     this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
     const stopInline = feedback.createEl("button", {
       cls: "evolucion-stop-btn evolucion-hidden",
@@ -469,8 +494,12 @@ export class EvolucionView extends ItemView {
     this.applyShareVisibility();
     this.updateTokenChip();
 
-    // Collapse the sticky beds+tabs block while scrolling down to give more room to text/data.
-    let lastTopbarScroll = 0;
+    // Collapse the sticky chrome while reading; it expands while typing (keyboard/focus) and
+    // uses a tested hysteresis/cooldown controller to avoid flapping.
+    const expandBars = (): void => {
+      this.topbarCollapse.reset();
+      this.shellEl?.classList.remove("is-topbar-collapsed");
+    };
     this.registerDomEvent(
       document,
       "scroll",
@@ -481,15 +510,33 @@ export class EvolucionView extends ItemView {
             ? target
             : (this.contentEl.closest(".view-content") as HTMLElement | null) ?? this.contentEl;
         if (!host || !this.shellEl || !host.contains(this.shellEl)) return;
-        const top = host.scrollTop;
-        const delta = top - lastTopbarScroll;
-        if (top <= 16) this.shellEl.classList.remove("is-topbar-collapsed");
-        else if (delta > 6 && top > 32) this.shellEl.classList.add("is-topbar-collapsed");
-        else if (delta < -6) this.shellEl.classList.remove("is-topbar-collapsed");
-        lastTopbarScroll = top;
+        const active = document.activeElement;
+        const blocked =
+          isEditableElement(active) && this.shellEl.contains(active as Node);
+        const collapsed = this.topbarCollapse.handle(
+          host.scrollTop,
+          host.scrollHeight,
+          host.clientHeight,
+          Date.now(),
+          blocked,
+        );
+        this.shellEl.classList.toggle("is-topbar-collapsed", collapsed);
       },
       { capture: true, passive: true },
     );
+    this.registerDomEvent(this.shellEl, "focusin", (event) => {
+      if (isEditableElement(event.target)) expandBars();
+    });
+    this.registerDomEvent(this.shellEl, "focusout", () => {
+      this.topbarCollapse.reset();
+    });
+    const viewport = window.visualViewport;
+    if (viewport) {
+      const onViewportResize = (): void => expandBars();
+      viewport.addEventListener("resize", onViewportResize);
+      this.register(() => viewport.removeEventListener("resize", onViewportResize));
+    }
+    this.registerDomEvent(window, "resize", () => expandBars());
 
     this.ready = this.initBeds();
     await this.ready;
@@ -945,15 +992,18 @@ export class EvolucionView extends ItemView {
 
   private autosizeField(el: HTMLTextAreaElement | null | undefined): void {
     if (!el || !this.shellEl) return;
-    if (this.shellEl.clientWidth > 760) {
+    if (!isNarrowPanelWidth(this.shellEl.clientWidth)) {
       el.style.height = "";
       el.style.overflowY = "";
       return;
     }
     if (el.getClientRects().length === 0) return;
     el.style.height = "auto";
-    const minHeight = el === this.inputEl && !el.value.trim() ? 112 : 24;
-    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
+    const height = autoGrowHeight(el.scrollHeight, {
+      isMainInput: el === this.inputEl,
+      isEmpty: !el.value.trim(),
+    });
+    el.style.height = `${height}px`;
     el.style.overflowY = "hidden";
   }
 
@@ -1978,11 +2028,13 @@ export class EvolucionView extends ItemView {
     if (done === null || total <= 0) {
       this.progressEl.classList.add("evolucion-hidden");
       this.progressBarEl.style.width = "0%";
+      this.progressEl.setAttribute("aria-valuenow", "0");
       return;
     }
     this.progressEl.classList.remove("evolucion-hidden");
     const pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
     this.progressBarEl.style.width = `${pct}%`;
+    this.progressEl.setAttribute("aria-valuenow", String(pct));
   }
 
   private setStatus(message: string, isError = false): void {
@@ -2130,6 +2182,7 @@ export class EvolucionView extends ItemView {
       return;
     }
 
+    if (!(await this.plugin.ensureRemoteConsent())) return;
     this.setBusy(true);
     this.setStatus("");
     this.showRaw(null);
@@ -2289,6 +2342,7 @@ export class EvolucionView extends ItemView {
       return;
     }
 
+    if (!(await this.plugin.ensureRemoteConsent())) return;
     this.setBusy(true);
     this.setStatus("");
     this.showRaw(null);

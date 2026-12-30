@@ -8,6 +8,10 @@
 
 **Where are API keys stored?** In Obsidian SecretStorage under IDs like `evolucion-ai-key-gemini`, not in `data.json` and not synced by the plugin's data file. Legacy keys are migrated and removed from `data.json` on load.
 
+**Does the plugin ask before sending data to a remote provider?** Yes. The first clinical send to a remote host (processing, handoff generation, shortening) opens a consent modal naming that host; acceptance is remembered per host (`remoteConsentHost`). Local/LAN/Ollama endpoints never show it. Settings also offers a **Privacy mode** choice: **Use cloud** (Gemini) or **Use local Ollama**.
+
+**Why did the top bar not collapse while I was typing?** Collapse pauses while an editable field has focus (keyboard open on mobile) and needs real scrollable content; it resumes after you leave the field and scroll. It uses hysteresis and a short cooldown to avoid flicker.
+
 **Why did the plugin reject my HTTP endpoint?** Remote clinical data must use HTTPS. HTTP is only allowed for localhost, private LAN ranges, `.local`, or hostname `ollama`. Use HTTPS or local Ollama.
 
 **Can I use a custom OpenAI-compatible server?** Yes: choose **Personalizado / Custom**, enter an HTTPS base URL and optional key. Model listing uses `<base>/models`; chat uses `<base>/chat/completions`.
