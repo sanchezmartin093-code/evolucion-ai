@@ -1697,23 +1697,6 @@
   var barHandoff = $("barHandoff");
   if (barHandoff) barHandoff.addEventListener("click", openHandoffMock);
   if (handoffMockFilter) handoffMockFilter.addEventListener("input", applyHandoffFilter);
-  var handoffFullBtn = $("handoffMockFull");
-  if (handoffFullBtn) {
-    handoffFullBtn.addEventListener("click", function () {
-      var rotated = handoffMockEl.classList.toggle("is-rotated");
-      handoffFullBtn.textContent = rotated ? "Normal" : "Ampliar";
-      setTimeout(fitHandoffCells, 30);
-      window.setTimeout(fitHandoffCells, 350);
-    });
-  }
-  window.addEventListener("resize", function () {
-    if (!handoffMockEl || handoffMockEl.hidden) return;
-    if (handoffMockEl.classList.contains("is-rotated") && window.innerWidth > window.innerHeight) {
-      handoffMockEl.classList.remove("is-rotated");
-      if (handoffFullBtn) handoffFullBtn.textContent = "Ampliar";
-    }
-    fitHandoffCells();
-  });
   var handoffGenBtn = $("handoffMockGen");
   if (handoffGenBtn) {
     handoffGenBtn.addEventListener("click", function () {

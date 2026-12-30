@@ -68,6 +68,7 @@ npm install
 npm run dev     # build en watch
 npm test        # tests de la lógica pura (parseo, contadores, prompts)
 npm run build   # typecheck + build de producción (main.js)
+npm run e2e     # Playwright E2E del mockup en escritorio (1440×900) y móvil (Pixel 7 / 412×924)
 ```
 
 ## Configuración
@@ -151,6 +152,7 @@ Diseñado para usarse con una mano en un Pixel 9 (viewport de 412 px), con conta
 
 - **Barra única de 5 pestañas**: `Datos · DX · EVO · PLAN · Enviar` (32 px de alto, sticky arriba), en lugar de dos niveles de pestañas. En cada columna la pestaña activa ocupa el panel (`EVO` con ~46 vh de alto y texto de 15 px).
 - **Barra de acciones arriba, sin choque con Obsidian**: en móvil la barra del plugin (Datos → **+ Pegar · Fotos · Procesar · Entrega**; columnas → **Acortar · Copiar · Compartir · Entrega**) es `sticky top: 0` con `order: -1` dentro del panel, así queda fija arriba y **nunca la tapan** la píldora flotante ni el botón `+` de Obsidian (que están abajo). Ya no se depende de `--navbar-height`: el panel solo respeta `env(safe-area-inset-bottom)`. Misma barra en el mockup.
+- **E2E Playwright**: suite `npm run e2e` (17 pruebas × escritorio/móvil = 34) que corre contra `mockup/panel.html`; descubrió y corrigió que **Ampliar** en la entrega estaba registrado dos veces (hacía toggle y lo deshacía, por lo que no rotaba), además de validar alineación de columnas, pantalla completa, acciones compactas, portapapeles, descargas .md/.doc y enlace de WhatsApp en ambos tamaños.
 - **Encabezado de la tabla separado del encabezado de la barra**: la fila `<thead>` usa `evolucion-handoff-headrow` (antes reutilizaba `evolucion-handoff-head`, la clase del encabezado de la barra que es `display:flex`; eso convertía el `<tr>` en flex y aplastaba los `<th>` en una franja ilegible en móvil y escritorio).
 - **Entrega de guardia en una fila**: el filtro comparte fila con **Generar**, **Word** y **⋯**; el menú ⋯ contiene Copiar, WhatsApp, Nota y el selector de tamaño de letra. **← Volver** en la cabecera regresa a Evolución AI (y **↻** ya se ve en móvil; antes el icono SVG se ocultaba y el botón quedaba vacío).
 - Los borradores (texto pegado, columnas y fotos pendientes de cada cama) quedan en IndexedDB del dispositivo; **Limpiar** borra el de la cama activa y **Borrar** elimina la cama con sus fotos. Nunca se envían a ningún lado.
@@ -176,6 +178,11 @@ src/
   settings.ts   Ajustes del plugin (proveedor, modelos, tokens, plantillas, columnas, backup)
 styles.css      Estilos del panel (base primero, reglas móviles al final)
 mockup/         Mockup interactivo para validar la UI sin Obsidian (panel.html + app.js)
+e2e/plugin.spec.ts         E2E Playwright (escritorio + móvil): procesar, camas, texto plano, límites,
+                           acortar, compartir, cola/detener, Exportar todo, Entrega de guardia (tabla
+                           alineada, pantalla completa, menú ⋯, filtro, columnas redimensionables,
+                           copiar/WhatsApp/Nota .md/Word .doc), sin errores JS
+playwright.config.ts       Proyectos desktop (1440×900) y mobile (Pixel 7, 412×924) + webServer del mockup
 tests/ai.test.ts
 tests/core.test.ts
 tests/guardians.test.ts
@@ -188,7 +195,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.7.10` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.7.11` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia

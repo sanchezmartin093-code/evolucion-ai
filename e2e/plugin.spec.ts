@@ -1,0 +1,543 @@
+import { expect, test, type Page } from "@playwright/test";
+import fs from "node:fs";
+
+const isMobile = (page: Page): boolean => (page.viewportSize()?.width ?? 0) <= 600;
+
+const DX_COL = '.evolucion-col[data-column="diagnostico"]';
+const EVO_COL = '.evolucion-col[data-column="evolucion"]';
+const PLAN_COL = '.evolucion-col[data-column="plan"]';
+
+async function clickVisible(page: Page, selectors: string[]): Promise<void> {
+  for (const selector of selectors) {
+    const locator = page.locator(selector).first();
+    if (await locator.isVisible().catch(() => false)) {
+      await locator.click();
+      return;
+    }
+  }
+  throw new Error(`Ningún selector visible: ${selectors.join(", ")}`);
+}
+
+async function processActive(page: Page): Promise<void> {
+  await clickVisible(page, ["#barProcess", "#processBtn"]);
+  await expect(page.locator("#toast")).toContainText("Evolución lista.", { timeout: 8_000 });
+}
+
+async function showTab(
+  page: Page,
+  nav: "entrada" | "diagnostico" | "evolucion" | "plan" | "todo",
+): Promise<void> {
+  const tab = page.locator(`.evolucion-nav-btn[data-nav="${nav}"]`);
+  if (await tab.isVisible().catch(() => false)) await tab.click();
+}
+
+async function openBedMenu(page: Page): Promise<void> {
+  await page.locator("#bedMenuBtn").click();
+  await expect(page.locator("#mockMenu")).toBeVisible();
+}
+
+async function pickMenu(page: Page, label: string): Promise<void> {
+  await page.locator(".mock-menu-item", { hasText: label }).first().click();
+}
+
+async function openHandoff(page: Page): Promise<void> {
+  await clickVisible(page, ["#barHandoff", "#handoffBtn", "#quickHandoff"]);
+  await expect(page.locator("#handoffMock")).toBeVisible();
+  await expect(page.locator(".hm-row").first()).toBeVisible();
+}
+
+async function openHandoffMore(page: Page): Promise<void> {
+  if (!isMobile(page)) return;
+  await page.locator("#handoffMockMore").click();
+  await expect(page.locator("#handoffMockMoreMenu")).toBeVisible();
+}
+
+async function handoffGeometry(page: Page) {
+  return page.evaluate(() => {
+    const headRow = document.querySelector(".hm-head") as HTMLElement;
+    const row = document.querySelector(".hm-row") as HTMLElement;
+    // offsetLeft/offsetWidth miden el layout sin transformaciones CSS, así que
+    // sirven igual con la hoja normal y con la hoja rotada (Ampliar).
+    const absLeft = (el: HTMLElement): number => {
+      let x = 0;
+      let node: HTMLElement | null = el;
+      while (node) {
+        x += node.offsetLeft;
+        node = node.offsetParent as HTMLElement | null;
+      }
+      return x;
+    };
+    const metrics = (el: HTMLElement) => ({
+      left: absLeft(el),
+      right: absLeft(el) + el.offsetWidth,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+    });
+    const ths = [...headRow.querySelectorAll("th")].map((th) => metrics(th as HTMLElement));
+    const tds = [...row.querySelectorAll("td")].map((td) => metrics(td as HTMLElement));
+    const resizers = [...document.querySelectorAll(".hm-resizer")].map((el) => {
+      const node = el as HTMLElement;
+      return absLeft(node) + node.offsetWidth / 2;
+    });
+    return {
+      theadDisplay: getComputedStyle(headRow).display,
+      thDisplays: [...headRow.querySelectorAll("th")].map((th) => getComputedStyle(th).display),
+      ths,
+      tds,
+      resizers,
+    };
+  });
+}
+
+async function expectColumnsAligned(page: Page): Promise<void> {
+  const geo = await handoffGeometry(page);
+  expect(geo.theadDisplay).toBe("table-row");
+  expect(geo.thDisplays.every((d) => d === "table-cell")).toBe(true);
+  expect(geo.ths).toHaveLength(5);
+  expect(geo.tds).toHaveLength(5);
+  for (let i = 0; i < 5; i++) {
+    expect(Math.abs(geo.ths[i].left - geo.tds[i].left), `col ${i} left`).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(geo.ths[i].right - geo.tds[i].right), `col ${i} right`).toBeLessThanOrEqual(1.5);
+    expect(geo.ths[i].width, `col ${i} width`).toBeGreaterThan(30);
+    expect(geo.ths[i].height, `col ${i} height`).toBeLessThan(90);
+    if (i < 4) {
+      expect(Math.abs(geo.resizers[i] - geo.ths[i].right), `resizer ${i}`).toBeLessThanOrEqual(2.5);
+      expect(geo.ths[i].right).toBeLessThanOrEqual(geo.ths[i + 1].left + 1);
+    }
+  }
+}
+
+async function readClipboard(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    try {
+      return await Promise.race([
+        navigator.clipboard.readText(),
+        new Promise<string>((_, reject) =>
+          setTimeout(() => reject(new Error("readText timeout")), 1500),
+        ),
+      ]);
+    } catch (error) {
+      return `ERROR:${error instanceof Error ? error.message : String(error)}`;
+    }
+  });
+}
+
+const pageErrors = new WeakMap<Page, string[]>();
+
+test.describe("Evolución AI — E2E (mock del plugin)", () => {
+  test.beforeEach(async ({ page }) => {
+    const errors: string[] = [];
+    pageErrors.set(page, errors);
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/panel.html");
+    await expect(page).toHaveTitle(/Evolución AI/);
+  });
+
+  test.afterEach(async ({ page }) => {
+    expect(pageErrors.get(page) ?? [], "sin errores de JavaScript en la página").toEqual([]);
+  });
+
+  test("carga inicial: camas, entrada y barra de acciones utilizable", async ({ page }) => {
+    await expect(page.locator("#bedsTabs .evolucion-bed")).toHaveCount(4); // C1, C2, C3, + Cama
+    await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("C1");
+    await expect(page.locator("#input")).not.toHaveValue("");
+    await expect(page.locator("#patientInput")).not.toHaveValue("");
+
+    if (isMobile(page)) {
+      const bar = page.locator("#mobileBar");
+      await expect(bar).toBeVisible();
+      const barBox = await bar.boundingBox();
+      expect(barBox!.y).toBeLessThan(120);
+      const buttons = ["#barPaste", "#barAttach", "#barProcess", "#barHandoff"];
+      for (const id of buttons) {
+        const btn = page.locator(id);
+        await expect(btn).toBeVisible();
+        const box = (await btn.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(412 + 1);
+        const hit = await page.evaluate(
+          ([x, y, sel]) => {
+            const el = document.elementFromPoint(x, y);
+            const target = document.querySelector(sel);
+            return Boolean(el && target && (el === target || target.contains(el)));
+          },
+          [box.x + box.width / 2, box.y + box.height / 2, id] as const,
+        );
+        expect(hit, `${id} debe ser clicable (no tapado por la navbar de Obsidian)`).toBe(true);
+      }
+      const nav = await page.locator(".mock-mobile-navbar").boundingBox();
+      expect(nav!.y).toBeGreaterThan(barBox!.y + barBox!.height);
+    } else {
+      await expect(page.locator("#mobileBar")).toBeHidden();
+      await expect(page.locator("#processBtn")).toBeVisible();
+      await expect(page.locator("#quickHandoff")).toBeVisible();
+    }
+  });
+
+  test("procesar cama activa llena las tres columnas y navegación por pestañas", async ({ page }) => {
+    await processActive(page);
+    await expect(page.locator(`${DX_COL} textarea`)).toHaveValue(/INFARTO AGUDO DE MIOCARDIO/);
+    await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue(/HEMODINÁMICO/);
+    await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue(/STENT/);
+    await expect(page.locator(`${EVO_COL} .evolucion-counter`)).toContainText("caracteres");
+
+    if (isMobile(page)) {
+      await expect(page.locator('.evolucion-nav-btn[data-nav="evolucion"]')).toHaveClass(/is-active/);
+      await showTab(page, "diagnostico");
+      await expect(page.locator(DX_COL)).toBeVisible();
+      await expect(page.locator(EVO_COL)).toBeHidden();
+      await showTab(page, "plan");
+      await expect(page.locator(PLAN_COL)).toBeVisible();
+      await expect(page.locator(DX_COL)).toBeHidden();
+    } else {
+      await expect(page.locator(DX_COL)).toBeVisible();
+      await expect(page.locator(EVO_COL)).toBeVisible();
+      await expect(page.locator(PLAN_COL)).toBeVisible();
+    }
+  });
+
+  test("texto plano editable sincroniza columnas y paciente", async ({ page }) => {
+    await processActive(page);
+    await showTab(page, "todo");
+    const plain = page.locator("#plainText");
+    await expect(plain).toBeVisible();
+    await plain.fill(
+      "PACIENTE: PRUEBA, UNO\nDIAGNÓSTICO\n- TEST DX\n\nEVOLUCIÓN\n- TEST EVO\n\nPLAN\n- TEST PLAN",
+    );
+    await expect(page.locator(`${DX_COL} textarea`)).toHaveValue("- TEST DX");
+    await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue("- TEST EVO");
+    await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue("- TEST PLAN");
+    await expect(page.locator("#patientInput")).toHaveValue("PRUEBA, UNO");
+  });
+
+  test("copiar columna y copiar todo usan el portapapeles", async ({ page }) => {
+    await processActive(page);
+    await showTab(page, "diagnostico");
+    await page.locator(`${DX_COL} .evolucion-copy`).click();
+    await expect(page.locator(`${DX_COL} .evolucion-copy`)).toHaveText("Copiado ✓");
+    await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("INFARTO AGUDO DE MIOCARDIO");
+
+    await showTab(page, "todo");
+    await clickVisible(page, ["#barCopy", "#copyPlain"]);
+    await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("EVOLUCIÓN");
+  });
+
+  test("camas: agregar, renombrar, mover y borrar con confirmación", async ({ page }) => {
+    await page.locator(".evolucion-bed-add").click();
+    await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("C4");
+    await page.locator("#patientInput").fill("TEST PACIENTE");
+    await page.locator("#input").fill("16/12: evolución de prueba para la cama nueva.");
+
+    await openBedMenu(page);
+    await pickMenu(page, "Renombrar cama");
+    await expect(page.locator("#renameMock")).toBeVisible();
+    await page.locator("#renameInput").fill("UTI 1");
+    await page.locator("#renameOk").click();
+    await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("UTI 1");
+
+    await openBedMenu(page);
+    await pickMenu(page, "Mover a la izquierda");
+    await expect(page.locator("#bedsTabs .evolucion-bed").nth(2)).toContainText("UTI 1");
+
+    await openBedMenu(page);
+    await pickMenu(page, "Borrar cama");
+    await expect(page.locator("#confirmMock")).toBeVisible();
+    await page.locator("#confirmOk").click();
+    await expect(page.locator("#bedsTabs .evolucion-bed")).toHaveCount(4);
+    await expect(page.locator("#bedsTabs")).not.toContainText("UTI 1");
+  });
+
+  test("nuevo día pasa las columnas a la entrada y limpia la cama", async ({ page }) => {
+    await processActive(page);
+    await openBedMenu(page);
+    await pickMenu(page, "Nuevo día");
+    await expect(page.locator("#input")).toHaveValue(/EVOLUCIÓN PREVIA/);
+    await expect(page.locator(`${DX_COL} textarea`)).toHaveValue("");
+    await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue("");
+    await expect(page.locator("#input")).toBeVisible();
+  });
+
+  test("procesar pendientes y exportar todas las camas", async ({ page }) => {
+    await processActive(page);
+    await page.locator("#roundMenuBtn").click();
+    await pickMenu(page, "Exportar todo");
+    await expect(page.locator("#exportAll")).toBeVisible();
+    const all = await page.locator("#exportAllText").inputValue();
+    expect(all).toContain("=== C1 ===");
+    expect(all).toContain("DIAGNÓSTICO");
+    await page.locator("#exportAll [data-close-export]").last().click();
+    await expect(page.locator("#exportAll")).toBeHidden();
+
+    await page.locator("#bedsTabs .evolucion-bed").nth(1).click();
+    await showTab(page, "entrada");
+    await page.locator("#input").fill("16/12: nuevo dato para la cama 2, vuelve a quedar pendiente.");
+    await page.locator("#roundMenuBtn").click();
+    await pickMenu(page, "Procesar pendientes");
+    await expect(page.locator("#toast")).toContainText("Procesadas 1 de 1 camas.", { timeout: 8_000 });
+  });
+
+  test("límites de texto: superar el límite marca la columna y habilita Acortar", async ({ page }) => {
+    await page.locator("#roundMenuBtn").click();
+    await pickMenu(page, "Límites de texto");
+    await expect(page.locator("#limitsPanel")).toHaveClass(/is-open/);
+    await page.locator('.evolucion-limit-row[data-key="diagnostico"] .evolucion-limit-input').fill("10");
+
+    await processActive(page);
+    await expect(page.locator(`${DX_COL} .evolucion-counter`)).toContainText("SOBRAN");
+    await expect(page.locator(`${DX_COL}`)).toHaveClass(/is-over/);
+    if (isMobile(page)) {
+      await expect(page.locator("#barShorten")).toBeVisible();
+    } else {
+      await expect(page.locator("#shortenBtn")).toBeVisible();
+    }
+  });
+
+  test("Acortar reduce la evolución cuando excede el límite", async ({ page }) => {
+    await processActive(page);
+    const evo = page.locator(`${EVO_COL} textarea`);
+    const longText = await evo.inputValue();
+    await expect(page.locator(EVO_COL)).toHaveClass(/is-over/);
+    await clickVisible(page, ["#barShorten", "#shortenBtn"]);
+    await expect(page.locator("#toast")).toContainText("Acortado.", { timeout: 5_000 });
+    const shortText = await evo.inputValue();
+    expect(shortText.length).toBeLessThan(longText.length);
+    expect(shortText).toContain("NEUROLÓGICO");
+  });
+
+  test("sin API key (?nokey=1): banner visible y aviso de ajustes", async ({ page }) => {
+    await page.goto("/panel.html?nokey=1");
+    await expect(page.locator("#keyBanner")).toBeVisible();
+    await page.locator("#keyBtn").click();
+    await expect(page.locator("#toast")).toContainText("Ajustes → Evolución AI");
+    await page.locator("#roundMenuBtn").click();
+    await expect(page.locator("#mockMenu")).toContainText("Configurar API key");
+    await page.keyboard.press("Escape");
+  });
+
+  test("compartir nativo simulado (?share=1): botón Compartir visible y hoja del sistema", async ({ page }) => {
+    await page.goto("/panel.html?share=1");
+    await processActive(page);
+    await showTab(page, "todo");
+    await expect(page.locator("#sharePlain")).toBeVisible();
+    await page.locator("#sharePlain").click();
+    await expect(page.locator("#toast")).toContainText("abriría la hoja de compartir");
+    await page.locator("#roundMenuBtn").click();
+    await pickMenu(page, "Exportar todo");
+    await expect(page.locator("#exportAllShare")).toBeVisible();
+  });
+
+  test("detener la cola de procesamiento deja el resumen de lo procesado", async ({ page }) => {
+    await page.locator("#bedsTabs .evolucion-bed").nth(1).click();
+    await showTab(page, "entrada");
+    await page.locator("#input").fill("16/12: dato nuevo de C2 para dejar la cola pendiente.");
+    await page.locator("#bedsTabs .evolucion-bed").nth(2).click();
+    await showTab(page, "entrada");
+    await page.locator("#input").fill("16/12: dato nuevo de C3 para dejar la cola pendiente.");
+    await page.locator("#roundMenuBtn").click();
+    await pickMenu(page, "Procesar pendientes");
+    await expect(page.locator("#status")).toContainText("Procesando");
+    await clickVisible(page, ["#barStop", "#stopInline"]);
+    await expect(page.locator("#toast")).toContainText("Detenida por pedido.", { timeout: 8_000 });
+    await expect(page.locator("#toast")).toContainText("Procesadas 1 de 2 camas.");
+  });
+
+  test("Entrega de guardia: pantalla completa, tabla alineada y sin colapso del encabezado", async ({ page }) => {
+    await openHandoff(page);
+    const viewport = page.viewportSize()!;
+    const card = await page.locator(".handoff-mock-card").boundingBox();
+    expect(Math.abs(card!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(card!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(card!.width - viewport.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(card!.height - viewport.height)).toBeLessThanOrEqual(1);
+    await expect(page.locator(".handoff-mock-card")).toHaveCSS("border-radius", "0px");
+
+    await expectColumnsAligned(page);
+    await expect(page.locator(".hm-row")).toHaveCount(3);
+    const headers = page.locator(".hm-head th");
+    await expect(headers).toHaveText([
+      "Cama",
+      "Datos de afiliación",
+      "Diagnósticos",
+      "Tratamiento",
+      "Planes",
+    ]);
+    await expect(headers.first()).toHaveCSS("text-transform", "uppercase");
+
+    await page.locator("#handoffMockBack").click();
+    await expect(page.locator("#handoffMock")).toBeHidden();
+    await expect(page.locator("#shell")).toBeVisible();
+  });
+
+  test("Entrega de guardia: acciones compactas por dispositivo y menú ⋯ en móvil", async ({ page }) => {
+    await openHandoff(page);
+    const viewport = page.viewportSize()!;
+    if (isMobile(page)) {
+      const visibleIds = ["#handoffMockFilter", "#handoffMockGen", "#handoffMockWord", "#handoffMockMore"];
+      const boxes = [];
+      for (const id of visibleIds) {
+        await expect(page.locator(id)).toBeVisible();
+        const box = (await page.locator(id).boundingBox())!;
+        boxes.push(box);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+        const hit = await page.evaluate(
+          ([x, y, sel]) => {
+            const el = document.elementFromPoint(x, y);
+            const target = document.querySelector(sel);
+            return Boolean(el && target && (el === target || target.contains(el)));
+          },
+          [box.x + box.width / 2, box.y + box.height / 2, id] as const,
+        );
+        expect(hit, `${id} debe ser clicable`).toBe(true);
+      }
+      for (let i = 0; i < boxes.length; i++) {
+        expect(Math.abs(boxes[i].y - boxes[0].y)).toBeLessThanOrEqual(6);
+        if (i > 0) expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 1);
+      }
+      for (const hiddenId of ["#handoffMockCopy", "#handoffMockWa", "#handoffMockNote", "#handoffMockFont"]) {
+        await expect(page.locator(hiddenId)).toBeHidden();
+      }
+
+      await openHandoffMore(page);
+      for (const id of ["#handoffMockCopy", "#handoffMockWa", "#handoffMockNote", "#handoffMockFont"]) {
+        await expect(page.locator(id)).toBeVisible();
+        const box = (await page.locator(id).boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+      }
+      await page.locator("#handoffMockFont").selectOption("16");
+      await expect(page.locator(".hm-cell").first()).toHaveCSS("font-size", "16px");
+      await page.locator(".handoff-mock-title").click();
+      await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
+    } else {
+      for (const id of [
+        "#handoffMockCopy",
+        "#handoffMockWa",
+        "#handoffMockNote",
+        "#handoffMockWord",
+        "#handoffMockFont",
+      ]) {
+        await expect(page.locator(id)).toBeVisible();
+        const box = (await page.locator(id).boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+      }
+      await expect(page.locator("#handoffMockMore")).toBeHidden();
+      await page.locator("#handoffMockFont").selectOption("18");
+      await expect(page.locator(".hm-cell").first()).toHaveCSS("font-size", "18px");
+    }
+  });
+
+  test("Entrega de guardia: filtro, generar, actualizar y ampliar", async ({ page }) => {
+    await openHandoff(page);
+    const filter = page.locator("#handoffMockFilter");
+    await filter.fill("Gómez");
+    await expect(page.locator(".hm-row:visible")).toHaveCount(1);
+    await expect(page.locator(".hm-row:visible")).toHaveAttribute("data-search", /GÓMEZ, ANA/);
+    await expect(page.locator(".hm-row:visible .hm-cell").first()).toHaveValue(/GÓMEZ, ANA/);
+    await filter.fill("");
+    await expect(page.locator(".hm-row:visible")).toHaveCount(3);
+
+    await page.locator("#handoffMockRefresh").click();
+    await expect(page.locator("#toast")).toContainText("Camas actualizadas.");
+    if (isMobile(page)) {
+      await page.locator("#handoffMockGen").click();
+      await expect(page.locator("#toast")).toContainText("Entrega generada (demo): 3 camas.", { timeout: 5_000 });
+    } else {
+      await page.locator("#handoffMockGen").click();
+      await expect(page.locator("#toast")).toContainText("Entrega generada (demo): 3 camas.", { timeout: 5_000 });
+    }
+    await expect(page.locator("#handoffMock")).toBeVisible();
+    await expect(page.locator(".hm-row")).toHaveCount(3);
+
+    await page.locator("#handoffMockFull").click();
+    await expect(page.locator("#handoffMock")).toHaveClass(/is-rotated/);
+    await expect(page.locator("#handoffMockFull")).toHaveText("Normal");
+    await expectColumnsAligned(page);
+    await page.locator("#handoffMockFull").click();
+    await expect(page.locator("#handoffMock")).not.toHaveClass(/is-rotated/);
+    await expect(page.locator("#handoffMockFull")).toHaveText("Ampliar");
+    await expectColumnsAligned(page);
+  });
+
+  test("Entrega de guardia: columnas redimensionables mantienen alineación", async ({ page }) => {
+    await openHandoff(page);
+    const before = await handoffGeometry(page);
+    const handle = await page.locator('.hm-resizer[data-col="0"]').boundingBox();
+    const startX = handle!.x + handle!.width / 2;
+    const startY = handle!.y + handle!.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 40, startY, { steps: 6 });
+    await page.mouse.up();
+
+    const after = await handoffGeometry(page);
+    expect(after.ths[0].width).toBeGreaterThan(before.ths[0].width + 25);
+    await expectColumnsAligned(page);
+
+    await page.locator('.hm-resizer[data-col="0"]').dblclick();
+    const reset = await handoffGeometry(page);
+    expect(Math.abs(reset.ths[0].width - before.ths[0].width)).toBeLessThanOrEqual(2);
+    await expectColumnsAligned(page);
+  });
+
+  test("Entrega de guardia: copiar, WhatsApp, Nota .md y Word .doc", async ({ page }) => {
+    await openHandoff(page);
+
+    await openHandoffMore(page);
+    await page.locator("#handoffMockCopy").click();
+    await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("ENTREGA DE GUARDIA");
+    expect(await readClipboard(page)).toContain("PÉREZ, JUAN");
+    await expect(page.locator("#toast")).toContainText("Entrega copiada");
+
+    await page.context().route("https://wa.me/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<html>wa</html>" }),
+    );
+    await page.context().route("https://api.whatsapp.com/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<html>wa</html>" }),
+    );
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup", { timeout: 10_000 }),
+      (async () => {
+        await openHandoffMore(page);
+        await page.locator("#handoffMockWa").click();
+      })(),
+    ]);
+    await page.waitForTimeout(150);
+    const waUrl = popup.url();
+    let waText: string;
+    if (waUrl.startsWith("https://wa.me/?text=")) {
+      waText = decodeURIComponent(waUrl.slice("https://wa.me/?text=".length));
+    } else {
+      const parsed = new URL(waUrl);
+      waText = parsed.searchParams.get("text") ?? "";
+    }
+    expect(waText.length).toBeGreaterThan(50);
+    expect(waText).toContain("ENTREGA DE GUARDIA");
+    expect(waText).toContain("PÉREZ, JUAN (72 AÑOS)");
+    expect(waText).toContain("– INFARTO AGUDO DE MIOCARDIO");
+    expect(waText).not.toContain("\n- INFARTO AGUDO DE MIOCARDIO");
+    await popup.close();
+
+    if (isMobile(page)) await openHandoffMore(page);
+    const [noteDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#handoffMockNote").click(),
+    ]);
+    expect(noteDownload.suggestedFilename()).toBe("26-12-30 Entrega de guardia.md");
+    const noteBody = fs.readFileSync((await noteDownload.path())!, "utf8");
+    expect(noteBody).toContain("PÉREZ, JUAN");
+
+    const [wordDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#handoffMockWord").click(),
+    ]);
+    expect(wordDownload.suggestedFilename()).toBe("26-12-30 Entrega de guardia.doc");
+    const wordBody = fs.readFileSync((await wordDownload.path())!, "utf8");
+    expect(wordBody).toContain("ENTREGA DE GUARDIA — 30/12/2026");
+    expect(wordBody).toContain("size: 841.9pt 595.3pt");
+    expect(wordBody).toContain("mso-page-orientation: landscape");
+    expect(wordBody).toContain("PÉREZ, JUAN (72 AÑOS)");
+    expect(wordBody).toContain("<table>");
+  });
+});
