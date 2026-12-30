@@ -103,6 +103,7 @@ export async function runPipelineSteps(args: {
   images: PipelineImage[];
   config: PipelineConfig;
   chat: ChatFn;
+  now?: Date;
 }): Promise<PipelineOutput> {
   const { input, images, config, chat } = args;
   const system = buildSystemPrompt(
@@ -115,7 +116,7 @@ export async function runPipelineSteps(args: {
     name: image.name,
     date: image.date,
   }));
-  const userText = buildUserText(input, metas);
+  const userText = buildUserText(input, metas, args.now ?? new Date());
   const content = buildUserContent(
     userText,
     images.map((image) => image.dataUrl),

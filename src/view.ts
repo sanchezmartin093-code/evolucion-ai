@@ -1,4 +1,4 @@
-import { App, ItemView, Modal, Notice, TFile, WorkspaceLeaf } from "obsidian";
+import { App, ItemView, Menu, Modal, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type EvolucionPlugin from "./main";
 import type { ColumnKey, ColumnSpec, Columns } from "./core";
 import {
@@ -6,10 +6,15 @@ import {
   DEFAULT_COLUMNS,
   OutputError,
   bedChipLabel,
+  bedStatus,
   buildAllBedsText,
+  buildNextDayInput,
   checkCompleteness,
   countUnits,
+  formatDayLabel,
+  isBedPending,
   limitStatus,
+  processingSignature,
   shortPatientName,
 } from "./core";
 import { AIError } from "./ai";
@@ -25,12 +30,18 @@ import {
   saveBed,
   saveDraftImage,
   type BedRecord,
+  type DraftImage,
 } from "./draft";
 import { saveExportNote } from "./notes";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
+type Stage = "cargar" | "resultado";
+type ResultTab = ColumnKey | "todo";
+type ShareState = "" | "ok" | "warn" | "over";
+
 interface ColumnBox {
+  colEl: HTMLElement;
   titleEl: HTMLElement;
   counterEl: HTMLElement;
   textEl: HTMLTextAreaElement;
@@ -58,6 +69,46 @@ async function copyText(text: string): Promise<boolean> {
     return ok;
   } catch {
     return false;
+  }
+}
+
+class ConfirmModal extends Modal {
+  private modalTitle: string;
+  private message: string;
+  private confirmLabel: string;
+  private onConfirm: () => void;
+
+  constructor(
+    app: App,
+    title: string,
+    message: string,
+    confirmLabel: string,
+    onConfirm: () => void,
+  ) {
+    super(app);
+    this.modalTitle = title;
+    this.message = message;
+    this.confirmLabel = confirmLabel;
+    this.onConfirm = onConfirm;
+  }
+
+  onOpen(): void {
+    this.titleEl.setText(this.modalTitle);
+    this.modalEl.addClass("evolucion-bed-modal");
+    this.contentEl.createEl("p", { cls: "evolucion-confirm-text", text: this.message });
+    const row = this.contentEl.createDiv({ cls: "evolucion-bed-modal-actions" });
+    const confirm = row.createEl("button", { cls: "mod-warning", text: this.confirmLabel });
+    const cancel = row.createEl("button", { text: "Cancelar" });
+    confirm.addEventListener("click", () => {
+      this.close();
+      this.onConfirm();
+    });
+    cancel.addEventListener("click", () => this.close());
+    cancel.focus();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
   }
 }
 
@@ -114,9 +165,25 @@ class PlainTextModal extends Modal {
     });
     area.value = this.text;
     area.readOnly = true;
-    const copyBtn = body.createEl("button", {
+    const row = body.createDiv({ cls: "evolucion-plain-modal-actions" });
+    const copyBtn = row.createEl("button", {
       cls: "mod-cta",
       text: "Copiar todo",
+    });
+    const shareBtn = row.createEl("button", { text: "Compartir" });
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
+      shareBtn.addClass("evolucion-hidden");
+    }
+    shareBtn.addEventListener("click", () => {
+      void (async () => {
+        try {
+          await navigator.share({ title: "Evolución", text: this.text });
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === "AbortError")) {
+            new Notice("No se pudo abrir el menú de compartir.", 4000);
+          }
+        }
+      })();
     });
     copyBtn.addEventListener("click", () => {
       void (async () => {
@@ -205,7 +272,7 @@ class ExportAllModal extends Modal {
     const body = this.contentEl.createDiv({ cls: "evolucion-export-body" });
     body.createDiv({
       cls: "evolucion-export-sub",
-      text: "Todas las camas con evolución procesada, una debajo de la otra. Copiá todo o guardalo como nota .md.",
+      text: "Todas las camas con evolución procesada, una debajo de la otra. Copiá todo, compartí o guardalo como nota .md.",
     });
     const area = body.createEl("textarea", {
       cls: "evolucion-export-text",
@@ -216,7 +283,11 @@ class ExportAllModal extends Modal {
 
     const actions = body.createDiv({ cls: "evolucion-export-actions" });
     const copyBtn = actions.createEl("button", { cls: "mod-cta", text: "Copiar todo" });
+    const shareBtn = actions.createEl("button", { text: "Compartir" });
     const saveBtn = actions.createEl("button", { text: "Guardar .md" });
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
+      shareBtn.addClass("evolucion-hidden");
+    }
     const status = body.createDiv({ cls: "evolucion-export-status" });
 
     copyBtn.addEventListener("click", () => {
@@ -229,6 +300,18 @@ class ExportAllModal extends Modal {
         copyBtn.setText("¡Copiado!");
         new Notice("Copiado.");
         window.setTimeout(() => copyBtn.setText("Copiar todo"), 1500);
+      })();
+    });
+
+    shareBtn.addEventListener("click", () => {
+      void (async () => {
+        try {
+          await navigator.share({ title: "Evoluciones", text: this.text });
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === "AbortError")) {
+            new Notice("No se pudo abrir el menú de compartir.", 4000);
+          }
+        }
       })();
     });
 
@@ -266,13 +349,15 @@ class ExportAllModal extends Modal {
 
 export class EvolucionView extends ItemView {
   private plugin: EvolucionPlugin;
+  private shellEl!: HTMLElement;
+  private keyBannerEl!: HTMLElement;
   private inputEl!: HTMLTextAreaElement;
   private processBtn!: HTMLButtonElement;
   private shortenBtn!: HTMLButtonElement;
   private attachBtn!: HTMLButtonElement;
+  private pasteBtn!: HTMLButtonElement;
   private limitsToggleBtn!: HTMLButtonElement;
   private limitsPanel!: HTMLElement;
-  private clearBtn!: HTMLButtonElement;
   private fileInputEl!: HTMLInputElement;
   private thumbsEl!: HTMLElement;
   private limitRows = new Map<
@@ -284,6 +369,7 @@ export class EvolucionView extends ItemView {
   private plainTextEl!: HTMLTextAreaElement;
   private plainCopyBtn!: HTMLButtonElement;
   private plainExpandBtn!: HTMLButtonElement;
+  private plainShareBtn!: HTMLButtonElement;
   private patientEl!: HTMLInputElement;
   private checklistEl!: HTMLElement;
   private rawDetailsEl!: HTMLDetailsElement;
@@ -292,21 +378,37 @@ export class EvolucionView extends ItemView {
   private images: PendingImage[] = [];
   private busy = false;
   private draftTimer: number | null = null;
+  private noteSyncTimer: number | null = null;
   private beds: BedRecord[] = [];
   private activeBedId = "";
   private bedsTabsEl!: HTMLElement;
-  private renameBedBtn!: HTMLButtonElement;
-  private deleteBedBtn!: HTMLButtonElement;
+  private bedsEl!: HTMLElement;
+  private bedMenuBtn!: HTMLButtonElement;
+  private roundMenuBtn!: HTMLButtonElement;
   private exportAllBtn!: HTMLButtonElement;
   private processAllBtn!: HTMLButtonElement;
   private progressEl!: HTMLElement;
   private progressBarEl!: HTMLElement;
-  private moveLeftBtn!: HTMLButtonElement;
-  private moveRightBtn!: HTMLButtonElement;
   private waBtn!: HTMLButtonElement;
   private mailBtn!: HTMLButtonElement;
-  private deleteBedArmed = false;
-  private deleteArmTimer: number | null = null;
+  private stageCargarBtn!: HTMLButtonElement;
+  private stageResultadoBtn!: HTMLButtonElement;
+  private resultTabBtns = new Map<ResultTab, HTMLButtonElement>();
+  private barPasteBtn!: HTMLButtonElement;
+  private barAttachBtn!: HTMLButtonElement;
+  private barProcessBtn!: HTMLButtonElement;
+  private barShortenBtn!: HTMLButtonElement;
+  private barCopyBtn!: HTMLButtonElement;
+  private barShareBtn!: HTMLButtonElement;
+  private stopBtns: HTMLButtonElement[] = [];
+  private stage: Stage = "cargar";
+  private resultTab: ResultTab = "evolucion";
+  private copiedKeys = new Set<ColumnKey>();
+  private bedsWithImages = new Set<string>();
+  private pendingIds = new Set<string>();
+  private queueRunning = false;
+  private stopRequested = false;
+  private ready: Promise<void> = Promise.resolve();
 
   constructor(leaf: WorkspaceLeaf, plugin: EvolucionPlugin) {
     super(leaf);
@@ -329,20 +431,45 @@ export class EvolucionView extends ItemView {
     this.plugin.addViewInstance(this);
     this.boxes.clear();
     this.images = [];
+    this.stopBtns = [];
+    this.resultTabBtns.clear();
+    this.copiedKeys.clear();
+    this.pendingIds.clear();
 
     const root = this.contentEl;
     root.empty();
     root.addClass("evolucion-root");
+    const shell = root.createDiv({ cls: "evolucion-shell" });
+    this.shellEl = shell;
 
-    this.buildBedsBar(root);
+    this.buildKeyBanner(shell);
+    this.buildBedsBar(shell);
+    this.buildStageSwitch(shell);
 
-    const inputWrap = root.createDiv({ cls: "evolucion-input-wrap" });
+    const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
+
     const intro = inputWrap.createDiv({ cls: "evolucion-intro" });
     intro.createDiv({ cls: "evolucion-heading", text: "PEGAR TODAS LAS EVOLUCIONES" });
     intro.createDiv({
       cls: "evolucion-sub",
       text: "Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien.",
     });
+
+    const patientRow = inputWrap.createDiv({ cls: "evolucion-patient" });
+    patientRow.createDiv({
+      cls: "evolucion-patient-label",
+      text: "PACIENTE / CAMA / SERVICIO",
+    });
+    this.patientEl = patientRow.createEl("input", {
+      cls: "evolucion-patient-input",
+      attr: {
+        type: "text",
+        placeholder: "Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA",
+        "aria-label": "Paciente, cama o servicio",
+        spellcheck: "false",
+      },
+    });
+
     this.inputEl = inputWrap.createEl("textarea", {
       cls: "evolucion-input",
       attr: {
@@ -357,15 +484,16 @@ export class EvolucionView extends ItemView {
       cls: "mod-cta",
       text: "Procesar",
     });
-    this.processAllBtn = toolbar.createEl("button", { text: "Procesar todas" });
-    this.processAllBtn.setAttribute("title", "Procesar en cola todas las camas con texto o fotos");
-    this.shortenBtn = toolbar.createEl("button", { text: "Acortar" });
+    this.pasteBtn = toolbar.createEl("button", { text: "+ Pegar" });
+    this.pasteBtn.setAttribute("title", "Pegar el portapapeles al final del texto");
     this.attachBtn = toolbar.createEl("button", { text: "Adjuntar fotos" });
-    this.limitsToggleBtn = toolbar.createEl("button", { text: "Límites de texto" });
-    this.limitsToggleBtn.setAttribute("aria-expanded", "false");
+    this.shortenBtn = toolbar.createEl("button", { text: "Acortar" });
+    this.processAllBtn = toolbar.createEl("button", { text: "Procesar todas" });
+    this.processAllBtn.setAttribute("title", "Procesar en cola las camas pendientes");
     this.exportAllBtn = toolbar.createEl("button", { text: "Exportar todo" });
     this.exportAllBtn.setAttribute("title", "Ver, copiar o guardar como .md todas las camas");
-    this.clearBtn = toolbar.createEl("button", { text: "Limpiar" });
+    this.limitsToggleBtn = toolbar.createEl("button", { text: "Límites de texto" });
+    this.limitsToggleBtn.setAttribute("aria-expanded", "false");
 
     this.fileInputEl = toolbar.createEl("input", {
       cls: "evolucion-visually-hidden",
@@ -379,6 +507,13 @@ export class EvolucionView extends ItemView {
     this.statusEl = inputWrap.createDiv({ cls: "evolucion-status" });
     this.progressEl = inputWrap.createDiv({ cls: "evolucion-progress evolucion-hidden" });
     this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
+    const stopInline = inputWrap.createEl("button", {
+      cls: "evolucion-stop-btn evolucion-hidden",
+      text: "Detener",
+      attr: { type: "button", title: "Detener la cola al terminar la cama actual" },
+    });
+    this.stopBtns.push(stopInline);
+    this.registerDomEvent(stopInline, "click", () => this.requestStopAll());
     this.savedEl = inputWrap.createDiv({ cls: "evolucion-saved" });
 
     this.rawDetailsEl = inputWrap.createEl("details", {
@@ -389,7 +524,10 @@ export class EvolucionView extends ItemView {
     });
     this.rawPreEl = this.rawDetailsEl.createEl("pre", { cls: "evolucion-raw-pre" });
 
-    const results = root.createDiv({ cls: "evolucion-results" });
+    const output = shell.createDiv({ cls: "evolucion-output" });
+    this.buildResultTabs(output);
+
+    const results = output.createDiv({ cls: "evolucion-results" });
     for (const spec of this.plugin.settings.columns) {
       const col = results.createDiv({
         cls: "evolucion-col",
@@ -411,20 +549,21 @@ export class EvolucionView extends ItemView {
         },
       });
 
-      this.boxes.set(spec.key, { titleEl, counterEl, textEl, copyBtn });
+      this.boxes.set(spec.key, { colEl: col, titleEl, counterEl, textEl, copyBtn });
       this.registerDomEvent(copyBtn, "click", () => {
         void this.copyColumn(spec.key);
       });
       this.registerDomEvent(textEl, "input", () => {
+        this.markCopied(spec.key, false);
         this.updateCounter(spec.key);
         this.scheduleDraftSave();
       });
       this.updateCounter(spec.key);
     }
 
-    this.checklistEl = root.createDiv({ cls: "evolucion-checklist evolucion-hidden" });
+    this.checklistEl = output.createDiv({ cls: "evolucion-checklist evolucion-hidden" });
 
-    const plain = root.createDiv({ cls: "evolucion-plain" });
+    const plain = output.createDiv({ cls: "evolucion-plain" });
     const plainHead = plain.createDiv({ cls: "evolucion-plain-head" });
     const plainTitles = plainHead.createDiv({ cls: "evolucion-col-titles" });
     plainTitles.createDiv({ cls: "evolucion-plain-title", text: "TEXTO PLANO PARA ENVIAR" });
@@ -437,6 +576,11 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-copy",
       text: "Copiar todo",
     });
+    this.plainShareBtn = plainActions.createEl("button", {
+      cls: "evolucion-copy",
+      text: "Compartir",
+    });
+    this.plainShareBtn.setAttribute("title", "Compartir con las apps del teléfono");
     this.plainExpandBtn = plainActions.createEl("button", {
       cls: "evolucion-copy",
       text: "Expandir",
@@ -454,26 +598,6 @@ export class EvolucionView extends ItemView {
     });
     this.mailBtn.setAttribute("title", "Abrir el correo con el texto de esta cama listo para enviar");
 
-    const patientRow = plain.createDiv({ cls: "evolucion-patient" });
-    patientRow.createDiv({
-      cls: "evolucion-patient-label",
-      text: "PACIENTE / CAMA / SERVICIO",
-    });
-    this.patientEl = patientRow.createEl("input", {
-      cls: "evolucion-patient-input",
-      attr: {
-        type: "text",
-        placeholder: "Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA",
-        "aria-label": "Paciente, cama o servicio",
-        spellcheck: "false",
-      },
-    });
-    this.registerDomEvent(this.patientEl, "input", () => {
-      this.updatePlainText();
-      this.updateActiveChipLabel();
-      this.scheduleDraftSave();
-    });
-
     this.plainTextEl = plain.createEl("textarea", {
       cls: "evolucion-plain-text",
       attr: {
@@ -483,11 +607,22 @@ export class EvolucionView extends ItemView {
     });
     this.plainTextEl.readOnly = true;
 
+    this.buildMobileBar(shell);
+
+    this.registerDomEvent(this.patientEl, "input", () => {
+      this.updatePlainText();
+      this.updateActiveChipLabel();
+      this.scheduleDraftSave();
+    });
     this.registerDomEvent(this.inputEl, "input", () => {
+      this.updateActiveChipLabel();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
       void this.copyPlain();
+    });
+    this.registerDomEvent(this.plainShareBtn, "click", () => {
+      void this.sharePlain();
     });
     this.registerDomEvent(this.plainExpandBtn, "click", () => {
       new PlainTextModal(this.app, this.plainTextEl.value).open();
@@ -501,26 +636,31 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.processBtn, "click", () => {
       void this.process();
     });
-    this.registerDomEvent(this.processAllBtn, "click", () => {
-      void this.processAll();
-    });
-    this.registerDomEvent(this.shortenBtn, "click", () => {
-      void this.shortenOverLimit();
+    this.registerDomEvent(this.pasteBtn, "click", () => {
+      void this.pasteFromClipboard();
     });
     this.registerDomEvent(this.attachBtn, "click", () => {
       this.fileInputEl.click();
     });
+    this.registerDomEvent(this.shortenBtn, "click", () => {
+      void this.shortenOverLimit();
+    });
+    this.registerDomEvent(this.processAllBtn, "click", () => {
+      void this.processAll("pending");
+    });
     this.registerDomEvent(this.exportAllBtn, "click", () => {
       void this.openExportAll();
-    });
-    this.registerDomEvent(this.clearBtn, "click", () => {
-      this.clearAll();
     });
     this.registerDomEvent(this.fileInputEl, "change", () => {
       void this.onFilesPicked();
     });
 
-    void this.initBeds();
+    this.setStage("cargar");
+    this.setResultTab("evolucion");
+    this.applyShareVisibility();
+
+    this.ready = this.initBeds();
+    await this.ready;
   }
 
   async onClose(): Promise<void> {
@@ -528,63 +668,381 @@ export class EvolucionView extends ItemView {
       window.clearTimeout(this.draftTimer);
       this.draftTimer = null;
     }
-    if (this.deleteArmTimer !== null) {
-      window.clearTimeout(this.deleteArmTimer);
-      this.deleteArmTimer = null;
+    if (this.noteSyncTimer !== null) {
+      window.clearTimeout(this.noteSyncTimer);
+      this.noteSyncTimer = null;
     }
     if (this.inputEl) this.persistDraft();
     this.plugin.removeViewInstance(this);
   }
 
-  setInput(text: string): void {
+  async setInput(text: string): Promise<void> {
+    await this.ready;
     this.inputEl.value = text;
+    this.updateActiveChipLabel();
+    this.setStage("cargar");
     this.scheduleDraftSave();
+  }
+
+  async flushNow(): Promise<void> {
+    if (this.draftTimer !== null) {
+      window.clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+    }
+    await this.flushActiveBed();
+  }
+
+  /* ---------- Construcción de la interfaz ---------- */
+
+  private buildKeyBanner(parent: HTMLElement): void {
+    const banner = parent.createDiv({ cls: "evolucion-key-banner evolucion-hidden" });
+    this.keyBannerEl = banner;
+    banner.createDiv({
+      cls: "evolucion-key-text",
+      text: "Falta configurar la API key para procesar.",
+    });
+    const btn = banner.createEl("button", {
+      cls: "evolucion-key-btn",
+      text: "Configurar API key",
+      attr: { type: "button" },
+    });
+    this.registerDomEvent(btn, "click", () => this.plugin.openSettings());
+    this.updateKeyBanner();
   }
 
   private buildBedsBar(root: HTMLElement): void {
     const bar = root.createDiv({ cls: "evolucion-beds" });
+    this.bedsEl = bar;
     this.bedsTabsEl = bar.createDiv({
       cls: "evolucion-beds-tabs",
       attr: { role: "tablist", "aria-label": "Camas" },
     });
     const actions = bar.createDiv({ cls: "evolucion-beds-actions" });
-    this.moveLeftBtn = actions.createEl("button", {
-      cls: "evolucion-bed-tool",
-      text: "←",
-      attr: { type: "button", title: "Mover la cama a la izquierda", "aria-label": "Mover la cama a la izquierda" },
+    this.bedMenuBtn = actions.createEl("button", {
+      cls: "evolucion-icon-btn",
+      text: "⋯",
+      attr: {
+        type: "button",
+        title: "Opciones de la cama: renombrar, mover, nuevo día, limpiar, borrar",
+        "aria-label": "Opciones de la cama",
+      },
     });
-    this.moveRightBtn = actions.createEl("button", {
-      cls: "evolucion-bed-tool",
-      text: "→",
-      attr: { type: "button", title: "Mover la cama a la derecha", "aria-label": "Mover la cama a la derecha" },
+    this.roundMenuBtn = actions.createEl("button", {
+      cls: "evolucion-icon-btn evolucion-round-btn",
+      text: "Ronda ⋯",
+      attr: {
+        type: "button",
+        title: "Opciones de la ronda: procesar pendientes, exportar, límites, ajustes",
+        "aria-label": "Opciones de la ronda",
+      },
     });
-    this.renameBedBtn = actions.createEl("button", {
-      cls: "evolucion-bed-tool",
-      text: "Renombrar",
+    this.registerDomEvent(this.bedMenuBtn, "click", (event) => this.openBedMenu(event));
+    this.registerDomEvent(this.roundMenuBtn, "click", (event) => this.openRoundMenu(event));
+  }
+
+  private buildStageSwitch(parent: HTMLElement): void {
+    const stage = parent.createDiv({
+      cls: "evolucion-stage",
+      attr: { role: "tablist", "aria-label": "Cargar o resultado" },
+    });
+    const make = (id: Stage, label: string): HTMLButtonElement => {
+      const btn = stage.createEl("button", {
+        cls: "evolucion-stage-btn",
+        text: label,
+        attr: { type: "button", role: "tab", "data-stage": id },
+      });
+      this.registerDomEvent(btn, "click", () => this.setStage(id));
+      return btn;
+    };
+    this.stageCargarBtn = make("cargar", "Cargar");
+    this.stageResultadoBtn = make("resultado", "Resultado");
+  }
+
+  private buildResultTabs(parent: HTMLElement): void {
+    const tabs = parent.createDiv({
+      cls: "evolucion-result-tabs",
+      attr: { role: "tablist", "aria-label": "Resultado" },
+    });
+    const items: Array<[ResultTab, string, string]> = [
+      ["diagnostico", "DX", "Diagnóstico"],
+      ["evolucion", "EVO", "Evolución"],
+      ["plan", "PLAN", "Plan"],
+      ["todo", "TODO", "Para revisar y texto plano"],
+    ];
+    for (const [id, short, full] of items) {
+      const btn = tabs.createEl("button", {
+        cls: "evolucion-result-tab",
+        attr: {
+          type: "button",
+          role: "tab",
+          "data-result-tab": id,
+          title: full,
+          "aria-label": full,
+        },
+      });
+      btn.createSpan({ cls: "evolucion-tab-label", text: short });
+      btn.createSpan({ cls: "evolucion-tab-dot" });
+      this.registerDomEvent(btn, "click", () => this.setResultTab(id));
+      this.resultTabBtns.set(id, btn);
+    }
+  }
+
+  private buildMobileBar(parent: HTMLElement): void {
+    const bar = parent.createDiv({
+      cls: "evolucion-mobile-bar",
+      attr: { role: "toolbar", "aria-label": "Acciones" },
+    });
+    const cargar = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-cargar" });
+    this.barPasteBtn = cargar.createEl("button", {
+      cls: "evolucion-bar-btn",
+      text: "+ Pegar",
       attr: { type: "button" },
     });
-    this.deleteBedBtn = actions.createEl("button", {
-      cls: "evolucion-bed-tool",
-      text: "Borrar",
+    this.barAttachBtn = cargar.createEl("button", {
+      cls: "evolucion-bar-btn",
+      text: "Fotos",
+      attr: { type: "button", title: "Adjuntar fotos de estudios" },
+    });
+    this.barProcessBtn = cargar.createEl("button", {
+      cls: "evolucion-bar-btn mod-cta",
+      text: "Procesar",
       attr: { type: "button" },
     });
-    this.registerDomEvent(this.moveLeftBtn, "click", () => {
-      this.moveBed(-1);
+    const resultado = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-resultado" });
+    this.barShortenBtn = resultado.createEl("button", {
+      cls: "evolucion-bar-btn",
+      text: "Acortar",
+      attr: { type: "button" },
     });
-    this.registerDomEvent(this.moveRightBtn, "click", () => {
-      this.moveBed(1);
+    this.barCopyBtn = resultado.createEl("button", {
+      cls: "evolucion-bar-btn mod-cta",
+      text: "Copiar",
+      attr: { type: "button" },
     });
-    this.registerDomEvent(this.renameBedBtn, "click", () => {
-      this.openRenameBed();
+    this.barShareBtn = resultado.createEl("button", {
+      cls: "evolucion-bar-btn",
+      text: "Compartir",
+      attr: { type: "button" },
     });
-    this.registerDomEvent(this.deleteBedBtn, "click", () => {
-      this.requestDeleteBed();
+    const stop = bar.createEl("button", {
+      cls: "evolucion-bar-btn evolucion-stop-btn evolucion-hidden",
+      text: "Detener",
+      attr: { type: "button" },
+    });
+    this.stopBtns.push(stop);
+    this.registerDomEvent(stop, "click", () => this.requestStopAll());
+
+    this.registerDomEvent(this.barPasteBtn, "click", () => {
+      void this.pasteFromClipboard();
+    });
+    this.registerDomEvent(this.barAttachBtn, "click", () => {
+      this.fileInputEl.click();
+    });
+    this.registerDomEvent(this.barProcessBtn, "click", () => {
+      void this.process();
+    });
+    this.registerDomEvent(this.barCopyBtn, "click", () => {
+      void this.copyActiveColumnOrPlain();
+    });
+    this.registerDomEvent(this.barShareBtn, "click", () => {
+      void this.sharePlain();
+    });
+    this.registerDomEvent(this.barShortenBtn, "click", () => {
+      void this.shortenOverLimit();
     });
   }
+
+  private applyShareVisibility(): void {
+    const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+    this.plainShareBtn?.classList.toggle("evolucion-hidden", !canShare);
+    this.barShareBtn?.classList.toggle("evolucion-hidden", !canShare);
+    this.waBtn?.classList.toggle("evolucion-hidden", canShare);
+    this.mailBtn?.classList.toggle("evolucion-hidden", canShare);
+  }
+
+  /* ---------- Menús ---------- */
+
+  private showMenu(event: MouseEvent, build: (menu: Menu) => void): void {
+    const menu = new Menu();
+    build(menu);
+    if (event.clientX || event.clientY) {
+      menu.showAtMouseEvent(event);
+      return;
+    }
+    const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    menu.showAtPosition({ x: rect ? rect.left : 0, y: rect ? rect.bottom + 4 : 0 });
+  }
+
+  private openBedMenu(event: MouseEvent): void {
+    const bed = this.activeBed();
+    if (!bed) return;
+    const index = this.beds.findIndex((item) => item.id === bed.id);
+    this.showMenu(event, (menu) => {
+      menu.addItem((item) =>
+        item
+          .setTitle("Renombrar cama")
+          .setIcon("pencil")
+          .setDisabled(this.busy)
+          .onClick(() => this.openRenameBed()),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Mover a la izquierda")
+          .setIcon("arrow-left")
+          .setDisabled(this.busy || index <= 0)
+          .onClick(() => this.moveBed(-1)),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Mover a la derecha")
+          .setIcon("arrow-right")
+          .setDisabled(this.busy || index < 0 || index >= this.beds.length - 1)
+          .onClick(() => this.moveBed(1)),
+      );
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle("Nuevo día")
+          .setIcon("sunrise")
+          .setDisabled(this.busy)
+          .onClick(() => this.startNewDay()),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Limpiar cama")
+          .setIcon("eraser")
+          .setDisabled(this.busy)
+          .onClick(() => this.requestClearBed()),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Borrar cama")
+          .setIcon("trash")
+          .setDisabled(this.busy)
+          .onClick(() => this.requestDeleteBed()),
+      );
+    });
+  }
+
+  private openRoundMenu(event: MouseEvent): void {
+    this.showMenu(event, (menu) => {
+      menu.addItem((item) =>
+        item
+          .setTitle("Procesar pendientes")
+          .setIcon("play")
+          .setDisabled(this.busy)
+          .onClick(() => {
+            void this.processAll("pending");
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Procesar todas de nuevo")
+          .setIcon("refresh-cw")
+          .setDisabled(this.busy)
+          .onClick(() => {
+            void this.processAll("all");
+          }),
+      );
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle("Exportar todo")
+          .setIcon("file-output")
+          .setDisabled(this.busy)
+          .onClick(() => {
+            void this.openExportAll();
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Límites de texto")
+          .setIcon("sliders-horizontal")
+          .onClick(() => this.openLimitsFromMenu()),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Nuevo día en esta cama")
+          .setIcon("sunrise")
+          .setDisabled(this.busy)
+          .onClick(() => this.startNewDay()),
+      );
+      menu.addSeparator();
+      if (this.needsKey()) {
+        menu.addItem((item) =>
+          item
+            .setTitle("Configurar API key")
+            .setIcon("key")
+            .onClick(() => this.plugin.openSettings()),
+        );
+      }
+      menu.addItem((item) =>
+        item
+          .setTitle("Ajustes del plugin")
+          .setIcon("settings")
+          .onClick(() => this.plugin.openSettings()),
+      );
+    });
+  }
+
+  private openLimitsFromMenu(): void {
+    this.setStage("cargar");
+    this.setLimitsOpen(true);
+    this.limitsPanel?.scrollIntoView({ block: "nearest" });
+  }
+
+  /* ---------- Etapas y pestañas (móvil) ---------- */
+
+  private setStage(stage: Stage): void {
+    this.stage = stage;
+    if (!this.shellEl) return;
+    this.shellEl.dataset.stage = stage;
+    this.stageCargarBtn?.classList.toggle("is-active", stage === "cargar");
+    this.stageResultadoBtn?.classList.toggle("is-active", stage === "resultado");
+    this.stageCargarBtn?.setAttribute("aria-selected", stage === "cargar" ? "true" : "false");
+    this.stageResultadoBtn?.setAttribute(
+      "aria-selected",
+      stage === "resultado" ? "true" : "false",
+    );
+  }
+
+  private setResultTab(tab: ResultTab): void {
+    this.resultTab = tab;
+    if (!this.shellEl) return;
+    this.shellEl.dataset.resultTab = tab;
+    for (const [id, btn] of this.resultTabBtns) {
+      const active = id === tab;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    }
+  }
+
+  private setTabStatus(tab: ResultTab, status: ShareState): void {
+    const btn = this.resultTabBtns.get(tab);
+    if (!btn) return;
+    if (status) btn.dataset.status = status;
+    else delete btn.dataset.status;
+  }
+
+  private needsKey(): boolean {
+    const settings = this.plugin.settings;
+    if (!settings.baseUrl.trim() || !settings.model.trim()) return true;
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)|ollama/i.test(settings.baseUrl.trim())) {
+      return false;
+    }
+    return !settings.apiKey.trim();
+  }
+
+  private updateKeyBanner(): void {
+    this.keyBannerEl?.classList.toggle("evolucion-hidden", !this.needsKey());
+  }
+
+  /* ---------- Camas ---------- */
 
   private renderBedTabs(): void {
     if (!this.bedsTabsEl) return;
     this.bedsTabsEl.empty();
+    const specs = this.plugin.settings.columns;
     for (const bed of this.beds) {
       const isActive = bed.id === this.activeBedId;
       const chip = this.bedsTabsEl.createEl("button", {
@@ -597,6 +1055,9 @@ export class EvolucionView extends ItemView {
           "data-bed-id": bed.id,
         },
       });
+      let status = bedStatus(bed, specs, this.bedsWithImages.has(bed.id));
+      if (this.pendingIds.has(bed.id) && status !== "over") status = "pending";
+      if (status !== "empty") chip.dataset.status = status;
       chip.addEventListener("click", () => {
         void this.selectBed(bed.id);
       });
@@ -616,27 +1077,52 @@ export class EvolucionView extends ItemView {
   }
 
   async reloadBeds(): Promise<void> {
+    if (this.busy) return;
     this.beds = [];
     this.activeBedId = "";
+    this.bedsWithImages = new Set();
+    this.pendingIds = new Set();
+    this.setStage("cargar");
     await this.initBeds();
+  }
+
+  private currentColumns(): Columns {
+    return {
+      diagnostico: this.boxes.get("diagnostico")?.textEl.value ?? "",
+      evolucion: this.boxes.get("evolucion")?.textEl.value ?? "",
+      plan: this.boxes.get("plan")?.textEl.value ?? "",
+    };
   }
 
   private updateActiveChipLabel(): void {
     if (!this.bedsTabsEl) return;
     const bed = this.activeBed();
     if (!bed) return;
-    const label = bedChipLabel({
-      name: bed.name,
-      patient: this.patientEl?.value ?? bed.patient,
-    });
+    const patient = this.patientEl?.value ?? bed.patient;
+    const label = bedChipLabel({ name: bed.name, patient });
+    const input = this.inputEl?.value ?? bed.input;
+    const columns = this.currentColumns();
+    const pending = isBedPending(
+      { ...bed, patient, input, columns },
+      this.images.map((image) => ({ id: image.id, date: image.date })),
+    );
+    if (pending) this.pendingIds.add(bed.id);
+    else this.pendingIds.delete(bed.id);
+    const status = bedStatus(
+      { ...bed, patient, input, columns },
+      this.plugin.settings.columns,
+      this.bedsWithImages.has(bed.id),
+    );
+    const shownStatus = pending && status !== "over" ? "pending" : status;
     const chips = Array.from(
       this.bedsTabsEl.querySelectorAll<HTMLButtonElement>(".evolucion-bed"),
     );
     for (const chip of chips) {
-      if (chip.dataset.bedId === bed.id) {
-        chip.setText(label);
-        return;
-      }
+      if (chip.dataset.bedId !== bed.id) continue;
+      chip.setText(label);
+      if (shownStatus === "empty") delete chip.dataset.status;
+      else chip.dataset.status = shownStatus;
+      return;
     }
   }
 
@@ -659,6 +1145,20 @@ export class EvolucionView extends ItemView {
 
   private async initBeds(): Promise<void> {
     this.beds = await listBeds();
+    this.bedsWithImages = new Set();
+    this.pendingIds = new Set();
+    for (const bed of this.beds) {
+      const images = await loadBedImages(bed.id);
+      if (images.length) this.bedsWithImages.add(bed.id);
+      const hasColumns = COLUMN_KEYS.some(
+        (key) => (bed.columns[key] ?? "").trim().length > 0,
+      );
+      if (hasColumns && !bed.processedSig) {
+        bed.processedSig = processingSignature(bed.input, bed.patient, images);
+        await saveBed(bed);
+      }
+      if (isBedPending(bed, images)) this.pendingIds.add(bed.id);
+    }
     const wanted = this.plugin.settings.activeBedId;
     this.activeBedId = this.beds.some((bed) => bed.id === wanted)
       ? wanted
@@ -677,6 +1177,7 @@ export class EvolucionView extends ItemView {
       const box = this.boxes.get(key);
       if (!box) continue;
       box.textEl.value = bed.columns[key] ?? "";
+      this.markCopied(key, false);
       this.updateCounter(key);
     }
     this.savedEl.empty();
@@ -684,6 +1185,8 @@ export class EvolucionView extends ItemView {
     this.showRaw(null);
     const images = await loadBedImages(bedId);
     if (this.activeBedId !== bedId) return;
+    if (images.length) this.bedsWithImages.add(bedId);
+    else this.bedsWithImages.delete(bedId);
     this.images = images.map((image) => ({
       id: image.id,
       name: image.name,
@@ -691,16 +1194,13 @@ export class EvolucionView extends ItemView {
       date: image.date,
     }));
     this.renderThumbs();
+    this.updateActiveChipLabel();
   }
 
   private readDomIntoBed(bed: BedRecord): void {
     bed.input = this.inputEl?.value ?? "";
     bed.patient = this.patientEl?.value ?? "";
-    bed.columns = {
-      diagnostico: this.boxes.get("diagnostico")?.textEl.value ?? "",
-      evolucion: this.boxes.get("evolucion")?.textEl.value ?? "",
-      plan: this.boxes.get("plan")?.textEl.value ?? "",
-    };
+    bed.columns = this.currentColumns();
     bed.updatedAt = Date.now();
   }
 
@@ -724,6 +1224,13 @@ export class EvolucionView extends ItemView {
     this.rememberActiveBed();
     this.renderBedTabs();
     await this.loadActiveBed();
+    if (this.stage === "resultado") {
+      const bed = this.activeBed();
+      const hasColumns = bed
+        ? COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim().length > 0)
+        : false;
+      if (!hasColumns) this.setStage("cargar");
+    }
   }
 
   private addBed(): void {
@@ -747,39 +1254,37 @@ export class EvolucionView extends ItemView {
     }).open();
   }
 
-  private disarmDeleteBed(): void {
-    this.deleteBedArmed = false;
-    if (this.deleteArmTimer !== null) {
-      window.clearTimeout(this.deleteArmTimer);
-      this.deleteArmTimer = null;
-    }
-    this.deleteBedBtn?.setText("Borrar");
-    this.deleteBedBtn?.removeClass("is-armed");
-  }
-
   private requestDeleteBed(): void {
+    if (this.busy) return;
     const bed = this.activeBed();
     if (!bed) return;
     if (this.beds.length <= 1) {
       new Notice("Tiene que quedar al menos una cama.");
       return;
     }
-    if (!this.deleteBedArmed) {
-      this.deleteBedArmed = true;
-      this.deleteBedBtn.setText("¿Borrar cama?");
-      this.deleteBedBtn.addClass("is-armed");
-      this.deleteArmTimer = window.setTimeout(() => this.disarmDeleteBed(), 3000);
-      return;
-    }
-    this.disarmDeleteBed();
-    void this.deleteActiveBed();
+    const label = bedChipLabel({
+      name: bed.name,
+      patient: this.patientEl?.value ?? bed.patient,
+    });
+    new ConfirmModal(
+      this.app,
+      "Borrar cama",
+      `Se borra ${label} con su borrador, columnas y fotos. Esta acción no se puede deshacer.`,
+      "Borrar",
+      () => {
+        void this.deleteActiveBed();
+      },
+    ).open();
   }
 
   private async deleteActiveBed(): Promise<void> {
+    if (this.busy) return;
     const bed = this.activeBed();
     if (!bed || this.beds.length <= 1) return;
     const index = this.beds.findIndex((item) => item.id === bed.id);
     this.beds = this.beds.filter((item) => item.id !== bed.id);
+    this.bedsWithImages.delete(bed.id);
+    this.pendingIds.delete(bed.id);
     await deleteBed(bed.id);
     const next = this.beds[Math.min(index, this.beds.length - 1)];
     this.activeBedId = next.id;
@@ -787,6 +1292,111 @@ export class EvolucionView extends ItemView {
     this.renderBedTabs();
     await this.loadActiveBed();
     new Notice(`Cama borrada: ${bed.name}`, 4000);
+  }
+
+  private requestClearBed(): void {
+    if (this.busy) return;
+    const bed = this.activeBed();
+    if (!bed) return;
+    const label = bedChipLabel({
+      name: bed.name,
+      patient: this.patientEl?.value ?? bed.patient,
+    });
+    new ConfirmModal(
+      this.app,
+      "Limpiar cama",
+      `Se borran el texto, el paciente, las columnas y las fotos de ${label}.`,
+      "Limpiar",
+      () => {
+        void this.clearActiveBed();
+      },
+    ).open();
+  }
+
+  private async clearActiveBed(): Promise<void> {
+    if (this.busy) return;
+    const bed = this.activeBed();
+    if (!bed) return;
+    if (this.draftTimer !== null) {
+      window.clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+    }
+    this.inputEl.value = "";
+    this.patientEl.value = "";
+    this.images = [];
+    this.bedsWithImages.delete(bed.id);
+    this.pendingIds.delete(bed.id);
+    this.renderThumbs();
+    for (const key of COLUMN_KEYS) {
+      const box = this.boxes.get(key);
+      if (!box) continue;
+      box.textEl.value = "";
+      this.markCopied(key, false);
+      this.updateCounter(key);
+    }
+    this.savedEl.empty();
+    this.setStatus("");
+    this.showRaw(null);
+    bed.note = undefined;
+    bed.processedSig = undefined;
+    this.readDomIntoBed(bed);
+    await saveBed(bed);
+    await clearBedImages(bed.id);
+    this.updateActiveChipLabel();
+    new Notice(`Cama limpia: ${bed.name}.`, 3500);
+  }
+
+  private startNewDay(): void {
+    if (this.busy) return;
+    const bed = this.activeBed();
+    if (!bed) return;
+    const base = buildNextDayInput(
+      this.currentColumns(),
+      this.plugin.settings.columns,
+      formatDayLabel(new Date()),
+    );
+    if (!base) {
+      new Notice("Todavía no hay evolución procesada para pasar como base.");
+      return;
+    }
+    if (this.draftTimer !== null) {
+      window.clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+    }
+    for (const key of COLUMN_KEYS) {
+      const box = this.boxes.get(key);
+      if (!box) continue;
+      box.textEl.value = "";
+      this.markCopied(key, false);
+      this.updateCounter(key);
+    }
+    this.images = [];
+    this.bedsWithImages.delete(bed.id);
+    this.pendingIds.delete(bed.id);
+    this.renderThumbs();
+    void clearBedImages(bed.id);
+    this.inputEl.value = base;
+    this.savedEl.empty();
+    this.setStatus("");
+    this.showRaw(null);
+    bed.note = undefined;
+    bed.processedSig = undefined;
+    this.readDomIntoBed(bed);
+    void saveBed(bed);
+    this.updateActiveChipLabel();
+    this.setStage("cargar");
+    this.inputEl.focus();
+    const end = base.length;
+    try {
+      this.inputEl.setSelectionRange(end, end);
+    } catch {
+      // ignore
+    }
+    this.inputEl.scrollTop = this.inputEl.scrollHeight;
+    new Notice(
+      "Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy.",
+      6000,
+    );
   }
 
   private async openExportAll(): Promise<void> {
@@ -826,10 +1436,22 @@ export class EvolucionView extends ItemView {
     this.draftTimer = window.setTimeout(() => {
       this.draftTimer = null;
       this.persistDraft();
+      const bed = this.activeBed();
+      if (bed) this.scheduleNoteSync(bed);
     }, 500);
   }
 
+  private scheduleNoteSync(bed: BedRecord): void {
+    if (!bed.note) return;
+    if (this.noteSyncTimer !== null) window.clearTimeout(this.noteSyncTimer);
+    this.noteSyncTimer = window.setTimeout(() => {
+      this.noteSyncTimer = null;
+      void this.plugin.syncBedNote(bed);
+    }, 1200);
+  }
+
   refreshFromSettings(): void {
+    this.updateKeyBanner();
     if (!this.boxes.size) return;
     const settings = this.plugin.settings;
     for (const spec of settings.columns) {
@@ -848,6 +1470,13 @@ export class EvolucionView extends ItemView {
       }
       this.updateCounter(spec.key);
     }
+    this.renderBedTabs();
+  }
+
+  private setLimitsOpen(open: boolean): void {
+    this.limitsPanel.classList.toggle("is-open", open);
+    this.limitsToggleBtn.classList.toggle("is-active", open);
+    this.limitsToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
   private buildLimitsPanel(container: HTMLElement): void {
@@ -913,9 +1542,7 @@ export class EvolucionView extends ItemView {
     });
 
     this.registerDomEvent(this.limitsToggleBtn, "click", () => {
-      const open = this.limitsPanel.classList.toggle("is-open");
-      this.limitsToggleBtn.classList.toggle("is-active", open);
-      this.limitsToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      this.setLimitsOpen(!this.limitsPanel.classList.contains("is-open"));
     });
 
     this.registerDomEvent(resetBtn, "click", () => {
@@ -950,6 +1577,7 @@ export class EvolucionView extends ItemView {
     const status = limitStatus(box.textEl.value, spec.limit, spec.unit);
     const counter = box.counterEl;
     counter.removeClass("is-ok", "is-warn", "is-over");
+    let tabStatus: ShareState = "ok";
 
     if (!spec.limit || spec.limit <= 0) {
       counter.setText(`${status.count} ${unitLabel} · sin límite`);
@@ -959,22 +1587,41 @@ export class EvolucionView extends ItemView {
         `${status.count} / ${spec.limit} ${unitLabel} · SOBRAN ${status.over}`,
       );
       counter.addClass("is-over");
+      tabStatus = "over";
     } else {
       counter.setText(
         `${status.count} / ${spec.limit} ${unitLabel} · FALTAN ${status.remaining}`,
       );
       const warnThreshold = Math.max(1, Math.ceil(spec.limit * 0.1));
-      counter.addClass(status.remaining <= warnThreshold ? "is-warn" : "is-ok");
+      const warn = status.remaining <= warnThreshold;
+      counter.addClass(warn ? "is-warn" : "is-ok");
+      tabStatus = warn ? "warn" : "ok";
     }
+    const hasText = box.textEl.value.trim().length > 0;
+    box.colEl.classList.toggle("is-over", hasText && tabStatus === "over");
+    this.setTabStatus(key, hasText ? tabStatus : "");
     this.updatePlainText();
     this.updateChecklist();
+    this.updateBarShorten();
+    this.updateActiveChipLabel();
+  }
+
+  private updateBarShorten(): void {
+    if (!this.barShortenBtn) return;
+    const over = COLUMN_KEYS.some((key) => {
+      const spec = this.spec(key);
+      const box = this.boxes.get(key);
+      if (!box || !spec.limit || spec.limit <= 0) return false;
+      return limitStatus(box.textEl.value, spec.limit, spec.unit).over > 0;
+    });
+    this.barShortenBtn.classList.toggle("evolucion-hidden", !over);
   }
 
   private buildPlainText(): string {
     const parts: string[] = [];
     for (const spec of this.plugin.settings.columns) {
       const box = this.boxes.get(spec.key);
-      const text = box?.textEl.value.trim() ?? "";
+      const text = box?.textEl.value.trim().toUpperCase() ?? "";
       if (!text) continue;
       parts.push(`${spec.title.toUpperCase()}\n${text}`);
     }
@@ -986,16 +1633,13 @@ export class EvolucionView extends ItemView {
 
   private updatePlainText(): void {
     if (!this.plainTextEl) return;
-    this.plainTextEl.value = this.buildPlainText();
+    const text = this.buildPlainText();
+    if (this.plainTextEl.value !== text) this.plainTextEl.value = text;
   }
 
   private updateChecklist(): void {
     if (!this.checklistEl) return;
-    const columns: Columns = {
-      diagnostico: this.boxes.get("diagnostico")?.textEl.value ?? "",
-      evolucion: this.boxes.get("evolucion")?.textEl.value ?? "",
-      plan: this.boxes.get("plan")?.textEl.value ?? "",
-    };
+    const columns = this.currentColumns();
     const hasContent = Boolean(
       columns.diagnostico.trim() || columns.evolucion.trim() || columns.plan.trim(),
     );
@@ -1006,8 +1650,10 @@ export class EvolucionView extends ItemView {
 
     if (!hasContent) {
       this.checklistEl.addClass("evolucion-hidden");
+      this.setTabStatus("todo", "");
       return;
     }
+    this.setTabStatus("todo", warnings.length ? "warn" : "ok");
     if (!warnings.length) {
       this.checklistEl.addClass("is-ok");
       this.checklistEl.createDiv({
@@ -1029,6 +1675,20 @@ export class EvolucionView extends ItemView {
     for (const warning of warnings) list.createEl("li", { text: warning });
   }
 
+  private markCopied(key: ColumnKey, copied: boolean): void {
+    const box = this.boxes.get(key);
+    if (!box) return;
+    if (copied) {
+      this.copiedKeys.add(key);
+      box.copyBtn.setText("Copiado ✓");
+      box.copyBtn.addClass("is-copied");
+    } else {
+      this.copiedKeys.delete(key);
+      box.copyBtn.setText("Copiar");
+      box.copyBtn.removeClass("is-copied");
+    }
+  }
+
   private flashCopied(button: HTMLButtonElement, original: string): void {
     button.setText("¡Copiado!");
     button.addClass("is-copied");
@@ -1036,6 +1696,14 @@ export class EvolucionView extends ItemView {
       button.setText(original);
       button.removeClass("is-copied");
     }, 1500);
+  }
+
+  private async copyActiveColumnOrPlain(): Promise<void> {
+    if (this.resultTab === "todo") {
+      await this.copyPlain();
+      return;
+    }
+    await this.copyColumn(this.resultTab);
   }
 
   private async copyPlain(): Promise<void> {
@@ -1056,26 +1724,96 @@ export class EvolucionView extends ItemView {
     new Notice("Texto plano copiado.");
   }
 
-  private openWhatsApp(): void {
-    const text = this.plainTextEl.value.trim();
-    if (!text) {
-      new Notice("No hay texto para enviar todavía.");
+  private shareTitle(): string {
+    const bed = this.activeBed();
+    const short = shortPatientName(this.patientEl?.value ?? "").toUpperCase();
+    return [bed?.name, short].filter(Boolean).join(" — ") || "Evolución";
+  }
+
+  private async tryShare(text: string, title: string): Promise<boolean> {
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") return false;
+    try {
+      await navigator.share({ title, text });
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return true;
+      return false;
+    }
+  }
+
+  private async sharePlain(): Promise<void> {
+    const text = this.buildPlainText();
+    if (!text.trim()) {
+      new Notice("No hay texto para compartir todavía.");
       return;
     }
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    if (await this.tryShare(text, this.shareTitle())) return;
+    const ok = await copyText(text);
+    new Notice(
+      ok
+        ? "No se pudo abrir el menú de compartir; el texto quedó copiado."
+        : "No se pudo abrir el menú de compartir.",
+      5000,
+    );
+  }
+
+  private openWhatsApp(): void {
+    void (async () => {
+      const text = this.plainTextEl.value.trim();
+      if (!text) {
+        new Notice("No hay texto para enviar todavía.");
+        return;
+      }
+      if (await this.tryShare(text, this.shareTitle())) return;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    })();
   }
 
   private openMail(): void {
-    const text = this.plainTextEl.value.trim();
-    if (!text) {
-      new Notice("No hay texto para enviar todavía.");
+    void (async () => {
+      const text = this.plainTextEl.value.trim();
+      if (!text) {
+        new Notice("No hay texto para enviar todavía.");
+        return;
+      }
+      if (await this.tryShare(text, this.shareTitle())) return;
+      const url = `mailto:?subject=${encodeURIComponent(this.shareTitle())}&body=${encodeURIComponent(text)}`;
+      window.open(url, "_blank");
+    })();
+  }
+
+  private async pasteFromClipboard(): Promise<void> {
+    if (this.busy) return;
+    let text = "";
+    try {
+      if (!navigator.clipboard?.readText) throw new Error("no clipboard");
+      text = await navigator.clipboard.readText();
+    } catch {
+      new Notice(
+        "No se pudo leer el portapapeles. Mantené presionado en el cuadro y elegí Pegar.",
+        5000,
+      );
+      this.inputEl.focus();
       return;
     }
-    const bed = this.activeBed();
-    const short = shortPatientName(this.patientEl.value).toUpperCase();
-    const subject = [bed?.name, short].filter(Boolean).join(" — ") || "Evolución";
-    const url = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
-    window.open(url, "_blank");
+    if (!text.trim()) {
+      new Notice("El portapapeles está vacío.");
+      return;
+    }
+    const current = this.inputEl.value.replace(/\s+$/, "");
+    this.inputEl.value = current ? `${current}\n\n${text.trim()}` : text.trim();
+    this.setStage("cargar");
+    this.inputEl.focus();
+    const end = this.inputEl.value.length;
+    try {
+      this.inputEl.setSelectionRange(end, end);
+    } catch {
+      // ignore
+    }
+    this.inputEl.scrollTop = this.inputEl.scrollHeight;
+    this.updateActiveChipLabel();
+    this.scheduleDraftSave();
+    new Notice("Pegado.", 2500);
   }
 
   private setBusy(busy: boolean): void {
@@ -1085,8 +1823,27 @@ export class EvolucionView extends ItemView {
     this.shortenBtn.disabled = busy;
     this.attachBtn.disabled = busy;
     this.exportAllBtn.disabled = busy;
-    this.clearBtn.disabled = busy;
+    this.pasteBtn.disabled = busy;
+    this.barPasteBtn.disabled = busy;
+    this.barAttachBtn.disabled = busy;
+    this.barProcessBtn.disabled = busy;
+    this.barShortenBtn.disabled = busy;
+    this.barCopyBtn.disabled = busy;
+    this.barShareBtn.disabled = busy;
+    this.bedsEl?.classList.toggle("is-busy", busy);
     this.processBtn.setText(busy ? "Procesando…" : "Procesar");
+    this.barProcessBtn.setText(busy ? "Procesando…" : "Procesar");
+  }
+
+  private setQueueRunning(running: boolean): void {
+    this.queueRunning = running;
+    for (const btn of this.stopBtns) btn.classList.toggle("evolucion-hidden", !running);
+  }
+
+  private requestStopAll(): void {
+    if (!this.queueRunning) return;
+    this.stopRequested = true;
+    this.setStatus("Se detiene al terminar la cama actual…");
   }
 
   private setProgress(done: number | null, total = 0): void {
@@ -1117,6 +1874,7 @@ export class EvolucionView extends ItemView {
       const box = this.boxes.get(key);
       if (!box) continue;
       box.textEl.value = columns[key] ?? "";
+      this.markCopied(key, false);
       this.updateCounter(key);
     }
   }
@@ -1131,28 +1889,6 @@ export class EvolucionView extends ItemView {
       event.preventDefault();
       void this.app.workspace.getLeaf(true).openFile(file);
     });
-  }
-
-  private clearAll(): void {
-    if (this.draftTimer !== null) {
-      window.clearTimeout(this.draftTimer);
-      this.draftTimer = null;
-    }
-    this.inputEl.value = "";
-    this.patientEl.value = "";
-    this.images = [];
-    this.renderThumbs();
-    for (const key of COLUMN_KEYS) {
-      const box = this.boxes.get(key);
-      if (!box) continue;
-      box.textEl.value = "";
-      this.updateCounter(key);
-    }
-    this.savedEl.empty();
-    this.setStatus("");
-    this.showRaw(null);
-    this.persistDraft();
-    void clearBedImages(this.activeBedId);
   }
 
   private renderThumbs(): void {
@@ -1172,8 +1908,10 @@ export class EvolucionView extends ItemView {
       });
       removeBtn.addEventListener("click", () => {
         this.images = this.images.filter((item) => item.id !== image.id);
+        if (!this.images.length) this.bedsWithImages.delete(this.activeBedId);
         this.renderThumbs();
         void deleteDraftImage(image.id);
+        this.updateActiveChipLabel();
       });
       card.createDiv({ cls: "evolucion-thumb-name", text: image.name });
       card.createDiv({
@@ -1190,6 +1928,7 @@ export class EvolucionView extends ItemView {
       dateEl.addEventListener("change", () => {
         image.date = dateEl.value;
         void saveDraftImage(this.activeBedId, image);
+        this.updateActiveChipLabel();
       });
     }
   }
@@ -1199,31 +1938,55 @@ export class EvolucionView extends ItemView {
     this.fileInputEl.value = "";
     if (!files.length) return;
 
+    this.attachBtn.disabled = true;
+    this.barAttachBtn.disabled = true;
     let added = 0;
-    for (const file of files) {
-      if (this.images.length >= MAX_IMAGES) {
-        new Notice(`Máximo ${MAX_IMAGES} imágenes por procesamiento.`, 5000);
-        break;
+    try {
+      for (let index = 0; index < files.length; index++) {
+        const file = files[index];
+        if (this.images.length >= MAX_IMAGES) {
+          new Notice(`Máximo ${MAX_IMAGES} imágenes por procesamiento.`, 5000);
+          break;
+        }
+        this.setStatus(`Preparando foto ${index + 1}/${files.length}…`);
+        try {
+          const dataUrl = await compressImageFile(file);
+          const image: PendingImage = {
+            id: `${Date.now().toString(36).padStart(8, "0")}-${Math.random().toString(36).slice(2, 8)}`,
+            name: file.name || "imagen",
+            dataUrl,
+            date: "",
+          };
+          this.images.push(image);
+          this.bedsWithImages.add(this.activeBedId);
+          void saveDraftImage(this.activeBedId, image);
+          added++;
+        } catch (error) {
+          new Notice(
+            `No se pudo leer ${file.name}: ${error instanceof Error ? error.message : String(error)}`,
+            5000,
+          );
+        }
       }
-      try {
-        const dataUrl = await compressImageFile(file);
-        const image: PendingImage = {
-          id: `${Date.now().toString(36).padStart(8, "0")}-${Math.random().toString(36).slice(2, 8)}`,
-          name: file.name || "imagen",
-          dataUrl,
-          date: "",
-        };
-        this.images.push(image);
-        void saveDraftImage(this.activeBedId, image);
-        added++;
-      } catch (error) {
-        new Notice(
-          `No se pudo leer ${file.name}: ${error instanceof Error ? error.message : String(error)}`,
-          5000,
-        );
-      }
+    } finally {
+      this.setStatus("");
+      this.attachBtn.disabled = this.busy;
+      this.barAttachBtn.disabled = this.busy;
     }
-    if (added) this.renderThumbs();
+    if (added) {
+      this.renderThumbs();
+      this.updateActiveChipLabel();
+    }
+  }
+
+  private rememberNote(bed: BedRecord, result: Awaited<ReturnType<EvolucionPlugin["runPipeline"]>>): void {
+    if (!result.savedFile) return;
+    bed.note = {
+      path: result.savedFile.path,
+      createdAt: new Date().toISOString(),
+      model: this.plugin.settings.model,
+      attachmentPaths: result.savedAttachments.map((file) => file.path),
+    };
   }
 
   async process(): Promise<void> {
@@ -1254,8 +2017,17 @@ export class EvolucionView extends ItemView {
       );
       this.setColumns(result.columns);
       this.persistDraft();
+      const bed = this.activeBed();
+      if (bed) {
+        this.rememberNote(bed, result);
+        bed.processedSig = processingSignature(bed.input, bed.patient, this.images);
+        this.pendingIds.delete(bed.id);
+        void saveBed(bed);
+      }
       this.setStatus("");
       if (result.savedFile) this.showSaved(result.savedFile);
+      this.setStage("resultado");
+      this.setResultTab("evolucion");
 
       const parts: string[] = ["Evolución lista."];
       if (result.shortened.length) {
@@ -1280,39 +2052,42 @@ export class EvolucionView extends ItemView {
     }
   }
 
-  async processAll(): Promise<void> {
+  async processAll(mode: "pending" | "all" = "pending"): Promise<void> {
     if (this.busy) return;
-    this.disarmDeleteBed();
     await this.flushActiveBed();
 
-    const targets: BedRecord[] = [];
+    const targets: Array<{ bed: BedRecord; images: DraftImage[] }> = [];
     for (const bed of this.beds) {
       const images = await loadBedImages(bed.id);
-      if (bed.input.trim() || images.length) targets.push(bed);
+      const hasContent = Boolean(bed.input.trim()) || images.length > 0;
+      if (!hasContent) continue;
+      if (mode === "pending" && !isBedPending(bed, images)) continue;
+      targets.push({ bed, images });
     }
     if (!targets.length) {
-      new Notice("No hay camas con texto o fotos para procesar.");
+      new Notice(
+        mode === "pending"
+          ? "No hay camas pendientes: todas están procesadas con el texto actual."
+          : "No hay camas con texto o fotos para procesar.",
+      );
       return;
     }
 
     this.setBusy(true);
+    this.setQueueRunning(true);
+    this.stopRequested = false;
     this.showRaw(null);
     this.savedEl.empty();
     const errors: string[] = [];
     let processed = 0;
+    let index = 0;
     this.setProgress(0, targets.length);
     try {
-      for (const bed of targets) {
-        this.setStatus(
-          `Procesando ${bedChipLabel(bed)} (${processed + errors.length + 1}/${targets.length})…`,
-        );
+      for (const { bed, images } of targets) {
+        index++;
+        if (this.stopRequested) break;
+        this.setStatus(`Procesando ${bedChipLabel(bed)} (${index}/${targets.length})…`);
         try {
-          const images = (await loadBedImages(bed.id)).map((image) => ({
-            id: image.id,
-            name: image.name,
-            dataUrl: image.dataUrl,
-            date: image.date,
-          }));
           const result = await this.plugin.runPipeline(
             bed.input,
             images,
@@ -1321,14 +2096,18 @@ export class EvolucionView extends ItemView {
           );
           bed.columns = { ...result.columns };
           bed.updatedAt = Date.now();
+          bed.processedSig = processingSignature(bed.input, bed.patient, images);
+          this.rememberNote(bed, result);
+          this.pendingIds.delete(bed.id);
           await saveBed(bed);
           processed++;
         } catch (error) {
           errors.push(`${bed.name}: ${error instanceof Error ? error.message : String(error)}`);
         }
-        this.setProgress(processed + errors.length, targets.length);
+        this.setProgress(Math.min(index, targets.length), targets.length);
       }
     } finally {
+      this.setQueueRunning(false);
       this.setProgress(null);
       this.setStatus("");
       await this.loadActiveBed();
@@ -1336,6 +2115,9 @@ export class EvolucionView extends ItemView {
     }
 
     const summary = [`Procesadas ${processed} de ${targets.length} camas.`];
+    if (this.stopRequested && processed + errors.length < targets.length) {
+      summary.push("Detenida por pedido.");
+    }
     if (errors.length) summary.push(`Con error: ${errors.join(" · ")}`);
     new Notice(summary.join(" "), errors.length ? 10000 : 5000);
   }
@@ -1369,11 +2151,20 @@ export class EvolucionView extends ItemView {
           countUnits(next, spec.unit) < countUnits(current, spec.unit)
         ) {
           box.textEl.value = next;
+          this.markCopied(key, false);
           this.updateCounter(key);
         }
       }
       this.setStatus("");
       this.persistDraft();
+      const bed = this.activeBed();
+      if (bed?.note) {
+        if (this.noteSyncTimer !== null) {
+          window.clearTimeout(this.noteSyncTimer);
+          this.noteSyncTimer = null;
+        }
+        await this.plugin.syncBedNote(bed);
+      }
       new Notice("Acortado. Revisá el resultado antes de copiar.", 5000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1389,8 +2180,8 @@ export class EvolucionView extends ItemView {
   private async copyColumn(key: ColumnKey): Promise<void> {
     const box = this.boxes.get(key);
     if (!box) return;
-    const text = box.textEl.value;
-    if (!text.trim()) {
+    const text = box.textEl.value.trim().toUpperCase();
+    if (!text) {
       new Notice("No hay texto para copiar todavía.");
       return;
     }
@@ -1402,7 +2193,8 @@ export class EvolucionView extends ItemView {
       );
       return;
     }
-    this.flashCopied(box.copyBtn, "Copiar");
-    new Notice("Copiado.");
+    this.markCopied(key, true);
+    this.flashCopied(this.barCopyBtn, "Copiar");
+    new Notice(`${this.spec(key).title} copiado.`);
   }
 }

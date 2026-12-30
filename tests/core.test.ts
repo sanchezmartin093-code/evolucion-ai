@@ -2,15 +2,22 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_COLUMNS,
   OutputError,
+  PROVIDER_PRESETS,
   bedChipLabel,
+  bedStatus,
   buildAllBedsText,
+  buildNextDayInput,
   checkCompleteness,
   countUnits,
+  formatDayLabel,
+  isBedPending,
   limitStatus,
   mergeColumnSpecs,
   normalizeColumn,
   parseColumnResponse,
   parseColumns,
+  processingSignature,
+  providerIdFor,
   shortPatientName,
   type ColumnSpec,
   type Columns,
@@ -205,6 +212,21 @@ describe("checkCompleteness", () => {
     expect(warnings.some((w) => w.includes("PENDIENTE"))).toBe(true);
   });
 
+  it("matches abbreviated plan items (acronyms)", () => {
+    const columns = goodColumns();
+    columns.diagnostico =
+      "- NEUMONÍA ADQUIRIDA EN LA COMUNIDAD\n- INFARTO AGUDO DE MIOCARDIO";
+    columns.plan = "- NAC: AMOXICILINA.\n- INFARTO AGUDO DE MIOCARDIO: STENT.";
+    expect(checkCompleteness(columns).some((w) => w.includes("NEUMONÍA"))).toBe(false);
+  });
+
+  it("detects PENDIENTE items in the plan as well", () => {
+    const columns = goodColumns();
+    columns.plan += "\n- INFARTO AGUDO DE MIOCARDIO: HOLTER PENDIENTE.";
+    const warnings = checkCompleteness(columns);
+    expect(warnings.some((w) => w.includes("PENDIENTE"))).toBe(true);
+  });
+
   it("flags empty diagnosis or plan", () => {
     const columns: Columns = { diagnostico: "", evolucion: "", plan: "" };
     const warnings = checkCompleteness(columns);
@@ -228,6 +250,9 @@ describe("prompts", () => {
     expect(prompt).toContain("DÍA <N> DE INTERNACIÓN");
     expect(prompt).toContain("HEMATOLÓGICO: hemograma");
     expect(prompt).toContain("METABÓLICO: glucemia");
+    expect(prompt).toContain("RENAL: creatinina, urea, ionograma");
+    expect(prompt).toContain("ABDOMEN: hepatograma");
+    expect(prompt).toContain("FECHA ACTUAL (HOY)");
   });
 
   it("can disable per-system changes and the clinical days", () => {
@@ -266,6 +291,12 @@ describe("prompts", () => {
     expect(buildUserText("", [{ index: 1, name: "lab.jpg", date: "" }])).toContain(
       "SIN TEXTO PEGADO",
     );
+  });
+
+  it("sends today's date so clinical days can be computed", () => {
+    const text = buildUserText("evolución", [], new Date(2026, 11, 30));
+    expect(text).toContain("FECHA ACTUAL (HOY): 30/12/2026");
+    expect(text.indexOf("FECHA ACTUAL (HOY)")).toBeLessThan(text.indexOf("<evoluciones>"));
   });
 
   it("builds multimodal content only when images exist", () => {
@@ -312,8 +343,10 @@ describe("buildAllBedsText", () => {
       ],
       specs,
     );
-    expect(text).toContain("=== CAMA 2 ===\nPACIENTE: GÓMEZ, ANA\n\nDIAGNÓSTICO\n- sepsis\n\nEVOLUCIÓN\n- infeccioso: sin cambios\n\nPLAN\n- atb");
-    expect(text).toContain("=== CAMA 3 ===\n\nDIAGNÓSTICO\n- epoc");
+    expect(text).toContain(
+      "=== CAMA 2 ===\nPACIENTE: GÓMEZ, ANA\n\nDIAGNÓSTICO\n- SEPSIS\n\nEVOLUCIÓN\n- INFECCIOSO: SIN CAMBIOS\n\nPLAN\n- ATB",
+    );
+    expect(text).toContain("=== CAMA 3 ===\n\nDIAGNÓSTICO\n- EPOC");
     expect(text).not.toContain("=== CAMA 1 ===");
     expect(text.indexOf("CAMA 2")).toBeLessThan(text.indexOf("CAMA 3"));
     expect(text).toContain("\n\n=== CAMA 3 ===");
@@ -336,7 +369,21 @@ describe("buildAllBedsText", () => {
       [{ name: "CAMA 1", patient: "", columns: { diagnostico: "", evolucion: "", plan: "- alta" } }],
       custom,
     );
-    expect(text).toContain("CONDUCTA\n- alta");
+    expect(text).toContain("CONDUCTA\n- ALTA");
+  });
+
+  it("forces uppercase on manually edited columns", () => {
+    const text = buildAllBedsText(
+      [
+        {
+          name: "c1",
+          patient: "",
+          columns: { diagnostico: "- sepsis", evolucion: "", plan: "- atb" },
+        },
+      ],
+      specs,
+    );
+    expect(text).toBe("=== C1 ===\n\nDIAGNÓSTICO\n- SEPSIS\n\nPLAN\n- ATB");
   });
 });
 
@@ -351,5 +398,74 @@ describe("bed chip labels", () => {
     expect(bedChipLabel({ name: "C1", patient: "Pérez, Juan — Clínica Médica" })).toBe("C1: PÉREZ, JUAN");
     expect(bedChipLabel({ name: "C2", patient: "" })).toBe("C2");
     expect(bedChipLabel({ name: "AISLAMIENTO", patient: "  " })).toBe("AISLAMIENTO");
+  });
+});
+
+describe("bed status and pending detection", () => {
+  const specs = DEFAULT_COLUMNS;
+  const empty = { diagnostico: "", evolucion: "", plan: "" };
+
+  it("classifies empty, pending, done and over-limit beds", () => {
+    const base = { input: "", patient: "", columns: empty };
+    expect(bedStatus(base, specs)).toBe("empty");
+    expect(bedStatus({ ...base, input: "nota" }, specs)).toBe("pending");
+    expect(bedStatus({ ...base, patient: "Pérez" }, specs)).toBe("pending");
+    expect(bedStatus({ ...base, columns: empty }, specs, true)).toBe("pending");
+    expect(bedStatus({ ...base, columns: { ...empty, plan: "- alta" } }, specs)).toBe("done");
+    expect(
+      bedStatus({ ...base, columns: { ...empty, diagnostico: "A".repeat(600) } }, specs),
+    ).toBe("over");
+  });
+
+  it("treats a bed as pending until processed and after its input changes", () => {
+    const sig = processingSignature("nota", "Pérez", []);
+    expect(processingSignature("nota", "Pérez", [])).toBe(sig);
+    expect(processingSignature("nota", "Pérez", [{ id: "i1", date: "" }])).not.toBe(sig);
+    const processed = {
+      input: "nota",
+      patient: "Pérez",
+      columns: { ...empty, plan: "- alta" },
+      processedSig: sig,
+    };
+    expect(isBedPending(processed, [])).toBe(false);
+    expect(isBedPending({ ...processed, input: "nota + nueva" }, [])).toBe(true);
+    expect(isBedPending({ ...processed, patient: "Otro" }, [])).toBe(true);
+    expect(isBedPending({ ...processed, processedSig: undefined }, [])).toBe(false);
+    expect(isBedPending({ ...processed, input: "", columns: empty }, [])).toBe(false);
+    expect(isBedPending({ input: "nota", patient: "", columns: empty }, [])).toBe(true);
+  });
+});
+
+describe("next day helper", () => {
+  it("builds a dated base input from the consolidated columns in uppercase", () => {
+    const text = buildNextDayInput(
+      { diagnostico: "- sepsis", evolucion: "- renal: sin cambios", plan: "" },
+      DEFAULT_COLUMNS,
+      "30/12/2026",
+    );
+    expect(text).toBe(
+      "--- EVOLUCIÓN PREVIA (30/12/2026) ---\nDIAGNÓSTICO\n- SEPSIS\n\nEVOLUCIÓN\n- RENAL: SIN CAMBIOS",
+    );
+  });
+
+  it("returns an empty string when there is nothing to carry over", () => {
+    expect(buildNextDayInput({ diagnostico: "", evolucion: " ", plan: "" }, DEFAULT_COLUMNS, "30/12/2026")).toBe("");
+  });
+
+  it("formats day labels as DD/MM/AAAA", () => {
+    expect(formatDayLabel(new Date(2026, 11, 30))).toBe("30/12/2026");
+    expect(formatDayLabel(new Date(2027, 0, 5))).toBe("05/01/2027");
+  });
+});
+
+describe("provider presets", () => {
+  it("detects the provider from the base URL and falls back to custom", () => {
+    expect(providerIdFor("https://generativelanguage.googleapis.com/v1beta/openai/")).toBe("gemini");
+    expect(providerIdFor("https://api.openai.com/v1")).toBe("openai");
+    expect(providerIdFor("https://openrouter.ai/api/v1")).toBe("openrouter");
+    expect(providerIdFor("http://localhost:11434/v1")).toBe("ollama");
+    expect(providerIdFor("https://mi-servidor.local/v1")).toBe("custom");
+    expect(providerIdFor("")).toBe("custom");
+    expect(PROVIDER_PRESETS.some((preset) => preset.id === "gemini" && preset.model.includes("gemini"))).toBe(true);
   });
 });

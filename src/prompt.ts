@@ -36,6 +36,7 @@ export function buildSystemPrompt(
     "1. Ordenar cronológicamente todo el material e identificar cada evolución y cada estudio con su fecha.",
     "2. Consolidar el estado actual del paciente.",
     "3. Redactar tres columnas con el formato exacto que se define abajo. Escribí todo en MAYÚSCULAS y en el idioma del texto de entrada (por defecto español).",
+    '- La FECHA ACTUAL (HOY) viene indicada al inicio de la entrada: usala como referencia de "hoy" y para calcular días de internación o de antibiótico.',
     "",
     `COLUMNA 1 — ${dx.title.toUpperCase()} (${limitPhrase(dx)})`,
     dx.instruction.trim(),
@@ -45,7 +46,7 @@ export function buildSystemPrompt(
     "- Redactar por sistemas, siempre en este orden: NEUROLÓGICO, HEMODINÁMICO, RESPIRATORIO, INFECCIOSO, RENAL, HEMATOLÓGICO, METABÓLICO, ABDOMEN, QUIRÚRGICO.",
     ...(showClinicalDays
       ? [
-          '- Si las fechas del texto lo permiten, agregá como primera línea de la columna (antes de los sistemas) "- DÍA <N> DE INTERNACIÓN / DÍA <M> DE ANTIBIÓTICO." (solo los que correspondan; día 1 = día de ingreso o de inicio del antibiótico; no inventes fechas).',
+          '- Si las fechas del texto lo permiten, agregá como primera línea de la columna (antes de los sistemas) "- DÍA <N> DE INTERNACIÓN / DÍA <M> DE ANTIBIÓTICO." (solo los que correspondan; día 1 = día de ingreso o de inicio del antibiótico; calculalo con la FECHA ACTUAL y no inventes fechas).',
         ]
       : []),
     '- Cada sistema en una línea "- SISTEMA: ..." con el estado actual consolidado (valores, tendencias, fechas).',
@@ -80,8 +81,9 @@ export function buildSystemPrompt(
     "UBICACIÓN DE ESTUDIOS Y LABORATORIO POR SISTEMA",
     "- Ubicá cada estudio y cada valor en el sistema que le corresponde, no en el primero que aparezca:",
     "- HEMATOLÓGICO: hemograma (Hb, leucocitos, plaquetas, Hto), coagulación (TP, KPTT, INR), ferritina.",
-    "- METABÓLICO: glucemia, HbA1c, perfil lipídico, función tiroidea, ionograma, hepatograma.",
-    "- RENAL: creatinina, urea, sedimento urinario, clearance.",
+    "- METABÓLICO: glucemia, HbA1c, perfil lipídico, función tiroidea.",
+    "- RENAL: creatinina, urea, ionograma, sedimento urinario, clearance.",
+    "- ABDOMEN: hepatograma, ecografía abdominal, TAC de abdomen.",
     "- INFECCIOSO: cultivos, PCR, procalcitonina, serologías.",
     "- HEMODINÁMICO: troponina, ECG, ecocardiograma, cateterismo, BNP.",
     "- RESPIRATORIO: gasometría arterial, saturación, radiografía y TAC de tórax.",
@@ -115,8 +117,18 @@ function formatStudyDate(isoDate: string): string {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
-export function buildUserText(input: string, images: ImageMeta[]): string {
-  const lines: string[] = ["<evoluciones>"];
+export function buildUserText(
+  input: string,
+  images: ImageMeta[],
+  today: Date = new Date(),
+): string {
+  const lines: string[] = [];
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  lines.push(
+    `FECHA ACTUAL (HOY): ${pad(today.getDate())}/${pad(today.getMonth() + 1)}/${today.getFullYear()}`,
+    "",
+  );
+  lines.push("<evoluciones>");
   lines.push(input.trim() ? input.trim() : "(SIN TEXTO PEGADO: trabajar solo con las imágenes adjuntas)");
   lines.push("</evoluciones>");
 

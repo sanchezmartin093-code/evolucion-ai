@@ -1,0 +1,1339 @@
+(function () {
+  var LIMITS = {
+    diagnostico: { limit: 500, unit: "chars" },
+    evolucion: { limit: 2500, unit: "chars" },
+    plan: { limit: 1000, unit: "chars" }
+  };
+  var DEFAULT_LIMITS = {
+    diagnostico: { limit: 500, unit: "chars" },
+    evolucion: { limit: 2500, unit: "chars" },
+    plan: { limit: 1000, unit: "chars" }
+  };
+  var KEYS = ["diagnostico", "evolucion", "plan"];
+  var TITLES = { diagnostico: "Diagnóstico", evolucion: "Evolución", plan: "Plan" };
+
+  var INPUT = "16/12: TAC control muestra mejoría del infiltrado. Continúa cefalosporina de 3ra + macrólido. Pasa a sala.\n" +
+    "11/12 guardia: ingreso x dolor torácico opresivo. Se interna en observación.\n" +
+    "15/12: lúcido, Glasgow 15/15, eupneico en aire ambiente. TA 118/65 FC 72. Diuresis 1.2 ml/kg/h. Eco: FEVI 45%, hipoquinesia anteroseptal. Lab: troponina I 0.8 (13/12) y 0.2 ng/ml (15/12); Hb 12.8; plaquetas 210k; leucocitos 12.400; PCR 85. Cr 1.1, urea 38, ionograma normal. Se suspende heparina → enoxaparina. Hemocultivos x2 sin desarrollo.\n" +
+    "12/12 guardia: ECG supradesnivel ST V1-V4. Troponina I 2.3 ng/ml. Código infarto. TAC tórax: infiltrado LID. Carga de antiagregados, heparina, atorvastatina 80 mg.\n" +
+    "14/12 UTI: afebril, TA 120/70, FC 78, sin vasoactivos. K 4.2, Cr 1.1.\n" +
+    "12/12 23:10 hemodinamia: lesión crítica DA, stent, sin complicaciones.\n" +
+    "13/12: mejoría del dolor, sin disnea. Crepitantes en base derecha. Abdomen blando. Herida femoral sin hematoma. Clopidogrel 75 mg.";
+
+  var DX = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR, REVASCULARIZADO CON STENT EN DESCENDENTE ANTERIOR (12/12)\n" +
+    "- NEUMONÍA EN LÓBULO INFERIOR DERECHO";
+
+  var LONG_EVO = [
+    "- DÍA 6 DE INTERNACIÓN / DÍA 5 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. G15/15, LÚCIDO, SIN FOCALIDAD MOTORA NI SENSITIVA EN CADA CONTROL (12/12, 13/12, 14/12, 15/12, 16/12). SIN CEFALEA NI NÁUSEAS. LENGUAJE CONSERVADO. PUPILAS SIMÉTRICAS REACTIVAS. FUERZA Y SENSIBILIDAD CONSERVADAS EN LOS CUATRO MIEMBROS. SIN SIGNOS MENÍNGEOS.",
+    "- HEMODINÁMICO: TROPONINA EN DESCENSO (0,2 NG/ML, 15/12); ESTABLE, SIN VASOACTIVOS, NORMOTENSO (TA 120/70, FC 78, 14/12; TA 118/65, FC 72, 15/12). RITMO SINUSAL SIN ARRITMIAS AL MONITOREO. DIURESIS 1,2 ML/KG/H. EXTREMIDADES SIN EDEMA. PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS. LLENADO CAPILAR < 2 SEGUNDOS.",
+    "  * CATETERISMO 12/12: LESIÓN CRÍTICA DE DESCENDENTE ANTERIOR; STENT; SIN COMPLICACIONES.",
+    "  * ECOCARDIOGRAMA 15/12: FEVI 45%, HIPOQUINESIA ANTEROSEPTAL, SIN DERRAME.",
+    "  * TROPONINA I: 2,3 (12/12) → 0,8 (13/12) → 0,2 NG/ML (15/12).",
+    "  * ECG 12/12: SUPRADESNIVEL ST V1-V4. ECG 13/12: DESAPARICIÓN DEL SUPRADESNIVEL, SIN ARRITMIAS.",
+    "- RESPIRATORIO: MEJORÍA DEL INFILTRADO EN TAC CONTROL 16/12; EUPNEICO EN AIRE AMBIENTE, SIN DISNEA (13/12, 15/12); MV CONSERVADO CON CREPITANTES EN BASE DERECHA (13/12) QUE DISMINUYEN (15/12); SAT O2 96% AL AIRE AMBIENTE (15/12). NO REQUIERE OXIGENOTERAPIA. TOS ESCASA, EXPECTORACIÓN MUCOIDE ESCASA. NO SE AUSCULTAN SIBILANCIAS.",
+    "  * TAC TÓRAX 12/12: INFILTRADO EN LÓBULO INFERIOR DERECHO.",
+    "  * TAC TÓRAX CONTROL 16/12: MEJORÍA DEL INFILTRADO.",
+    "  * RADIOGRAFÍA DE TÓRAX 14/12: OPACIDAD EN BASE DERECHA.",
+    "- INFECCIOSO: SIN CAMBIOS. AFEBRIL (14/12, 15/12, 16/12); HEMOCULTIVOS X2 SIN DESARROLLO A LAS 48 H; PCR 85 (15/12); UROCULTIVO PENDIENTE. SIN ESCALOFRÍOS. SIN FIEBRE DURANTE LA INTERNACIÓN. CULTIVO DE EXPECTORACIÓN PENDIENTE. SIN DRENAJE DE COLECCIONES.",
+    "- RENAL: SIN CAMBIOS. CR 1,1 (15/12); UREA 38 (15/12); IONOGRAMA NORMAL (15/12). DIURESIS CONSERVADA 1,2 ML/KG/H. SIN ALTERACIÓN DEL SEDIMENTO. SIN EDEMAS. BALANCE HÍDRICO EQUILIBRADO.",
+    "- HEMATOLÓGICO: SIN CAMBIOS. HB 12,8 (15/12); PLAQUETAS 210.000 (15/12); LEUCOCITOS 12.400 (15/12); HEMATOCRITO 38% (15/12). SIN SANGRADO ACTIVO NI EQUIMOSIS. SIN TRANSFUSIONES DURANTE LA INTERNACIÓN.",
+    "  * HEMOGRAMA 12/12: HB 13,1; PLAQUETAS 220.000; LEUCOCITOS 9.800.",
+    "  * HEMOGRAMA 15/12: HB 12,8; PLAQUETAS 210.000; LEUCOCITOS 12.400; HTO 38%.",
+    "  * COAGULACIÓN 12/12: TP 12,5 S; KPTT 32 S; INR 1,0.",
+    "- METABÓLICO: SIN CAMBIOS. GLUCEMIA 110 MG/DL (15/12); K 4,2 (14/12). RESTO DEL IONOGRAMA NORMAL. SIN REQUERIMIENTO DE INSULINA.",
+    "  * PERFIL LIPÍDICO 15/12: COLESTEROL TOTAL 190 MG/DL, LDL 120 MG/DL, HDL 40 MG/DL.",
+    "  * FUNCIÓN TIROIDEA 15/12: TSH 2,1 UI/ML (NORMAL).",
+    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO, SIN DEFENSA (13/12, 15/12). RHA PRESENTES. SIN HEPATOESPLENOMEGALIA. TRÁNSITO INTESTINAL CONSERVADO.",
+    "- QUIRÚRGICO: SIN CAMBIOS. HERIDA FEMORAL POR CATETERISMO SIN HEMATOMA NI SANGRADO (13/12). PUNCIONES ARTERIALES SIN COMPLICACIONES. SE REALIZA CURACIÓN DE HERIDA SIN NOVEDAD."
+  ].join("\n");
+
+  var SHORT_EVO = [
+    "- DÍA 6 DE INTERNACIÓN / DÍA 5 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. G15/15, LÚCIDO, SIN FOCALIDAD. LENGUAJE CONSERVADO.",
+    "- HEMODINÁMICO: TROPONINA EN DESCENSO (0,2 NG/ML, 15/12); ESTABLE, SIN VASOACTIVOS, NORMOTENSO (TA 118/65, FC 72, 15/12); DIURESIS 1,2 ML/KG/H.",
+    "  * CATETERISMO 12/12: LESIÓN CRÍTICA DE DA; STENT; SIN COMPLICACIONES.",
+    "  * ECOCARDIOGRAMA 15/12: FEVI 45%, HIPOQUINESIA ANTEROSEPTAL, SIN DERRAME.",
+    "  * TROPONINA I: 2,3 (12/12) → 0,8 (13/12) → 0,2 NG/ML (15/12).",
+    "- RESPIRATORIO: MEJORÍA DEL INFILTRADO (TAC 16/12); EUPNEICO AL AIRE AMBIENTE; CREPITANTES EN BASE DERECHA; SAT O2 96%.",
+    "  * TAC TÓRAX 12/12: INFILTRADO EN LÓBULO INFERIOR DERECHO. CONTROL 16/12: MEJORÍA.",
+    "- INFECCIOSO: SIN CAMBIOS. AFEBRIL; HEMOCULTIVOS X2 SIN DESARROLLO; PCR 85; UROCULTIVO PENDIENTE.",
+    "- RENAL: SIN CAMBIOS. CR 1,1; UREA 38; IONOGRAMA NORMAL.",
+    "- HEMATOLÓGICO: SIN CAMBIOS. HB 12,8; PLAQUETAS 210.000; LEUCOCITOS 12.400.",
+    "  * HEMOGRAMA 12/12: HB 13,1; LEUCOCITOS 9.800. COAGULACIÓN 12/12: TP 12,5 S; KPTT 32 S; INR 1,0.",
+    "- METABÓLICO: SIN CAMBIOS. GLUCEMIA 110 MG/DL; K 4,2.",
+    "  * PERFIL LIPÍDICO 15/12: LDL 120; HDL 40. TSH 2,1 (NORMAL).",
+    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO.",
+    "- QUIRÚRGICO: SIN CAMBIOS. HERIDA FEMORAL POR CATETERISMO SIN HEMATOMA."
+  ].join("\n");
+
+  var PLAN = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR: STENT EN DESCENDENTE ANTERIOR (12/12); ANTIAGREGACIÓN DUAL (CARGA + CLOPIDOGREL 75 MG); ATORVASTATINA 80 MG; HEPARINA SUSPENDIDA Y CAMBIO A ENOXAPARINA (15/12).\n" +
+    "- NEUMONÍA EN LÓBULO INFERIOR DERECHO: CEFALOSPORINA DE 3RA GENERACIÓN + MACRÓLIDO; TAC CONTROL 16/12 CON MEJORÍA; PASA A SALA (16/12).";
+
+  var CAMA2_INPUT = "16/12: afebril 48 h, se suspende noradrenalina. TA 110/65. Se retira drenaje abdominal, débito seroso escaso. Leucocitos 11.200. Continúa piperacilina-tazobactam.\n" +
+    "14/12 postop: colectomía por peritonitis. Ingreso a UTI. Noradrenalina 0,05 mcg/kg/min. TA 95/60.\n" +
+    "15/12: eco FEVI 55%. PCR 60. Cr 1,3. Diuresis 280 ml/h. Hemo 16/12: Hb 10,9, leucocitos 11.200, plaquetas 180.000.";
+  var CAMA2_DX = "- SEPSIS DE ORIGEN ABDOMINAL\n- POSTOPERATORIO DE COLECTOMÍA (14/12)";
+  var CAMA2_EVO = [
+    "- DÍA 4 DE INTERNACIÓN / DÍA 4 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. LÚCIDO, G15/15, SIN FOCALIDAD.",
+    "- HEMODINÁMICO: VASOACTIVO SUSPENDIDO (16/12); TA 110/65, FC 88. DIURESIS 0,8 ML/KG/H.",
+    "  * ECOCARDIOGRAMA 15/12: FEVI 55%, SIN DERRAME.",
+    "- RESPIRATORIO: EUPNEICO AL AIRE AMBIENTE; SAT O2 95%.",
+    "  * RX TÓRAX 16/12: SIN INFILTRADOS.",
+    "- INFECCIOSO: AFEBRIL 48 H; LEUCOCITOS EN DESCENSO (11.200, 16/12); PCR 60 (15/12); HEMOCULTIVOS PENDIENTES.",
+    "- RENAL: CR 1,3; UREA 52.",
+    "- HEMATOLÓGICO: SIN CAMBIOS. HB 10,9; PLAQUETAS 180.000.",
+    "  * HEMOGRAMA 16/12: HB 10,9; LEUCOCITOS 11.200; PLAQUETAS 180.000.",
+    "- METABÓLICO: GLUCEMIA 145 MG/DL; K 3,8.",
+    "- ABDOMEN: DOLOR EN DESCENSO; HERIDA QUIRÚRGICA SIN SECRECIÓN (16/12).",
+    "- QUIRÚRGICO: DRENAJE ABDOMINAL SEROSO ESCASO; SE RETIRA (16/12)."
+  ].join("\n");
+  var CAMA2_PLAN = "- SEPSIS DE ORIGEN ABDOMINAL: PIPERACILINA-TAZOBACTAM; VASOACTIVO SUSPENDIDO (16/12); CONTROL DE FOCO.\n" +
+    "- POSTOPERATORIO DE COLECTOMÍA: CUIDADO DE HERIDA; RETIRO DE DRENAJE (16/12); TOLERA DIETA LÍQUIDA.";
+
+  var CAMA3_INPUT = "16/12: menos disnea. Sat 93% con O2 2 lpm. Sibilancias esparsas. Afebril.\n" +
+    "15/12 ingreso: EPOC reagudizado. Rx hiperinsuflación sin condensación. Leucocitos 9.800, PCR 25. Se inicia ceftriaxona + claritromicina y prednisona 40 mg.\n" +
+    "Antecedente: EPOC severo. Hb 13,5, plaquetas 250k, Cr 0,9. Sin cirugías previas.";
+  var CAMA3_DX = "- EPOC REAGUDIZADO (AGUDIZACIÓN INFECCIOSA)";
+  var CAMA3_EVO = [
+    "- DÍA 2 DE INTERNACIÓN / DÍA 2 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. LÚCIDO, G15/15.",
+    "- HEMODINÁMICO: TA 130/75, FC 90. SIN VASOACTIVOS.",
+    "- RESPIRATORIO: DISMINUCIÓN DE DISNEA (16/12); SIBILANCIAS ESPARSAS; SAT O2 93% CON O2 2 L/PM.",
+    "  * RX TÓRAX 15/12: HIPERINSUFLACIÓN, SIN CONDENSACIÓN.",
+    "- INFECCIOSO: AFEBRIL; LEUCOCITOS 9.800; PCR 25.",
+    "- RENAL: SIN CAMBIOS. CR 0,9; IONOGRAMA NORMAL.",
+    "- HEMATOLÓGICO: HB 13,5; PLAQUETAS 250.000.",
+    "- METABÓLICO: GLUCEMIA 105 MG/DL.",
+    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO.",
+    "- QUIRÚRGICO: SIN CIRUGÍAS PREVIAS."
+  ].join("\n");
+  var CAMA3_PLAN = "- EPOC REAGUDIZADO: CEFTRIAXONA + CLARITROMICINA; PREDNISONA 40 MG; SALBUTAMOL + IPRATROPIO A DEMANDA; O2 2 L/PM.\n" +
+    "- EPOC DE BASE: VACUNA ANTIGRIPAL PENDIENTE; CONSULTA NEUMONOLOGÍA AL ALTA.";
+
+  var BEDS = [
+    {
+      name: "C1",
+      patient: "PÉREZ, JUAN — CLÍNICA MÉDICA",
+      input: INPUT,
+      fresh: { diagnostico: DX, evolucion: LONG_EVO, plan: PLAN },
+      evoShort: SHORT_EVO,
+      saved: "Evoluciones/C1 - Evolución 2026-12-30 10-15.md"
+    },
+    {
+      name: "C2",
+      patient: "GÓMEZ, ANA — AISLAMIENTO",
+      input: CAMA2_INPUT,
+      fresh: { diagnostico: CAMA2_DX, evolucion: CAMA2_EVO, plan: CAMA2_PLAN },
+      saved: "Evoluciones/C2 - Evolución 2026-12-30 10-15.md"
+    },
+    {
+      name: "C3",
+      patient: "RODRÍGUEZ, LUIS — SALA COMÚN",
+      input: CAMA3_INPUT,
+      fresh: { diagnostico: CAMA3_DX, evolucion: CAMA3_EVO, plan: CAMA3_PLAN },
+      saved: "Evoluciones/C3 - Evolución 2026-12-30 10-15.md"
+    }
+  ];
+
+  var NEW_BED_FRESH = {
+    diagnostico: "- SIN DIAGNÓSTICOS REGISTRADOS",
+    evolucion: "- NEUROLÓGICO: G15/15, LÚCIDO.\n- SIN DATOS REGISTRADOS EN EL RESTO DE LOS SISTEMAS.",
+    plan: "- SIN INDICACIONES REGISTRADAS"
+  };
+  var SHARE_PARAM = /[?&]share=1/.test(location.search);
+  var NOKEY_PARAM = /[?&]nokey=1/.test(location.search);
+  var canShare = (typeof navigator !== "undefined" && typeof navigator.share === "function") || SHARE_PARAM;
+
+  function $(id) { return document.getElementById(id); }
+  function sigOf(input, patient) { return (input || "").trim() + "\u001f" + (patient || "").trim(); }
+
+  var beds = BEDS.map(function (b) {
+    var bed = {
+      name: b.name,
+      patient: b.patient,
+      input: b.input,
+      fresh: b.fresh,
+      evoShort: b.evoShort || "",
+      saved: b.saved || "",
+      result: {
+        diagnostico: b.fresh.diagnostico,
+        evolucion: b.fresh.evolucion,
+        plan: b.fresh.plan
+      },
+      processedSig: null
+    };
+    bed.processedSig = sigOf(bed.input, bed.patient);
+    return bed;
+  });
+
+  var activeBed = 0;
+  var stage = "cargar";
+  var resultTab = "evolucion";
+  var busy = false;
+  var queueRunning = false;
+  var stopRequested = false;
+
+  var shell = $("shell");
+  var bedsBar = $("bedsBar");
+  var bedsTabsEl = $("bedsTabs");
+  var bedMenuBtn = $("bedMenuBtn");
+  var roundMenuBtn = $("roundMenuBtn");
+  var inputEl = $("input");
+  var patientEl = $("patientInput");
+  var plainEl = $("plainText");
+  var checklistEl = $("checklist");
+  var statusEl = $("status");
+  var savedEl = $("saved");
+  var savedLinkEl = $("savedLink");
+  var toastEl = $("toast");
+  var processBtn = $("processBtn");
+  var pasteBtn = $("pasteBtn");
+  var processAllBtn = $("processAllBtn");
+  var shortenBtn = $("shortenBtn");
+  var attachBtn = $("attachBtn");
+  var limitsBtn = $("limitsBtn");
+  var limitsPanel = $("limitsPanel");
+  var limitsReset = $("limitsReset");
+  var exportAllBtn = $("exportAllBtn");
+  var exportAllEl = $("exportAll");
+  var exportAllTextEl = $("exportAllText");
+  var exportAllStatusEl = $("exportAllStatus");
+  var progressEl = $("progress");
+  var progressBarEl = $("progressBar");
+  var stopInline = $("stopInline");
+  var waBtn = $("waBtn");
+  var mailBtn = $("mailBtn");
+  var copyPlainBtn = $("copyPlain");
+  var sharePlainBtn = $("sharePlain");
+  var barPaste = $("barPaste");
+  var barAttach = $("barAttach");
+  var barProcess = $("barProcess");
+  var barShorten = $("barShorten");
+  var barCopy = $("barCopy");
+  var barShare = $("barShare");
+  var barStop = $("barStop");
+  var keyBanner = $("keyBanner");
+  var keyBtn = $("keyBtn");
+  var mockMenu = $("mockMenu");
+  var confirmMock = $("confirmMock");
+  var confirmTitle = $("confirmTitle");
+  var confirmText = $("confirmText");
+  var confirmOk = $("confirmOk");
+  var confirmCancel = $("confirmCancel");
+  var renameMock = $("renameMock");
+  var renameInput = $("renameInput");
+  var renameOk = $("renameOk");
+  var renameCancel = $("renameCancel");
+  var thumbsEl = $("thumbs");
+  var toastTimer = null;
+  var confirmCallback = null;
+  var renameCallback = null;
+  var flashTimer = null;
+
+  function col(key) { return document.querySelector('.evolucion-col[data-column="' + key + '"]'); }
+  function areaOf(key) { return col(key).querySelector(".evolucion-col-text"); }
+  function counterOf(key) { return col(key).querySelector(".evolucion-counter"); }
+  function tabOf(tab) { return document.querySelector('.evolucion-result-tab[data-result-tab="' + tab + '"]'); }
+  function fmt(n) { return n.toLocaleString("es-AR"); }
+  function countUnits(text, unit) {
+    if (unit === "chars") return text.length;
+    var t = text.trim();
+    return t ? t.split(/\s+/).length : 0;
+  }
+  function stripAccents(v) { return v.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2800);
+  }
+
+  /* ---------- Etapas y pestañas ---------- */
+
+  function setStage(next) {
+    stage = next;
+    shell.setAttribute("data-stage", next);
+    document.querySelectorAll(".evolucion-stage-btn").forEach(function (btn) {
+      var active = btn.getAttribute("data-stage") === next;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  function setResultTab(tab) {
+    resultTab = tab;
+    shell.setAttribute("data-result-tab", tab);
+    document.querySelectorAll(".evolucion-result-tab").forEach(function (btn) {
+      var active = btn.getAttribute("data-result-tab") === tab;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  function setTabStatus(tab, status) {
+    var btn = tabOf(tab);
+    if (!btn) return;
+    if (status) btn.setAttribute("data-status", status);
+    else btn.removeAttribute("data-status");
+  }
+
+  /* ---------- Texto plano, contadores y checklist ---------- */
+
+  function buildPlainText() {
+    var parts = [];
+    KEYS.forEach(function (key) {
+      var text = areaOf(key).value.trim().toUpperCase();
+      if (!text) return;
+      parts.push(TITLES[key].toUpperCase() + "\n" + text);
+    });
+    if (!parts.length) return "";
+    var body = parts.join("\n\n");
+    var patient = patientEl.value.trim().toUpperCase();
+    return patient ? "PACIENTE: " + patient + "\n\n" + body : body;
+  }
+
+  function updatePlainText() {
+    var text = buildPlainText();
+    if (plainEl.value !== text) plainEl.value = text;
+  }
+
+  function updateCounter(key) {
+    var cfg = LIMITS[key];
+    var text = areaOf(key).value;
+    var count = countUnits(text, cfg.unit);
+    var label = cfg.unit === "words" ? "palabras" : "caracteres";
+    var header = counterOf(key);
+    header.classList.remove("is-ok", "is-warn", "is-over");
+    var tabStatus = "ok";
+    if (!cfg.limit || cfg.limit <= 0) {
+      header.textContent = fmt(count) + " " + label + " · sin límite";
+      header.classList.add("is-ok");
+    } else if (count > cfg.limit) {
+      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · SOBRAN " + fmt(count - cfg.limit);
+      header.classList.add("is-over");
+      tabStatus = "over";
+    } else {
+      var remaining = cfg.limit - count;
+      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · FALTAN " + fmt(remaining);
+      var warn = remaining <= Math.max(1, Math.ceil(cfg.limit * 0.1));
+      header.classList.add(warn ? "is-warn" : "is-ok");
+      tabStatus = warn ? "warn" : "ok";
+    }
+    var hasText = text.trim().length > 0;
+    col(key).classList.toggle("is-over", hasText && tabStatus === "over");
+    setTabStatus(key, hasText ? tabStatus : "");
+    updatePlainText();
+    updateChecklist();
+    updateBarShorten();
+    updateActiveChip();
+  }
+
+  function computeChecklist() {
+    var warnings = [];
+    var evo = areaOf("evolucion").value.toUpperCase();
+    var dx = areaOf("diagnostico").value.toUpperCase();
+    var plan = areaOf("plan").value.toUpperCase();
+    var systems = ["NEUROLÓGICO", "HEMODINÁMICO", "RESPIRATORIO", "INFECCIOSO", "RENAL", "HEMATOLÓGICO", "METABÓLICO", "ABDOMEN", "QUIRÚRGICO"];
+    var evoLines = evo.split("\n").map(function (l) { return l.trim(); });
+    var evoFlat = stripAccents(evoLines.join("\n"));
+
+    var missing = systems.filter(function (s) {
+      return evoFlat.indexOf("- " + stripAccents(s)) === -1;
+    });
+    if (missing.length) warnings.push("Falta(n) en EVOLUCIÓN: " + missing.join(", ") + ".");
+
+    var sinDatos = systems.filter(function (s) {
+      var norm = stripAccents(s);
+      var line = evoLines.filter(function (l) { return stripAccents(l).indexOf("- " + norm) === 0; })[0];
+      return line && line.indexOf("SIN DATOS REGISTRADOS") !== -1;
+    });
+    if (sinDatos.length) warnings.push("Sistemas sin datos: " + sinDatos.join(", ") + ".");
+
+    var dxItems = dx.split("\n").map(function (l) { return l.trim(); })
+      .filter(function (l) { return l.indexOf("- ") === 0; })
+      .map(function (l) { return l.slice(2).trim(); })
+      .filter(Boolean);
+    var STOP = {};
+    ["CON", "DEL", "ENTRE", "SOBRE", "PARA", "SIN", "POR", "LOS", "LAS", "UNA", "UNO", "QUE", "COMO", "SUS", "ESA", "ESE", "EN", "LA", "EL", "DE", "Y", "E", "O", "A", "AL"].forEach(function (w) { STOP[w] = true; });
+    var planNorm = stripAccents(plan);
+    var planWords = planNorm.replace(/[()[\].,;:]/g, " ").split(/\s+/).filter(Boolean);
+    var planWordSet = {};
+    planWords.forEach(function (w) { planWordSet[w] = true; });
+    function coveredByPlan(token) {
+      if (planNorm.indexOf(token) !== -1) return true;
+      if (token.length < 5) return false;
+      var head = token.slice(0, 5);
+      return planWords.some(function (w) {
+        return w.length >= 5 && (w.indexOf(head) === 0 || token.indexOf(w.slice(0, 5)) === 0);
+      });
+    }
+    dxItems.forEach(function (item) {
+      var significant = stripAccents(item).replace(/[()[\].,;:]/g, " ").split(/\s+/)
+        .filter(function (w) { return w.length > 2 && !STOP[w]; });
+      if (!significant.length) return;
+      var tokens = significant.slice(0, 2);
+      var acronym = significant.map(function (w) { return w[0]; }).join("");
+      var okTokens = tokens.every(coveredByPlan);
+      var okAcronym = acronym.length >= 3 && !!planWordSet[acronym];
+      if (!okTokens && !okAcronym) {
+        var label = item.length > 64 ? item.slice(0, 61).trim() + "…" : item;
+        warnings.push("Diagnóstico sin ítem en el PLAN: " + label + ".");
+      }
+    });
+
+    if (!dxItems.length || dx.indexOf("SIN DIAGNÓSTICOS REGISTRADOS") !== -1) warnings.push("DIAGNÓSTICO vacío o sin diagnósticos registrados.");
+    var planItems = plan.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.indexOf("- ") === 0; });
+    if (!planItems.length || plan.indexOf("SIN INDICACIONES REGISTRADAS") !== -1) warnings.push("PLAN vacío o sin indicaciones registradas.");
+
+    var illegible = (evo.match(/FECHA NO LEGIBLE/g) || []).length;
+    if (illegible) warnings.push("Hay " + illegible + " estudio(s) con FECHA NO LEGIBLE: revisalos antes de enviar.");
+
+    var pending = ((dx + "\n" + evo + "\n" + plan).match(/PENDIENTE/g) || []).length;
+    if (pending) warnings.push("Hay " + pending + " ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.");
+
+    return warnings;
+  }
+
+  function updateChecklist() {
+    var hasContent = areaOf("diagnostico").value.trim() || areaOf("evolucion").value.trim() || areaOf("plan").value.trim();
+    checklistEl.className = "evolucion-checklist";
+    checklistEl.innerHTML = "";
+    if (!hasContent) {
+      checklistEl.classList.add("evolucion-hidden");
+      setTabStatus("todo", "");
+      updateBarShorten();
+      return;
+    }
+    var warnings = computeChecklist();
+    setTabStatus("todo", warnings.length ? "warn" : "ok");
+    var title = document.createElement("div");
+    title.className = "evolucion-checklist-title";
+    if (!warnings.length) {
+      checklistEl.classList.add("is-ok");
+      title.textContent = "PARA REVISAR ANTES DE ENVIAR";
+      checklistEl.appendChild(title);
+      var ok = document.createElement("div");
+      ok.className = "evolucion-checklist-ok";
+      ok.textContent = "Sin observaciones automáticas.";
+      checklistEl.appendChild(ok);
+      return;
+    }
+    checklistEl.classList.add("is-warn");
+    title.textContent = "PARA REVISAR ANTES DE ENVIAR (" + warnings.length + ")";
+    checklistEl.appendChild(title);
+    var ul = document.createElement("ul");
+    ul.className = "evolucion-checklist-list";
+    warnings.forEach(function (w) {
+      var li = document.createElement("li");
+      li.textContent = w;
+      ul.appendChild(li);
+    });
+    checklistEl.appendChild(ul);
+  }
+
+  function hasOverLimit() {
+    return KEYS.some(function (key) {
+      var cfg = LIMITS[key];
+      if (!cfg.limit || cfg.limit <= 0) return false;
+      return countUnits(areaOf(key).value, cfg.unit) > cfg.limit;
+    });
+  }
+
+  function updateBarShorten() {
+    barShorten.classList.toggle("evolucion-hidden", !hasOverLimit());
+  }
+
+  function setColumn(key, text) {
+    areaOf(key).value = text;
+    markCopied(key, false);
+    updateCounter(key);
+  }
+
+  function markCopied(key, value) {
+    var btn = col(key).querySelector(".evolucion-copy");
+    if (value) {
+      btn.textContent = "Copiado ✓";
+      btn.classList.add("is-copied");
+    } else {
+      btn.textContent = "Copiar";
+      btn.classList.remove("is-copied");
+    }
+  }
+
+  /* ---------- Copiar y compartir ---------- */
+
+  function copyViaClipboard(text, onOk) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onOk, function () {
+        showToast("Esta vista previa bloqueó el portapapeles; en Obsidian copia directo.");
+      });
+    } else {
+      showToast("Esta vista previa bloqueó el portapapeles; en Obsidian copia directo.");
+    }
+  }
+
+  function flashBarCopy() {
+    barCopy.textContent = "¡Copiado!";
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { barCopy.textContent = "Copiar"; }, 1500);
+  }
+
+  function copyColumn(key) {
+    var text = areaOf(key).value.trim().toUpperCase();
+    if (!text) { showToast("No hay texto para copiar todavía."); return; }
+    copyViaClipboard(text, function () {
+      markCopied(key, true);
+      flashBarCopy();
+      showToast(TITLES[key] + " copiado.");
+    });
+  }
+
+  function copyPlain() {
+    var text = plainEl.value;
+    if (!text.trim()) { showToast("No hay texto para copiar todavía."); return; }
+    copyViaClipboard(text, function () {
+      copyPlainBtn.textContent = "¡Copiado!";
+      copyPlainBtn.classList.add("is-copied");
+      showToast("Texto plano copiado.");
+      setTimeout(function () {
+        copyPlainBtn.textContent = "Copiar todo";
+        copyPlainBtn.classList.remove("is-copied");
+      }, 1500);
+    });
+  }
+
+  function copyActiveColumnOrPlain() {
+    if (resultTab === "todo") copyPlain();
+    else copyColumn(resultTab);
+  }
+
+  function shareTitle() {
+    var bed = beds[activeBed];
+    var short = shortPatient(patientEl.value).toUpperCase();
+    return [bed ? bed.name : "", short].filter(Boolean).join(" — ") || "Evolución";
+  }
+
+  function fallbackShare(text) {
+    copyViaClipboard(text, function () {
+      showToast("No se pudo abrir el menú de compartir; el texto quedó copiado.");
+    });
+  }
+
+  function shareText(text, title) {
+    if (!text.trim()) { showToast("No hay texto para compartir todavía."); return; }
+    if (typeof navigator.share === "function") {
+      navigator.share({ title: title, text: text }).then(function () {}, function (error) {
+        if (error && error.name === "AbortError") return;
+        fallbackShare(text);
+      });
+      return;
+    }
+    if (SHARE_PARAM) {
+      showToast("En el teléfono abriría la hoja de compartir con " + title + " (" + text.length + " caracteres).");
+      return;
+    }
+    fallbackShare(text);
+  }
+
+  function sharePlain() {
+    var text = buildPlainText();
+    if (!text.trim()) { showToast("No hay texto para compartir todavía."); return; }
+    shareText(text, shareTitle());
+  }
+
+  function applyShareVisibility() {
+    [sharePlainBtn, barShare, $("exportAllShare")].forEach(function (el) {
+      el.classList.toggle("evolucion-hidden", !canShare);
+    });
+    waBtn.classList.toggle("evolucion-hidden", canShare);
+    mailBtn.classList.toggle("evolucion-hidden", canShare);
+  }
+
+  /* ---------- Camas ---------- */
+
+  function shortPatient(value) {
+    return String(value || "").split(/\s*(?:—|–|\|)\s*|\s+-\s+/)[0].trim();
+  }
+
+  function bedChip(bed) {
+    var short = shortPatient(bed.patient).toUpperCase();
+    return short ? bed.name + ": " + short : bed.name;
+  }
+
+  function hasColumns(result) {
+    return !!(result.diagnostico.trim() || result.evolucion.trim() || result.plan.trim());
+  }
+
+  function isPending(bed) {
+    var isActive = beds.indexOf(bed) === activeBed;
+    var hasImages = isActive && thumbsEl.querySelectorAll(".evolucion-thumb").length > 0;
+    var hasContent = (bed.input || "").trim() || hasImages;
+    if (!hasContent) return false;
+    if (!hasColumns(bed.result)) return true;
+    if (!bed.processedSig) return false;
+    return sigOf(bed.input, bed.patient) !== bed.processedSig;
+  }
+
+  function bedStatus(bed) {
+    var isActive = beds.indexOf(bed) === activeBed;
+    var result = isActive
+      ? { diagnostico: areaOf("diagnostico").value, evolucion: areaOf("evolucion").value, plan: areaOf("plan").value }
+      : bed.result;
+    var patient = isActive ? patientEl.value : bed.patient;
+    var input = isActive ? inputEl.value : bed.input;
+    if (hasColumns(result)) {
+      var over = KEYS.some(function (key) {
+        var cfg = LIMITS[key];
+        if (!cfg.limit || cfg.limit <= 0) return false;
+        return countUnits(result[key], cfg.unit) > cfg.limit;
+      });
+      if (over) return "over";
+      if (bed.processedSig && sigOf(input, patient) !== bed.processedSig) return "pending";
+      return "done";
+    }
+    var hasImages = isActive && thumbsEl.querySelectorAll(".evolucion-thumb").length > 0;
+    if ((input || "").trim() || (patient || "").trim() || hasImages) return "pending";
+    return "empty";
+  }
+
+  function updateActiveChip() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    var chip = bedsTabsEl.querySelector('.evolucion-bed[data-bed-idx="' + activeBed + '"]');
+    if (!chip) return;
+    var short = shortPatient(patientEl.value).toUpperCase();
+    chip.textContent = short ? bed.name + ": " + short : bed.name;
+    var status = bedStatus(bed);
+    if (status === "empty") chip.removeAttribute("data-status");
+    else chip.setAttribute("data-status", status);
+  }
+
+  function renderBeds() {
+    bedsTabsEl.innerHTML = "";
+    beds.forEach(function (bed, index) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "evolucion-bed" + (index === activeBed ? " is-active" : "");
+      chip.setAttribute("data-bed-idx", String(index));
+      chip.textContent = bedChip(bed);
+      chip.setAttribute("role", "tab");
+      chip.setAttribute("aria-selected", index === activeBed ? "true" : "false");
+      var status = bedStatus(bed);
+      if (status !== "empty") chip.setAttribute("data-status", status);
+      chip.addEventListener("click", function () { selectBed(index); });
+      bedsTabsEl.appendChild(chip);
+    });
+    var add = document.createElement("button");
+    add.type = "button";
+    add.className = "evolucion-bed evolucion-bed-add";
+    add.textContent = "+ Cama";
+    add.title = "Agregar una cama nueva";
+    add.addEventListener("click", addBed);
+    bedsTabsEl.appendChild(add);
+  }
+
+  function snapshotActiveBed() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    bed.input = inputEl.value;
+    bed.patient = patientEl.value;
+    bed.result = {
+      diagnostico: areaOf("diagnostico").value,
+      evolucion: areaOf("evolucion").value,
+      plan: areaOf("plan").value
+    };
+  }
+
+  function loadBedToDom() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    inputEl.value = bed.input;
+    patientEl.value = bed.patient;
+    KEYS.forEach(function (key) {
+      areaOf(key).value = bed.result[key] || "";
+      markCopied(key, false);
+    });
+    KEYS.forEach(function (key) { updateCounter(key); });
+    savedEl.style.display = bed.saved ? "" : "none";
+    if (bed.saved) savedLinkEl.textContent = "Nota guardada: " + bed.saved;
+    statusEl.textContent = "";
+    updateActiveChip();
+  }
+
+  function selectBed(index) {
+    if (busy || index === activeBed) return;
+    snapshotActiveBed();
+    activeBed = index;
+    renderBeds();
+    loadBedToDom();
+    if (stage === "resultado" && !hasColumns(beds[activeBed].result)) setStage("cargar");
+  }
+
+  function nextBedName() {
+    var max = 0;
+    beds.forEach(function (bed) {
+      var match = /^(?:c|cama)\s*(\d+)$/i.exec((bed.name || "").trim());
+      if (match) max = Math.max(max, parseInt(match[1], 10));
+    });
+    return "C" + (Math.max(max, beds.length) + 1);
+  }
+
+  function addBed() {
+    if (busy) return;
+    snapshotActiveBed();
+    var name = nextBedName();
+    beds.push({
+      name: name,
+      patient: "",
+      input: "",
+      fresh: NEW_BED_FRESH,
+      evoShort: "",
+      saved: "",
+      result: { diagnostico: "", evolucion: "", plan: "" },
+      processedSig: null
+    });
+    activeBed = beds.length - 1;
+    renderBeds();
+    loadBedToDom();
+    setStage("cargar");
+    showToast("Cama agregada: " + name);
+  }
+
+  function moveBed(delta) {
+    if (busy) return;
+    var target = activeBed + delta;
+    if (target < 0 || target >= beds.length) return;
+    snapshotActiveBed();
+    var moved = beds[activeBed];
+    beds[activeBed] = beds[target];
+    beds[target] = moved;
+    activeBed = target;
+    renderBeds();
+    loadBedToDom();
+    showToast("Movida: " + bedChip(moved));
+  }
+
+  function openRenameOverlay() {
+    if (busy) return;
+    var bed = beds[activeBed];
+    if (!bed) return;
+    renameInput.value = bed.name;
+    renameCallback = function (value) {
+      bed.name = value;
+      if (bed.saved) {
+        bed.saved = "Evoluciones/" + value.toUpperCase() + " - Evolución 2026-12-30 10-15.md";
+        savedLinkEl.textContent = "Nota guardada: " + bed.saved;
+      }
+      renderBeds();
+      updateActiveChip();
+      showToast("Cama renombrada: " + value);
+    };
+    renameMock.hidden = false;
+    renameInput.focus();
+    renameInput.select();
+  }
+
+  function closeRenameOverlay() {
+    renameMock.hidden = true;
+    renameCallback = null;
+  }
+
+  function confirmRename() {
+    var value = renameInput.value.trim();
+    if (!value) { showToast("Escribí un nombre para la cama."); return; }
+    var cb = renameCallback;
+    closeRenameOverlay();
+    if (cb) cb(value);
+  }
+
+  /* ---------- Confirmación y menús ---------- */
+
+  function openConfirm(title, text, okLabel, onOk) {
+    confirmTitle.textContent = title;
+    confirmText.textContent = text;
+    confirmOk.textContent = okLabel;
+    confirmCallback = onOk;
+    confirmMock.hidden = false;
+    confirmCancel.focus();
+  }
+
+  function closeConfirm() {
+    confirmMock.hidden = true;
+    confirmCallback = null;
+  }
+
+  function closeMenu() {
+    mockMenu.hidden = true;
+    mockMenu.innerHTML = "";
+  }
+
+  function showMockMenu(anchor, items) {
+    closeMenu();
+    items.forEach(function (item) {
+      if (item.sep) {
+        var sep = document.createElement("div");
+        sep.className = "mock-menu-sep";
+        mockMenu.appendChild(sep);
+        return;
+      }
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mock-menu-item";
+      btn.textContent = item.title;
+      btn.disabled = !!item.disabled;
+      btn.addEventListener("click", function () {
+        closeMenu();
+        if (item.onClick) item.onClick();
+      });
+      mockMenu.appendChild(btn);
+    });
+    mockMenu.hidden = false;
+    var rect = anchor.getBoundingClientRect();
+    var top = rect.bottom + 4;
+    var left = Math.min(rect.left, window.innerWidth - mockMenu.offsetWidth - 8);
+    if (top + mockMenu.offsetHeight > window.innerHeight - 8) {
+      top = Math.max(8, window.innerHeight - mockMenu.offsetHeight - 8);
+    }
+    mockMenu.style.top = top + "px";
+    mockMenu.style.left = Math.max(8, left) + "px";
+  }
+
+  function openBedMenu() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    var index = activeBed;
+    showMockMenu(bedMenuBtn, [
+      { title: "Renombrar cama", disabled: busy, onClick: openRenameOverlay },
+      { title: "Mover a la izquierda", disabled: busy || index <= 0, onClick: function () { moveBed(-1); } },
+      { title: "Mover a la derecha", disabled: busy || index >= beds.length - 1, onClick: function () { moveBed(1); } },
+      { sep: true },
+      { title: "Nuevo día", disabled: busy, onClick: startNewDay },
+      { title: "Limpiar cama", disabled: busy, onClick: requestClearBed },
+      { title: "Borrar cama", disabled: busy, onClick: requestDeleteBed }
+    ]);
+  }
+
+  function openRoundMenu() {
+    var items = [
+      { title: "Procesar pendientes", disabled: busy, onClick: function () { void processAll("pending"); } },
+      { title: "Procesar todas de nuevo", disabled: busy, onClick: function () { void processAll("all"); } },
+      { sep: true },
+      { title: "Exportar todo", disabled: busy, onClick: openExportAll },
+      { title: "Límites de texto", onClick: openLimitsFromMenu },
+      { title: "Nuevo día en esta cama", disabled: busy, onClick: startNewDay },
+      { sep: true }
+    ];
+    if (NOKEY_PARAM) {
+      items.push({ title: "Configurar API key", onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
+    }
+    items.push({ title: "Ajustes del plugin", onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
+    showMockMenu(roundMenuBtn, items);
+  }
+
+  function openLimitsFromMenu() {
+    setStage("cargar");
+    limitsPanel.classList.add("is-open");
+    limitsBtn.classList.add("is-active");
+    limitsBtn.setAttribute("aria-expanded", "true");
+    if (limitsPanel.scrollIntoView) limitsPanel.scrollIntoView({ block: "nearest" });
+  }
+
+  /* ---------- Estado ocupado / progreso ---------- */
+
+  var busyButtons = [processBtn, processAllBtn, shortenBtn, pasteBtn, attachBtn, exportAllBtn, barPaste, barAttach, barProcess, barShorten, barCopy, barShare];
+
+  function setBusy(value) {
+    busy = value;
+    busyButtons.forEach(function (btn) { btn.disabled = value; });
+    bedsBar.classList.toggle("is-busy", value);
+    processBtn.textContent = value ? "Procesando…" : "Procesar";
+    barProcess.textContent = value ? "Procesando…" : "Procesar";
+  }
+
+  function setQueueVisible(running) {
+    queueRunning = running;
+    [stopInline, barStop].forEach(function (btn) { btn.classList.toggle("evolucion-hidden", !running); });
+  }
+
+  function requestStopAll() {
+    if (!queueRunning) return;
+    stopRequested = true;
+    statusEl.textContent = "Se detiene al terminar la cama actual…";
+  }
+
+  function setProgress(done, total) {
+    if (done === null || !total) {
+      progressEl.classList.add("evolucion-hidden");
+      progressBarEl.style.width = "0%";
+      return;
+    }
+    progressEl.classList.remove("evolucion-hidden");
+    progressBarEl.style.width = Math.max(0, Math.min(100, Math.round((done / total) * 100))) + "%";
+  }
+
+  /* ---------- Limpiar, borrar, nuevo día ---------- */
+
+  function requestClearBed() {
+    if (busy) return;
+    var bed = beds[activeBed];
+    if (!bed) return;
+    openConfirm(
+      "Limpiar cama",
+      "Se borran el texto, el paciente, las columnas y las fotos de " + bedChip({ name: bed.name, patient: patientEl.value }) + ".",
+      "Limpiar",
+      clearActiveBed
+    );
+  }
+
+  function clearActiveBed() {
+    if (busy) return;
+    var bed = beds[activeBed];
+    if (!bed) return;
+    inputEl.value = "";
+    patientEl.value = "";
+    thumbsEl.innerHTML = "";
+    KEYS.forEach(function (key) { areaOf(key).value = ""; markCopied(key, false); });
+    savedEl.style.display = "none";
+    statusEl.textContent = "";
+    bed.input = "";
+    bed.patient = "";
+    bed.saved = "";
+    bed.processedSig = null;
+    bed.result = { diagnostico: "", evolucion: "", plan: "" };
+    KEYS.forEach(function (key) { updateCounter(key); });
+    renderBeds();
+    showToast("Cama limpia: " + bed.name + ".");
+  }
+
+  function requestDeleteBed() {
+    if (busy) return;
+    if (beds.length <= 1) { showToast("Tiene que quedar al menos una cama."); return; }
+    var bed = beds[activeBed];
+    openConfirm(
+      "Borrar cama",
+      "Se borra " + bedChip({ name: bed.name, patient: patientEl.value }) + " con su borrador, columnas y fotos. Esta acción no se puede deshacer.",
+      "Borrar",
+      function () {
+        if (busy) return;
+        var removed = beds.splice(activeBed, 1)[0];
+        activeBed = Math.min(activeBed, beds.length - 1);
+        renderBeds();
+        loadBedToDom();
+        showToast("Cama borrada: " + removed.name);
+      }
+    );
+  }
+
+  function startNewDay() {
+    if (busy) return;
+    var bed = beds[activeBed];
+    if (!bed) return;
+    var sections = [];
+    KEYS.forEach(function (key) {
+      var text = areaOf(key).value.trim().toUpperCase();
+      if (text) sections.push(TITLES[key].toUpperCase() + "\n" + text);
+    });
+    if (!sections.length) { showToast("Todavía no hay evolución procesada para pasar como base."); return; }
+    var base = "--- EVOLUCIÓN PREVIA (30/12/2026) ---\n" + sections.join("\n\n");
+    KEYS.forEach(function (key) { areaOf(key).value = ""; markCopied(key, false); });
+    thumbsEl.innerHTML = "";
+    inputEl.value = base;
+    savedEl.style.display = "none";
+    statusEl.textContent = "";
+    bed.saved = "";
+    bed.processedSig = null;
+    bed.input = base;
+    bed.result = { diagnostico: "", evolucion: "", plan: "" };
+    KEYS.forEach(function (key) { updateCounter(key); });
+    renderBeds();
+    setStage("cargar");
+    inputEl.focus();
+    inputEl.scrollTop = inputEl.scrollHeight;
+    showToast("Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy.");
+  }
+
+  /* ---------- Procesar ---------- */
+
+  function processActive() {
+    if (busy) return;
+    var hasText = inputEl.value.trim().length > 0;
+    var photos = thumbsEl.querySelectorAll(".evolucion-thumb").length;
+    if (!hasText && !photos) {
+      showToast("Pega el texto o adjunta al menos una foto de estudio.");
+      return;
+    }
+    snapshotActiveBed();
+    setBusy(true);
+    statusEl.textContent = "Procesando con gemini-2.5-flash" + (photos ? " (texto + " + photos + " imágenes)…" : "…");
+    setTimeout(function () {
+      var bed = beds[activeBed];
+      bed.result = { diagnostico: bed.fresh.diagnostico, evolucion: bed.fresh.evolucion, plan: bed.fresh.plan };
+      bed.processedSig = sigOf(bed.input, bed.patient);
+      KEYS.forEach(function (key) { setColumn(key, bed.result[key]); });
+      statusEl.textContent = "";
+      if (bed.saved) {
+        savedEl.style.display = "";
+        savedLinkEl.textContent = "Nota guardada: " + bed.saved;
+      }
+      setBusy(false);
+      setStage("resultado");
+      setResultTab("evolucion");
+      updateActiveChip();
+      showToast("Evolución lista.");
+    }, 1200);
+  }
+
+  async function processAll(mode) {
+    if (busy) return;
+    snapshotActiveBed();
+    var targets = beds.filter(function (bed) {
+      if (!(bed.input || "").trim()) return false;
+      if (mode === "all") return true;
+      return isPending(bed);
+    });
+    if (!targets.length) {
+      showToast(mode === "pending" ? "No hay camas pendientes: todas están procesadas con el texto actual." : "No hay camas con texto o fotos para procesar.");
+      return;
+    }
+    setBusy(true);
+    setQueueVisible(true);
+    stopRequested = false;
+    setProgress(0, targets.length);
+    var processed = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (stopRequested) break;
+      var bed = targets[i];
+      statusEl.textContent = "Procesando " + bedChip(bed) + " (" + (i + 1) + "/" + targets.length + ")…";
+      await new Promise(function (resolve) { setTimeout(resolve, 700); });
+      if (!stopRequested || i === 0) {
+        bed.result = { diagnostico: bed.fresh.diagnostico, evolucion: bed.fresh.evolucion, plan: bed.fresh.plan };
+        bed.processedSig = sigOf(bed.input, bed.patient);
+        processed++;
+      }
+      setProgress(i + 1, targets.length);
+    }
+    setQueueVisible(false);
+    setProgress(null);
+    statusEl.textContent = "";
+    setBusy(false);
+    loadBedToDom();
+    var summary = "Procesadas " + processed + " de " + targets.length + " camas.";
+    if (stopRequested && processed < targets.length) summary += " Detenida por pedido.";
+    showToast(summary);
+  }
+
+  function shortenOverLimit() {
+    if (busy) return;
+    var keys = KEYS.filter(function (key) {
+      var cfg = LIMITS[key];
+      if (!cfg.limit || cfg.limit <= 0) return false;
+      return countUnits(areaOf(key).value, cfg.unit) > cfg.limit;
+    });
+    if (!keys.length) { showToast("Ninguna columna supera su límite."); return; }
+    setBusy(true);
+    statusEl.textContent = "Acortando " + keys.map(function (key) { return TITLES[key]; }).join(", ") + "…";
+    setTimeout(function () {
+      var bed = beds[activeBed];
+      keys.forEach(function (key) {
+        if (key === "evolucion" && bed.evoShort && countUnits(bed.evoShort, LIMITS.evolucion.unit) < countUnits(areaOf("evolucion").value, LIMITS.evolucion.unit)) {
+          areaOf("evolucion").value = bed.evoShort;
+          markCopied("evolucion", false);
+          updateCounter("evolucion");
+        }
+      });
+      snapshotActiveBed();
+      statusEl.textContent = "";
+      setBusy(false);
+      showToast("Acortado. Revisá el resultado antes de copiar.");
+    }, 900);
+  }
+
+  function pasteFromClipboard() {
+    if (busy) return;
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      showToast("No se pudo leer el portapapeles. Mantené presionado en el cuadro y elegí Pegar.");
+      inputEl.focus();
+      return;
+    }
+    navigator.clipboard.readText().then(function (text) {
+      if (!text.trim()) { showToast("El portapapeles está vacío."); return; }
+      var current = inputEl.value.replace(/\s+$/, "");
+      inputEl.value = current ? current + "\n\n" + text.trim() : text.trim();
+      setStage("cargar");
+      inputEl.focus();
+      inputEl.scrollTop = inputEl.scrollHeight;
+      updateActiveChip();
+      showToast("Pegado.");
+    }, function () {
+      showToast("No se pudo leer el portapapeles. Mantené presionado en el cuadro y elegí Pegar.");
+      inputEl.focus();
+    });
+  }
+
+  /* ---------- Exportar todas las camas ---------- */
+
+  function buildAllBedsTextMock() {
+    snapshotActiveBed();
+    var blocks = [];
+    beds.forEach(function (bed) {
+      var parts = [];
+      KEYS.forEach(function (key) {
+        var text = (bed.result[key] || "").trim().toUpperCase();
+        if (text) parts.push(TITLES[key].toUpperCase() + "\n" + text);
+      });
+      if (!parts.length) return;
+      var head = ["=== " + bed.name.trim().toUpperCase() + " ==="];
+      var patient = (bed.patient || "").trim().toUpperCase();
+      if (patient) head.push("PACIENTE: " + patient);
+      blocks.push(head.join("\n") + "\n\n" + parts.join("\n\n"));
+    });
+    return blocks.join("\n\n");
+  }
+
+  function openExportAll() {
+    if (busy) return;
+    var text = buildAllBedsTextMock();
+    if (!text.trim()) { showToast("No hay evoluciones procesadas para exportar."); return; }
+    exportAllTextEl.value = text;
+    exportAllStatusEl.textContent = "";
+    exportAllEl.hidden = false;
+  }
+
+  function closeExportAll() { exportAllEl.hidden = true; }
+
+  /* ---------- Lightbox y expandir ---------- */
+
+  var plainExpandEl = $("plainExpand");
+  var plainExpandTextEl = $("plainExpandText");
+  var lightboxEl = $("lightbox");
+  var lightboxNameEl = $("lightboxName");
+  var lightboxBodyEl = $("lightboxBody");
+
+  function openPlainExpand() {
+    plainExpandTextEl.value = plainEl.value;
+    plainExpandEl.hidden = false;
+  }
+
+  function closePlainExpand() { plainExpandEl.hidden = true; }
+
+  function openLightbox(photoEl) {
+    var paper = photoEl.querySelector(".paper");
+    if (!paper) return;
+    var card = photoEl.closest(".evolucion-thumb");
+    var nameEl = card ? card.querySelector(".evolucion-thumb-name") : null;
+    lightboxNameEl.textContent = nameEl ? nameEl.textContent : "Foto del estudio";
+    lightboxBodyEl.innerHTML = "";
+    var clone = paper.cloneNode(true);
+    clone.classList.add("paper-big");
+    clone.addEventListener("click", function () { clone.classList.toggle("is-zoomed"); });
+    lightboxBodyEl.appendChild(clone);
+    lightboxEl.hidden = false;
+  }
+
+  function closeLightbox() { lightboxEl.hidden = true; }
+
+  /* ---------- Límites de texto ---------- */
+
+  function syncLimitControls() {
+    document.querySelectorAll(".evolucion-limit-row").forEach(function (row) {
+      var key = row.getAttribute("data-key");
+      row.querySelector(".evolucion-limit-input").value = LIMITS[key].limit;
+      row.querySelector(".evolucion-limit-unit").value = LIMITS[key].unit;
+    });
+  }
+
+  function setLimitsOpen(open) {
+    limitsPanel.classList.toggle("is-open", open);
+    limitsBtn.classList.toggle("is-active", open);
+    limitsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) setStage("cargar");
+  }
+
+  /* ---------- Eventos ---------- */
+
+  document.querySelectorAll(".evolucion-stage-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () { setStage(btn.getAttribute("data-stage")); });
+  });
+  document.querySelectorAll(".evolucion-result-tab").forEach(function (btn) {
+    btn.addEventListener("click", function () { setResultTab(btn.getAttribute("data-result-tab")); });
+  });
+
+  bedMenuBtn.addEventListener("click", openBedMenu);
+  roundMenuBtn.addEventListener("click", openRoundMenu);
+  document.addEventListener("click", function (event) {
+    if (mockMenu.hidden) return;
+    var target = event.target;
+    if (mockMenu.contains(target) || target === bedMenuBtn || target === roundMenuBtn) return;
+    closeMenu();
+  });
+
+  processBtn.addEventListener("click", processActive);
+  barProcess.addEventListener("click", processActive);
+  processAllBtn.addEventListener("click", function () { void processAll("pending"); });
+  shortenBtn.addEventListener("click", shortenOverLimit);
+  barShorten.addEventListener("click", shortenOverLimit);
+  pasteBtn.addEventListener("click", pasteFromClipboard);
+  barPaste.addEventListener("click", pasteFromClipboard);
+  attachBtn.addEventListener("click", function () { showToast("En el plugin real abre la galería / archivos (no la cámara)."); });
+  barAttach.addEventListener("click", function () { showToast("En el plugin real abre la galería / archivos (no la cámara)."); });
+  exportAllBtn.addEventListener("click", openExportAll);
+  exportAllEl.querySelectorAll("[data-close-export]").forEach(function (el) {
+    el.addEventListener("click", closeExportAll);
+  });
+  $("exportAllCopy").addEventListener("click", function () {
+    var btn = $("exportAllCopy");
+    copyViaClipboard(exportAllTextEl.value, function () {
+      btn.textContent = "¡Copiado!";
+      showToast("Copiado.");
+      setTimeout(function () { btn.textContent = "Copiar todo"; }, 1500);
+    });
+  });
+  $("exportAllShare").addEventListener("click", function () {
+    shareText(exportAllTextEl.value, "Evoluciones");
+  });
+  $("exportAllSave").addEventListener("click", function () {
+    exportAllStatusEl.textContent = "En Obsidian guardaría: Evoluciones/Exportadas/Evolución todas las camas 2026-12-30 10-15.md";
+    showToast("Guardado como .md (demo).");
+  });
+
+  [processBtn, processAllBtn, shortenBtn, pasteBtn, attachBtn, exportAllBtn, barPaste, barAttach, barProcess, barShorten, barCopy, barShare].forEach(function (btn) {
+    btn.disabled = false;
+  });
+
+  var copyPlainEl = $("copyPlain");
+  copyPlainEl.addEventListener("click", copyPlain);
+  barCopy.addEventListener("click", copyActiveColumnOrPlain);
+  sharePlainBtn.addEventListener("click", sharePlain);
+  barShare.addEventListener("click", sharePlain);
+  $("expandPlain").addEventListener("click", openPlainExpand);
+  plainExpandEl.querySelectorAll("[data-close-plain]").forEach(function (el) {
+    el.addEventListener("click", closePlainExpand);
+  });
+  $("plainExpandCopy").addEventListener("click", function () {
+    var btn = $("plainExpandCopy");
+    copyViaClipboard(plainExpandTextEl.value, function () {
+      btn.textContent = "¡Copiado!";
+      showToast("Texto plano copiado.");
+      setTimeout(function () { btn.textContent = "Copiar todo"; }, 1500);
+    });
+  });
+
+  document.querySelectorAll(".evolucion-col .evolucion-copy").forEach(function (btn) {
+    var key = btn.closest(".evolucion-col").getAttribute("data-column");
+    btn.addEventListener("click", function () { copyColumn(key); });
+  });
+  document.querySelectorAll('[data-column] .evolucion-col-text').forEach(function (area) {
+    var key = area.closest(".evolucion-col").getAttribute("data-column");
+    area.addEventListener("input", function () {
+      markCopied(key, false);
+      updateCounter(key);
+    });
+  });
+
+  function onPatientInput() {
+    updatePlainText();
+    updateActiveChip();
+  }
+  patientEl.addEventListener("input", onPatientInput);
+  inputEl.addEventListener("input", updateActiveChip);
+
+  waBtn.addEventListener("click", function () {
+    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
+    if (typeof navigator.share === "function") { sharePlain(); return; }
+    showToast("En Obsidian abriría WhatsApp con el texto de " + bedChip(beds[activeBed]) + " listo para enviar.");
+  });
+  mailBtn.addEventListener("click", function () {
+    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
+    if (typeof navigator.share === "function") { sharePlain(); return; }
+    showToast("En Obsidian abriría el correo con asunto " + bedChip(beds[activeBed]) + " y el texto listo.");
+  });
+
+  thumbsEl.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var removeBtn = target.closest("[data-remove-thumb]");
+    if (removeBtn) {
+      var card = removeBtn.closest(".evolucion-thumb");
+      if (card) card.remove();
+      updateActiveChip();
+      showToast("Imagen quitada.");
+      return;
+    }
+    var photo = target.closest(".thumb-photo");
+    if (photo && thumbsEl.contains(photo)) openLightbox(photo);
+  });
+  var savedLink = $("savedLink");
+  savedLink.addEventListener("click", function (event) {
+    event.preventDefault();
+    showToast("En Obsidian abriría la nota guardada en una pestaña nueva.");
+  });
+
+  limitsBtn.addEventListener("click", function () {
+    setLimitsOpen(!limitsPanel.classList.contains("is-open"));
+  });
+  document.querySelectorAll(".evolucion-limit-row").forEach(function (row) {
+    var key = row.getAttribute("data-key");
+    var input = row.querySelector(".evolucion-limit-input");
+    var unit = row.querySelector(".evolucion-limit-unit");
+    function apply() {
+      var parsed = parseInt(input.value, 10);
+      LIMITS[key].limit = isFinite(parsed) && parsed > 0 ? parsed : 0;
+      LIMITS[key].unit = unit.value === "words" ? "words" : "chars";
+      updateCounter(key);
+    }
+    input.addEventListener("input", apply);
+    unit.addEventListener("change", apply);
+  });
+  limitsReset.addEventListener("click", function () {
+    KEYS.forEach(function (key) {
+      LIMITS[key].limit = DEFAULT_LIMITS[key].limit;
+      LIMITS[key].unit = DEFAULT_LIMITS[key].unit;
+      updateCounter(key);
+    });
+    syncLimitControls();
+    showToast("Límites restaurados: 500 / 2.500 / 1.000 caracteres.");
+  });
+
+  [stopInline, barStop].forEach(function (btn) { btn.addEventListener("click", requestStopAll); });
+
+  confirmOk.addEventListener("click", function () {
+    var cb = confirmCallback;
+    closeConfirm();
+    if (cb) cb();
+  });
+  confirmCancel.addEventListener("click", closeConfirm);
+  confirmMock.querySelectorAll("[data-close-confirm]").forEach(function (el) { el.addEventListener("click", closeConfirm); });
+
+  renameOk.addEventListener("click", confirmRename);
+  renameCancel.addEventListener("click", closeRenameOverlay);
+  renameMock.querySelectorAll("[data-close-rename]").forEach(function (el) { el.addEventListener("click", closeRenameOverlay); });
+  renameInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") { event.preventDefault(); confirmRename(); }
+  });
+
+  keyBtn.addEventListener("click", function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); });
+  if (NOKEY_PARAM) keyBanner.classList.remove("evolucion-hidden");
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    if (!exportAllEl.hidden) closeExportAll();
+    if (!plainExpandEl.hidden) closePlainExpand();
+    if (!lightboxEl.hidden) closeLightbox();
+    if (!confirmMock.hidden) closeConfirm();
+    if (!renameMock.hidden) closeRenameOverlay();
+    if (!mockMenu.hidden) closeMenu();
+  });
+
+  /* ---------- Inicio ---------- */
+
+  applyShareVisibility();
+  syncLimitControls();
+  renderBeds();
+  loadBedToDom();
+  setStage("cargar");
+  setResultTab("evolucion");
+  setQueueVisible(false);
+})();

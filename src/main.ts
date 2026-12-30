@@ -3,8 +3,9 @@ import type { ChatMessage, ColumnKey, ColumnSpec, Columns } from "./core";
 import { EvolucionSettingTab, mergeSettings, type EvolucionSettings } from "./settings";
 import { EvolucionView, VIEW_TYPE_EVOLUCION } from "./view";
 import { chat, type ChatConfig } from "./ai";
-import { saveEvolucionNote } from "./notes";
+import { saveEvolucionNote, updateEvolucionNote } from "./notes";
 import type { PendingImage } from "./images";
+import type { BedRecord } from "./draft";
 import {
   runPipelineSteps,
   shortenColumnStep,
@@ -16,6 +17,7 @@ import {
 export interface PipelineResult {
   columns: Columns;
   savedFile: TFile | null;
+  savedAttachments: TFile[];
   shortened: ColumnKey[];
   remainingOver: ColumnKey[];
 }
@@ -56,7 +58,7 @@ export default class EvolucionPlugin extends Plugin {
   }
 
   onunload(): void {
-    this.app.workspace.detachLeavesOfType(VIEW_TYPE_EVOLUCION);
+    // Views and leaves are managed by Obsidian; detaching leaves here breaks the user's layout.
   }
 
   async loadSettings(): Promise<void> {
@@ -79,6 +81,45 @@ export default class EvolucionPlugin extends Plugin {
 
   reloadViewBeds(): void {
     for (const view of this.views) void view.reloadBeds();
+  }
+
+  async flushAllViews(): Promise<void> {
+    await Promise.all(Array.from(this.views).map((view) => view.flushNow()));
+  }
+
+  openSettings(): void {
+    const setting = (
+      this.app as unknown as {
+        setting?: { open(): void; openTabById(id: string): void };
+      }
+    ).setting;
+    if (!setting) {
+      new Notice("Abrí Ajustes → Evolución AI.", 5000);
+      return;
+    }
+    setting.open();
+    setting.openTabById(this.manifest.id);
+  }
+
+  /** Keeps the saved note in sync after manual edits or shortening. Best-effort. */
+  async syncBedNote(bed: BedRecord): Promise<void> {
+    const note = bed.note;
+    if (!note || !this.settings.saveNote) return;
+    try {
+      await updateEvolucionNote(this.app, {
+        path: note.path,
+        createdAt: new Date(note.createdAt),
+        model: note.model || this.settings.model,
+        columns: bed.columns,
+        specs: this.settings.columns,
+        sourceText: bed.input,
+        attachmentPaths: note.attachmentPaths,
+        patientLabel: bed.patient,
+        bedName: bed.name,
+      });
+    } catch {
+      // Note sync is best-effort; the draft in IndexedDB is the source of truth.
+    }
   }
 
   columnSpec(key: ColumnKey): ColumnSpec {
@@ -133,6 +174,7 @@ export default class EvolucionPlugin extends Plugin {
     });
 
     let savedFile: TFile | null = null;
+    let savedAttachments: TFile[] = [];
     if (this.settings.saveNote) {
       try {
         const saved = await saveEvolucionNote(this.app, {
@@ -151,6 +193,7 @@ export default class EvolucionPlugin extends Plugin {
           bedName,
         });
         savedFile = saved.file;
+        savedAttachments = saved.attachments;
       } catch (error) {
         new Notice(
           `No se pudo guardar la nota: ${error instanceof Error ? error.message : String(error)}`,
@@ -162,6 +205,7 @@ export default class EvolucionPlugin extends Plugin {
     return {
       columns: result.columns,
       savedFile,
+      savedAttachments,
       shortened: result.shortened,
       remainingOver: result.remainingOver,
     };
@@ -195,7 +239,7 @@ export default class EvolucionPlugin extends Plugin {
     }
     const view = await this.activateView();
     if (!view) return;
-    view.setInput(text);
+    await view.setInput(text);
     await view.process();
   }
 }

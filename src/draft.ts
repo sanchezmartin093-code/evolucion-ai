@@ -7,6 +7,13 @@ export interface DraftImage {
   date: string;
 }
 
+export interface BedNoteRef {
+  path: string;
+  createdAt: string;
+  model: string;
+  attachmentPaths: string[];
+}
+
 export interface BedRecord {
   id: string;
   name: string;
@@ -15,6 +22,10 @@ export interface BedRecord {
   patient: string;
   columns: Columns;
   updatedAt: number;
+  /** Last note written in the vault for this bed, so edits can update it in place. */
+  note?: BedNoteRef;
+  /** Fingerprint of the input/patient/images that produced `columns`. */
+  processedSig?: string;
 }
 
 interface StoredImage extends DraftImage {
@@ -365,7 +376,7 @@ export function parseBackupJson(text: string): BackupPayload {
     const columns = (bed.columns && typeof bed.columns === "object"
       ? (bed.columns as Record<string, unknown>)
       : {}) as Record<string, unknown>;
-    beds.push({
+    const record: BedRecord = {
       id: bed.id,
       name: bed.name,
       order:
@@ -380,7 +391,26 @@ export function parseBackupJson(text: string): BackupPayload {
         plan: str(columns.plan),
       },
       updatedAt: typeof bed.updatedAt === "number" ? bed.updatedAt : Date.now(),
-    });
+    };
+    if (typeof bed.processedSig === "string" && bed.processedSig) {
+      record.processedSig = bed.processedSig;
+    }
+    if (bed.note && typeof bed.note === "object") {
+      const note = bed.note as Record<string, unknown>;
+      if (typeof note.path === "string" && note.path) {
+        record.note = {
+          path: note.path,
+          createdAt: str(note.createdAt, new Date().toISOString()),
+          model: str(note.model),
+          attachmentPaths: Array.isArray(note.attachmentPaths)
+            ? (note.attachmentPaths as unknown[]).filter(
+                (item): item is string => typeof item === "string",
+              )
+            : [],
+        };
+      }
+    }
+    beds.push(record);
   }
   if (!beds.length) throw new Error("El backup no contiene camas.");
 

@@ -114,6 +114,9 @@
 
   .evolucion-bed {
     flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     height: 30px;
     padding: 0 12px;
     font-family: inherit;
@@ -125,6 +128,216 @@
     border-radius: 999px;
     cursor: pointer;
     white-space: nowrap;
+  }
+
+  .evolucion-bed[data-status]::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--text-faint);
+  }
+  .evolucion-bed[data-status="pending"]::before { background: var(--text-warning); }
+  .evolucion-bed[data-status="done"]::before { background: #4caf7d; }
+  .evolucion-bed[data-status="over"]::before { background: var(--text-error); }
+  .evolucion-bed.is-active[data-status]::before { box-shadow: 0 0 0 1px #ffffff; }
+
+  .evolucion-beds.is-busy .evolucion-beds-tabs,
+  .evolucion-beds.is-busy .evolucion-beds-actions { opacity: 0.55; pointer-events: none; }
+
+  .evolucion-icon-btn {
+    height: 30px;
+    min-width: 30px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .evolucion-icon-btn:hover { color: var(--text-normal); background: #333333; }
+
+  .evolucion-stage,
+  .evolucion-result-tabs { display: none; }
+
+  .evolucion-stage-btn,
+  .evolucion-result-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 8px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .evolucion-stage-btn.is-active,
+  .evolucion-result-tab.is-active {
+    color: var(--text-on-accent);
+    background: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+  }
+  .evolucion-tab-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--text-faint);
+  }
+  .evolucion-result-tab[data-status="ok"] .evolucion-tab-dot { background: #4caf7d; }
+  .evolucion-result-tab[data-status="warn"] .evolucion-tab-dot { background: var(--text-warning); }
+  .evolucion-result-tab[data-status="over"] .evolucion-tab-dot { background: var(--text-error); }
+  .evolucion-result-tab.is-active .evolucion-tab-dot { box-shadow: 0 0 0 1px #ffffff; }
+
+  .evolucion-col.is-over { border-color: var(--text-error); }
+
+  .evolucion-stop-btn {
+    align-self: flex-start;
+    height: 28px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 10.5px;
+    color: var(--text-error);
+    background: transparent;
+    border: 1px solid var(--text-error);
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .evolucion-stop-btn.evolucion-hidden { display: none; }
+
+  .evolucion-mobile-bar { display: none; }
+  .evolucion-bar-group { display: none; flex: 1 1 auto; gap: 8px; align-items: center; }
+  .evolucion-bar-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 44px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-normal);
+    background: #363636;
+    border: 1px solid #4a4a4a;
+    border-radius: var(--radius-m);
+    cursor: pointer;
+  }
+  .evolucion-bar-btn.mod-cta { flex: 2 1 0; }
+  .evolucion-bar-btn.mod-cta {
+    background: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+  }
+  .evolucion-bar-btn.evolucion-stop-btn {
+    flex: 0 0 auto;
+    align-self: auto;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 12px;
+    color: var(--text-error);
+    background: transparent;
+    border-color: var(--text-error);
+  }
+  .evolucion-bar-btn:disabled { opacity: 0.6; cursor: default; }
+
+  .mock-menu {
+    position: fixed;
+    z-index: 80;
+    min-width: 230px;
+    padding: 5px;
+    background: #2f2f2f;
+    border: 1px solid #4a4a4a;
+    border-radius: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    color: var(--text-normal);
+  }
+  .mock-menu[hidden] { display: none; }
+  .mock-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    color: var(--text-normal);
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .mock-menu-item:hover { background: #3d3d3d; }
+  .mock-menu-item:disabled { opacity: 0.4; cursor: default; }
+  .mock-menu-item:disabled:hover { background: transparent; }
+  .mock-menu-sep { height: 1px; margin: 4px 6px; background: #454545; }
+
+  .mock-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 75;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .mock-overlay[hidden] { display: none; }
+  .mock-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.66); }
+  .mock-card {
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
+    width: min(380px, 92vw);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    background: #262626;
+    border: 1px solid #474747;
+    border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    color: var(--text-normal);
+  }
+  .mock-card-title { font-size: 13px; font-weight: 600; }
+  .mock-card-text { font-size: 12px; line-height: 1.45; color: #c9c9c9; margin: 0; }
+  .mock-card-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .mock-card-actions button,
+  .mock-card input {
+    font-family: inherit;
+    font-size: 12px;
+  }
+  .mock-card-actions button {
+    height: 34px;
+    padding: 0 12px;
+    color: var(--text-normal);
+    background: #363636;
+    border: 1px solid #4a4a4a;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .mock-card-actions button.mod-warning { color: #ffffff; background: var(--text-error); border-color: var(--text-error); }
+  .mock-card input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 38px;
+    padding: 0 10px;
+    color: var(--text-normal);
+    background: var(--background-primary-alt);
+    border: 1px solid #3c3c3c;
+    border-radius: 5px;
   }
 
   .evolucion-bed:hover { color: var(--text-normal); background: #333333; }
@@ -193,10 +406,44 @@
   /* ---------- Plugin: entrada ---------- */
 
   .evolucion-root {
+    container-type: inline-size;
+  }
+
+  .evolucion-shell {
     display: flex;
     flex-direction: column;
     gap: 10px;
     padding: 14px 14px 16px;
+  }
+
+  .evolucion-hidden { display: none !important; }
+
+  .evolucion-output { display: flex; flex-direction: column; gap: 10px; }
+
+  .evolucion-key-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--text-warning);
+    border-left: 3px solid var(--text-warning);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+    font-size: 11px;
+    color: var(--text-normal);
+  }
+  .evolucion-key-btn {
+    height: 28px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 11px;
+    color: var(--text-normal);
+    background: #363636;
+    border: 1px solid #4a4a4a;
+    border-radius: 5px;
+    cursor: pointer;
   }
 
   .evolucion-input-wrap { display: flex; flex-direction: column; gap: 8px; }
@@ -835,40 +1082,91 @@
     opacity: 0.7;
   }
 
-  @media (max-width: 560px) {
+  @media (max-width: 760px) {
     .ribbon { display: none; }
-    .evolucion-root { padding: 10px 10px 24px; gap: 12px; }
+    .obsidian-window { min-height: 100vh; display: flex; flex-direction: column; }
+    .win-body { flex: 1 1 auto; }
+    .win-main { flex: 1 1 auto; }
+    .evolucion-root { flex: 1 1 auto; }
+    .evolucion-shell { padding: 10px 10px 0; gap: 10px; min-height: calc(100vh - 38px); box-sizing: border-box; }
+    .evolucion-beds { flex-wrap: nowrap; align-items: center; gap: 6px; }
+    .evolucion-beds-tabs { gap: 6px; padding-bottom: 4px; }
+    .evolucion-bed { height: 40px; padding: 0 14px; font-size: 13px; }
+    .evolucion-icon-btn { height: 40px; min-width: 40px; padding: 0 12px; font-size: 14px; }
+    .evolucion-key-banner { padding: 8px 10px; font-size: 12px; }
+    .evolucion-key-btn { height: 40px; padding: 0 14px; font-size: 13px; }
+    .evolucion-stage { display: flex; gap: 6px; }
+    .evolucion-stage-btn { height: 42px; font-size: 14px; }
+    .evolucion-toolbar { display: none; }
+    .evolucion-intro { display: none; }
+    .evolucion-patient { flex-direction: column; align-items: stretch; gap: 4px; }
+    .evolucion-patient-label { font-size: 11px; }
+    .evolucion-patient-input { height: 44px; font-size: 16px; padding: 0 12px; }
+    .evolucion-input { height: 150px; font-size: 16px; padding: 10px 12px; }
+    .evolucion-status { font-size: 13px; }
+    .evolucion-stop-btn { height: 40px; padding: 0 14px; font-size: 13px; }
+    .evolucion-shell[data-stage="cargar"] .evolucion-output { display: none; }
+    .evolucion-shell[data-stage="resultado"] .evolucion-input-wrap { display: none; }
+    .evolucion-result-tabs {
+      display: flex;
+      gap: 6px;
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      padding: 4px 0;
+      background: #1e1e1e;
+    }
+    .evolucion-result-tab { height: 42px; font-size: 13px; letter-spacing: 0.02em; }
     .evolucion-results { grid-template-columns: 1fr; gap: 10px; }
-    .evolucion-col-text { height: 200px; min-height: 200px; font-size: 14px; }
-    .evolucion-input { height: 96px; font-size: 15px; }
-    .evolucion-toolbar { gap: 8px; }
-    .evolucion-toolbar button,
-    .evolucion-copy { height: 40px; padding: 0 14px; font-size: 12.5px; }
+    .evolucion-col { padding: 10px; }
+    .evolucion-col-text { height: 46vh; min-height: 240px; font-size: 15px; line-height: 1.5; }
+    .evolucion-col-head .evolucion-copy { height: 40px; padding: 0 14px; font-size: 13px; }
+    .evolucion-shell[data-result-tab="diagnostico"] .evolucion-col:not([data-column="diagnostico"]),
+    .evolucion-shell[data-result-tab="evolucion"] .evolucion-col:not([data-column="evolucion"]),
+    .evolucion-shell[data-result-tab="plan"] .evolucion-col:not([data-column="plan"]),
+    .evolucion-shell[data-result-tab="todo"] .evolucion-col,
+    .evolucion-shell:not([data-result-tab="todo"]) .evolucion-checklist,
+    .evolucion-shell:not([data-result-tab="todo"]) .evolucion-plain { display: none; }
+    .evolucion-checklist { padding: 10px; }
+    .evolucion-checklist-title { font-size: 11px; }
+    .evolucion-checklist-list { font-size: 13px; line-height: 1.45; }
+    .evolucion-plain { padding: 10px; }
+    .evolucion-plain-head { flex-wrap: wrap; }
+    .evolucion-plain-actions { width: 100%; }
+    .evolucion-plain-actions .evolucion-copy { flex: 1 1 0; height: 40px; padding: 0 10px; font-size: 13px; }
+    .evolucion-plain-text { height: 300px; font-size: 15px; }
+    .evolucion-thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .evolucion-thumb { width: auto; }
+    .thumb-photo { height: 104px; }
+    .evolucion-thumb input[type="date"] { height: 40px; font-size: 14px; }
+    .evolucion-thumb-remove { width: 36px; height: 36px; font-size: 18px; top: 4px; right: 4px; }
+    .evolucion-thumb-name { font-size: 12px; }
     .evolucion-limits-grid { grid-template-columns: 1fr; }
     .evolucion-limits-reset { height: 40px; padding: 0 14px; }
     .evolucion-limit-name { flex: 0 0 84px; font-size: 12px; }
     .evolucion-limit-input { width: 84px; height: 40px; font-size: 15px; }
     .evolucion-limit-unit { height: 40px; font-size: 12px; }
-    .evolucion-thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .evolucion-thumb { width: auto; }
-    .thumb-photo { height: 104px; }
-    .evolucion-thumb input[type="date"] { height: 38px; font-size: 14px; }
-    .evolucion-thumb-remove { width: 36px; height: 36px; font-size: 18px; top: 4px; right: 4px; }
-    .evolucion-thumb-name { font-size: 12px; }
-    .evolucion-plain-head { flex-wrap: wrap; }
-    .evolucion-plain-actions { width: 100%; }
-    .evolucion-plain-actions .evolucion-copy { flex: 1 1 0; }
-    .evolucion-patient { flex-direction: column; align-items: stretch; gap: 4px; }
-    .evolucion-patient-label { font-size: 10.5px; }
-    .evolucion-patient-input { height: 40px; font-size: 15px; }
-    .evolucion-plain-text { height: 170px; font-size: 14px; }
+    .evolucion-mobile-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: sticky;
+      bottom: 0;
+      z-index: 6;
+      margin: auto -10px 0;
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+      background: #1e1e1e;
+      border-top: 1px solid var(--background-modifier-border);
+      box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.25);
+    }
+    .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar { display: flex; }
+    .evolucion-shell[data-stage="resultado"] .evolucion-bar-resultado { display: flex; }
+    .evolucion-bar-btn.evolucion-hidden { display: none; }
     .plain-expand-text { height: 420px; font-size: 14px; }
-    .evolucion-checklist-list { font-size: 12px; }
-    .evolucion-beds { flex-direction: column; align-items: stretch; gap: 6px; }
-    .evolucion-beds-actions { justify-content: flex-end; }
-    .evolucion-bed { height: 40px; padding: 0 14px; font-size: 12.5px; }
-    .evolucion-bed-tool { height: 38px; padding: 0 12px; }
     .export-all-text { height: 380px; font-size: 12.5px; }
+    .mock-card-actions button { height: 42px; padding: 0 14px; font-size: 13px; }
+    .mock-card-actions button.mod-warning { height: 42px; padding: 0 14px; font-size: 13px; }
+    .mock-menu-item { padding: 11px 10px; font-size: 13px; }
   }
 </style>
 </head>
@@ -903,31 +1201,44 @@
       </div>
 
       <div class="evolucion-root">
-        <div class="evolucion-beds">
-          <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
-          <div class="evolucion-beds-actions">
-            <button type="button" class="evolucion-bed-tool" id="moveLeftBtn" title="Mover la cama a la izquierda" aria-label="Mover la cama a la izquierda">←</button>
-            <button type="button" class="evolucion-bed-tool" id="moveRightBtn" title="Mover la cama a la derecha" aria-label="Mover la cama a la derecha">→</button>
-            <button type="button" class="evolucion-bed-tool" id="renameBedBtn" title="Renombrar la cama activa">Renombrar</button>
-            <button type="button" class="evolucion-bed-tool" id="deleteBedBtn" title="Borrar la cama activa">Borrar</button>
+        <div class="evolucion-shell" id="shell" data-stage="cargar" data-result-tab="evolucion">
+          <div class="evolucion-key-banner evolucion-hidden" id="keyBanner">
+            <div class="evolucion-key-text">Falta configurar la API key para procesar.</div>
+            <button type="button" class="evolucion-key-btn" id="keyBtn">Configurar API key</button>
           </div>
-        </div>
 
-        <div class="evolucion-input-wrap">
-          <div class="evolucion-intro">
-            <div class="evolucion-heading">PEGAR TODAS LAS EVOLUCIONES</div>
-            <div class="evolucion-sub">Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien.</div>
+          <div class="evolucion-beds" id="bedsBar">
+            <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
+            <div class="evolucion-beds-actions">
+              <button type="button" class="evolucion-icon-btn" id="bedMenuBtn" title="Opciones de la cama: renombrar, mover, nuevo día, limpiar, borrar" aria-label="Opciones de la cama">⋯</button>
+              <button type="button" class="evolucion-icon-btn evolucion-round-btn" id="roundMenuBtn" title="Opciones de la ronda: procesar pendientes, exportar, límites, ajustes" aria-label="Opciones de la ronda">Ronda ⋯</button>
+            </div>
           </div>
-          <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas"></textarea>
+
+          <div class="evolucion-stage" role="tablist" aria-label="Cargar o resultado">
+            <button type="button" class="evolucion-stage-btn is-active" data-stage="cargar" role="tab" aria-selected="true">Cargar</button>
+            <button type="button" class="evolucion-stage-btn" data-stage="resultado" role="tab" aria-selected="false">Resultado</button>
+          </div>
+
+          <div class="evolucion-input-wrap">
+            <div class="evolucion-intro">
+              <div class="evolucion-heading">PEGAR TODAS LAS EVOLUCIONES</div>
+              <div class="evolucion-sub">Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien.</div>
+            </div>
+            <div class="evolucion-patient">
+              <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
+              <input id="patientInput" class="evolucion-patient-input" type="text" spellcheck="false" placeholder="Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" aria-label="Paciente, cama o servicio" />
+            </div>
+            <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas"></textarea>
 
           <div class="evolucion-toolbar">
             <button type="button" id="processBtn" class="mod-cta">Procesar</button>
-            <button type="button" id="processAllBtn" title="Procesar en cola todas las camas con texto o fotos">Procesar todas</button>
-            <button type="button" id="shortenBtn">Acortar</button>
+            <button type="button" id="pasteBtn" title="Pegar el portapapeles al final del texto">+ Pegar</button>
             <button type="button" id="attachBtn" title="En el plugin real abre la galería / archivos (no la cámara)">Adjuntar fotos</button>
-            <button type="button" id="limitsBtn" aria-expanded="false" aria-controls="limitsPanel">Límites de texto</button>
+            <button type="button" id="shortenBtn">Acortar</button>
+            <button type="button" id="processAllBtn" title="Procesar en cola las camas pendientes">Procesar todas</button>
             <button type="button" id="exportAllBtn" title="Ver, copiar o guardar como .md todas las camas">Exportar todo</button>
-            <button type="button" id="clearBtn">Limpiar</button>
+            <button type="button" id="limitsBtn" aria-expanded="false" aria-controls="limitsPanel">Límites de texto</button>
           </div>
 
           <div class="evolucion-limits" id="limitsPanel" aria-label="Límites de texto por columna">
@@ -1001,12 +1312,21 @@
 
           <div class="evolucion-status" id="status"></div>
           <div class="evolucion-progress evolucion-hidden" id="progress"><div class="evolucion-progress-bar" id="progressBar"></div></div>
+          <button type="button" class="evolucion-stop-btn evolucion-hidden" id="stopInline" title="Detener la cola al terminar la cama actual">Detener</button>
           <div class="evolucion-saved" id="saved">
             <a href="#" id="savedLink">Nota guardada: Evoluciones/Evolución 2026-12-30 10-15.md</a>
           </div>
         </div>
 
-        <div class="evolucion-results">
+        <div class="evolucion-output" id="output">
+          <div class="evolucion-result-tabs" role="tablist" aria-label="Resultado">
+            <button type="button" class="evolucion-result-tab" data-result-tab="diagnostico" role="tab" title="Diagnóstico" aria-label="Diagnóstico" aria-selected="false"><span class="evolucion-tab-label">DX</span><span class="evolucion-tab-dot"></span></button>
+            <button type="button" class="evolucion-result-tab is-active" data-result-tab="evolucion" role="tab" title="Evolución" aria-label="Evolución" aria-selected="true"><span class="evolucion-tab-label">EVO</span><span class="evolucion-tab-dot"></span></button>
+            <button type="button" class="evolucion-result-tab" data-result-tab="plan" role="tab" title="Plan" aria-label="Plan" aria-selected="false"><span class="evolucion-tab-label">PLAN</span><span class="evolucion-tab-dot"></span></button>
+            <button type="button" class="evolucion-result-tab" data-result-tab="todo" role="tab" title="Para revisar y texto plano" aria-label="Para revisar y texto plano" aria-selected="false"><span class="evolucion-tab-label">TODO</span><span class="evolucion-tab-dot"></span></button>
+          </div>
+
+          <div class="evolucion-results">
           <div class="evolucion-col" data-column="diagnostico">
             <div class="evolucion-col-head">
               <div class="evolucion-col-titles">
@@ -1051,17 +1371,56 @@
             </div>
             <div class="evolucion-plain-actions">
               <button type="button" class="evolucion-copy" id="copyPlain">Copiar todo</button>
+              <button type="button" class="evolucion-copy evolucion-hidden" id="sharePlain" title="Compartir con las apps del teléfono">Compartir</button>
               <button type="button" class="evolucion-copy" id="expandPlain" title="Ver el texto plano completo">Expandir</button>
               <button type="button" class="evolucion-copy" id="waBtn" title="Abrir WhatsApp con el texto de esta cama listo para enviar">WhatsApp</button>
               <button type="button" class="evolucion-copy" id="mailBtn" title="Abrir el correo con el texto de esta cama listo para enviar">Correo</button>
             </div>
           </div>
-          <div class="evolucion-patient">
-            <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
-            <input id="patientInput" class="evolucion-patient-input" type="text" spellcheck="false" placeholder="Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" aria-label="Paciente, cama o servicio" />
-          </div>
           <textarea id="plainText" class="evolucion-plain-text" readonly spellcheck="false" aria-label="Texto plano para enviar"></textarea>
         </div>
+        </div>
+
+        <div class="evolucion-mobile-bar" id="mobileBar" role="toolbar" aria-label="Acciones">
+          <div class="evolucion-bar-group evolucion-bar-cargar">
+            <button type="button" class="evolucion-bar-btn" id="barPaste">+ Pegar</button>
+            <button type="button" class="evolucion-bar-btn" id="barAttach" title="Adjuntar fotos de estudios">Fotos</button>
+            <button type="button" class="evolucion-bar-btn mod-cta" id="barProcess">Procesar</button>
+          </div>
+          <div class="evolucion-bar-group evolucion-bar-resultado">
+            <button type="button" class="evolucion-bar-btn evolucion-hidden" id="barShorten">Acortar</button>
+            <button type="button" class="evolucion-bar-btn mod-cta" id="barCopy">Copiar</button>
+            <button type="button" class="evolucion-bar-btn evolucion-hidden" id="barShare">Compartir</button>
+          </div>
+          <button type="button" class="evolucion-bar-btn evolucion-stop-btn evolucion-hidden" id="barStop">Detener</button>
+        </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock-menu" id="mockMenu" hidden></div>
+
+  <div class="mock-overlay" id="confirmMock" hidden>
+    <div class="mock-backdrop" data-close-confirm></div>
+    <div class="mock-card" role="dialog" aria-modal="true" aria-label="Confirmar">
+      <div class="mock-card-title" id="confirmTitle"></div>
+      <p class="mock-card-text" id="confirmText"></p>
+      <div class="mock-card-actions">
+        <button type="button" id="confirmCancel">Cancelar</button>
+        <button type="button" id="confirmOk" class="mod-warning"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock-overlay" id="renameMock" hidden>
+    <div class="mock-backdrop" data-close-rename></div>
+    <div class="mock-card" role="dialog" aria-modal="true" aria-label="Renombrar cama">
+      <div class="mock-card-title">Renombrar cama</div>
+      <input type="text" id="renameInput" spellcheck="false" aria-label="Nombre de la cama" />
+      <div class="mock-card-actions">
+        <button type="button" id="renameCancel">Cancelar</button>
+        <button type="button" id="renameOk">Guardar</button>
       </div>
     </div>
   </div>
@@ -1102,6 +1461,7 @@
         <div class="export-all-title">EXPORTAR TODAS LAS CAMAS</div>
         <div class="export-all-actions">
           <button type="button" class="evolucion-copy" id="exportAllCopy">Copiar todo</button>
+          <button type="button" class="evolucion-copy evolucion-hidden" id="exportAllShare">Compartir</button>
           <button type="button" class="evolucion-copy" id="exportAllSave">Guardar .md</button>
           <button type="button" class="lightbox-close" data-close-export aria-label="Cerrar">×</button>
         </div>
@@ -1113,834 +1473,8 @@
   </div>
 </div>
 
-<p class="mock-caption">Mockup interactivo · Las pestañas se llaman <b>C1: paciente</b>, <b>C2: paciente</b>… · Mové camas con <b>← →</b>, probá <b>Procesar todas</b>, <b>WhatsApp</b>/<b>Correo</b> y <b>Exportar todo</b>.</p>
+<p class="mock-caption">Mockup interactivo móvil-first · En móvil: <b>Cargar | Resultado</b>, pestañas <b>DX · EVO · PLAN · TODO</b>, barra inferior fija y menús <b>⋯</b> / <b>Ronda ⋯</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script>
-(function () {
-  var LIMITS = {
-    diagnostico: { limit: 500, unit: "chars" },
-    evolucion: { limit: 2500, unit: "chars" },
-    plan: { limit: 1000, unit: "chars" }
-  };
-
-  var INPUT = "16/12: TAC control muestra mejoría del infiltrado. Continúa cefalosporina de 3ra + macrólido. Pasa a sala.\n" +
-    "11/12 guardia: ingreso x dolor torácico opresivo. Se interna en observación.\n" +
-    "15/12: lúcido, Glasgow 15/15, eupneico en aire ambiente. TA 118/65 FC 72. Diuresis 1.2 ml/kg/h. Eco: FEVI 45%, hipoquinesia anteroseptal. Lab: troponina I 0.8 (13/12) y 0.2 ng/ml (15/12); Hb 12.8; plaquetas 210k; leucocitos 12.400; PCR 85. Cr 1.1, urea 38, ionograma normal. Se suspende heparina → enoxaparina. Hemocultivos x2 sin desarrollo.\n" +
-    "12/12 guardia: ECG supradesnivel ST V1-V4. Troponina I 2.3 ng/ml. Código infarto. TAC tórax: infiltrado LID. Carga de antiagregados, heparina, atorvastatina 80 mg.\n" +
-    "14/12 UTI: afebril, TA 120/70, FC 78, sin vasoactivos. K 4.2, Cr 1.1.\n" +
-    "12/12 23:10 hemodinamia: lesión crítica DA, stent, sin complicaciones.\n" +
-    "13/12: mejoría del dolor, sin disnea. Crepitantes en base derecha. Abdomen blando. Herida femoral sin hematoma. Clopidogrel 75 mg.";
-
-  var DX = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR, REVASCULARIZADO CON STENT EN DESCENDENTE ANTERIOR (12/12)\n" +
-    "- NEUMONÍA EN LÓBULO INFERIOR DERECHO";
-
-  var LONG_EVO = [
-    "- DÍA 6 DE INTERNACIÓN / DÍA 5 DE ANTIBIÓTICO.",
-    "- NEUROLÓGICO: SIN CAMBIOS. G15/15, LÚCIDO, SIN FOCALIDAD MOTORA NI SENSITIVA EN CADA CONTROL (12/12, 13/12, 14/12, 15/12, 16/12). SIN CEFALEA NI NÁUSEAS. LENGUAJE CONSERVADO. PUPILAS SIMÉTRICAS REACTIVAS. FUERZA Y SENSIBILIDAD CONSERVADAS EN LOS CUATRO MIEMBROS. SIN SIGNOS MENÍNGEOS.",
-    "- HEMODINÁMICO: TROPONINA EN DESCENSO (0,2 NG/ML, 15/12); ESTABLE, SIN VASOACTIVOS, NORMOTENSO (TA 120/70, FC 78, 14/12; TA 118/65, FC 72, 15/12). RITMO SINUSAL SIN ARRITMIAS AL MONITOREO. DIURESIS 1,2 ML/KG/H. EXTREMIDADES SIN EDEMA. PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS. LLENADO CAPILAR < 2 SEGUNDOS.",
-    "  * CATETERISMO 12/12: LESIÓN CRÍTICA DE DESCENDENTE ANTERIOR; STENT; SIN COMPLICACIONES.",
-    "  * ECOCARDIOGRAMA 15/12: FEVI 45%, HIPOQUINESIA ANTEROSEPTAL, SIN DERRAME.",
-    "  * TROPONINA I: 2,3 (12/12) → 0,8 (13/12) → 0,2 NG/ML (15/12).",
-    "  * ECG 12/12: SUPRADESNIVEL ST V1-V4. ECG 13/12: DESAPARICIÓN DEL SUPRADESNIVEL, SIN ARRITMIAS.",
-    "- RESPIRATORIO: MEJORÍA DEL INFILTRADO EN TAC CONTROL 16/12; EUPNEICO EN AIRE AMBIENTE, SIN DISNEA (13/12, 15/12); MV CONSERVADO CON CREPITANTES EN BASE DERECHA (13/12) QUE DISMINUYEN (15/12); SAT O2 96% AL AIRE AMBIENTE (15/12). NO REQUIERE OXIGENOTERAPIA. TOS ESCASA, EXPECTORACIÓN MUCOIDE ESCASA. NO SE AUSCULTAN SIBILANCIAS.",
-    "  * TAC TÓRAX 12/12: INFILTRADO EN LÓBULO INFERIOR DERECHO.",
-    "  * TAC TÓRAX CONTROL 16/12: MEJORÍA DEL INFILTRADO.",
-    "  * RADIOGRAFÍA DE TÓRAX 14/12: OPACIDAD EN BASE DERECHA.",
-    "- INFECCIOSO: SIN CAMBIOS. AFEBRIL (14/12, 15/12, 16/12); HEMOCULTIVOS X2 SIN DESARROLLO A LAS 48 H; PCR 85 (15/12); UROCULTIVO PENDIENTE. SIN ESCALOFRÍOS. SIN FIEBRE DURANTE LA INTERNACIÓN. CULTIVO DE EXPECTORACIÓN PENDIENTE. SIN DRENAJE DE COLECCIONES.",
-    "- RENAL: SIN CAMBIOS. CR 1,1 (15/12); UREA 38 (15/12); IONOGRAMA NORMAL (15/12). DIURESIS CONSERVADA 1,2 ML/KG/H. SIN ALTERACIÓN DEL SEDIMENTO. SIN EDEMAS. BALANCE HÍDRICO EQUILIBRADO.",
-    "- HEMATOLÓGICO: SIN CAMBIOS. HB 12,8 (15/12); PLAQUETAS 210.000 (15/12); LEUCOCITOS 12.400 (15/12); HEMATOCRITO 38% (15/12). SIN SANGRADO ACTIVO NI EQUIMOSIS. SIN TRANSFUSIONES DURANTE LA INTERNACIÓN.",
-    "  * HEMOGRAMA 12/12: HB 13,1; PLAQUETAS 220.000; LEUCOCITOS 9.800.",
-    "  * HEMOGRAMA 15/12: HB 12,8; PLAQUETAS 210.000; LEUCOCITOS 12.400; HTO 38%.",
-    "  * COAGULACIÓN 12/12: TP 12,5 S; KPTT 32 S; INR 1,0.",
-    "- METABÓLICO: SIN CAMBIOS. GLUCEMIA 110 MG/DL (15/12); K 4,2 (14/12). RESTO DEL IONOGRAMA NORMAL. SIN REQUERIMIENTO DE INSULINA.",
-    "  * PERFIL LIPÍDICO 15/12: COLESTEROL TOTAL 190 MG/DL, LDL 120 MG/DL, HDL 40 MG/DL.",
-    "  * FUNCIÓN TIROIDEA 15/12: TSH 2,1 UI/ML (NORMAL).",
-    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO, SIN DEFENSA (13/12, 15/12). RHA PRESENTES. SIN HEPATOESPLENOMEGALIA. TRÁNSITO INTESTINAL CONSERVADO.",
-    "- QUIRÚRGICO: SIN CAMBIOS. HERIDA FEMORAL POR CATETERISMO SIN HEMATOMA NI SANGRADO (13/12). PUNCIONES ARTERIALES SIN COMPLICACIONES. SE REALIZA CURACIÓN DE HERIDA SIN NOVEDAD."
-  ].join("\n");
-
-  var SHORT_EVO = [
-    "- DÍA 6 DE INTERNACIÓN / DÍA 5 DE ANTIBIÓTICO.",
-    "- NEUROLÓGICO: SIN CAMBIOS. G15/15, LÚCIDO, SIN FOCALIDAD. LENGUAJE CONSERVADO.",
-    "- HEMODINÁMICO: TROPONINA EN DESCENSO (0,2 NG/ML, 15/12); ESTABLE, SIN VASOACTIVOS, NORMOTENSO (TA 118/65, FC 72, 15/12); DIURESIS 1,2 ML/KG/H.",
-    "  * CATETERISMO 12/12: LESIÓN CRÍTICA DE DA; STENT; SIN COMPLICACIONES.",
-    "  * ECOCARDIOGRAMA 15/12: FEVI 45%, HIPOQUINESIA ANTEROSEPTAL, SIN DERRAME.",
-    "  * TROPONINA I: 2,3 (12/12) → 0,8 (13/12) → 0,2 NG/ML (15/12).",
-    "- RESPIRATORIO: MEJORÍA DEL INFILTRADO (TAC 16/12); EUPNEICO AL AIRE AMBIENTE; CREPITANTES EN BASE DERECHA; SAT O2 96%.",
-    "  * TAC TÓRAX 12/12: INFILTRADO EN LÓBULO INFERIOR DERECHO. CONTROL 16/12: MEJORÍA.",
-    "- INFECCIOSO: SIN CAMBIOS. AFEBRIL; HEMOCULTIVOS X2 SIN DESARROLLO; PCR 85; UROCULTIVO PENDIENTE.",
-    "- RENAL: SIN CAMBIOS. CR 1,1; UREA 38; IONOGRAMA NORMAL.",
-    "- HEMATOLÓGICO: SIN CAMBIOS. HB 12,8; PLAQUETAS 210.000; LEUCOCITOS 12.400.",
-    "  * HEMOGRAMA 12/12: HB 13,1; LEUCOCITOS 9.800. COAGULACIÓN 12/12: TP 12,5 S; KPTT 32 S; INR 1,0.",
-    "- METABÓLICO: SIN CAMBIOS. GLUCEMIA 110 MG/DL; K 4,2.",
-    "  * PERFIL LIPÍDICO 15/12: LDL 120; HDL 40. TSH 2,1 (NORMAL).",
-    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO.",
-    "- QUIRÚRGICO: SIN CAMBIOS. HERIDA FEMORAL POR CATETERISMO SIN HEMATOMA."
-  ].join("\n");
-
-  var PLAN = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR: STENT EN DESCENDENTE ANTERIOR (12/12); ANTIAGREGACIÓN DUAL (CARGA + CLOPIDOGREL 75 MG); ATORVASTATINA 80 MG; HEPARINA SUSPENDIDA Y CAMBIO A ENOXAPARINA (15/12).\n" +
-    "- NEUMONÍA EN LÓBULO INFERIOR DERECHO: CEFALOSPORINA DE 3RA GENERACIÓN + MACRÓLIDO; TAC CONTROL 16/12 CON MEJORÍA; PASA A SALA (16/12).";
-
-  var CAMA2_INPUT = "16/12: afebril 48 h, se suspende noradrenalina. TA 110/65. Se retira drenaje abdominal, débito seroso escaso. Leucocitos 11.200. Continúa piperacilina-tazobactam.\n" +
-    "14/12 postop: colectomía por peritonitis. Ingreso a UTI. Noradrenalina 0,05 mcg/kg/min. TA 95/60.\n" +
-    "15/12: eco FEVI 55%. PCR 60. Cr 1,3. Diuresis 0,8 ml/kg/h. Hemo 16/12: Hb 10,9, leucocitos 11.200, plaquetas 180.000.";
-  var CAMA2_DX = "- SEPSIS DE ORIGEN ABDOMINAL\n- POSTOPERATORIO DE COLECTOMÍA (14/12)";
-  var CAMA2_EVO = [
-    "- DÍA 4 DE INTERNACIÓN / DÍA 4 DE ANTIBIÓTICO.",
-    "- NEUROLÓGICO: SIN CAMBIOS. LÚCIDO, G15/15, SIN FOCALIDAD.",
-    "- HEMODINÁMICO: VASOACTIVO SUSPENDIDO (16/12); TA 110/65, FC 88. DIURESIS 0,8 ML/KG/H.",
-    "  * ECOCARDIOGRAMA 15/12: FEVI 55%, SIN DERRAME.",
-    "- RESPIRATORIO: EUPNEICO AL AIRE AMBIENTE; SAT O2 95%.",
-    "  * RX TÓRAX 16/12: SIN INFILTRADOS.",
-    "- INFECCIOSO: AFEBRIL 48 H; LEUCOCITOS EN DESCENSO (11.200, 16/12); PCR 60 (15/12); HEMOCULTIVOS PENDIENTES.",
-    "- RENAL: CR 1,3; UREA 52.",
-    "- HEMATOLÓGICO: SIN CAMBIOS. HB 10,9; PLAQUETAS 180.000.",
-    "  * HEMOGRAMA 16/12: HB 10,9; LEUCOCITOS 11.200; PLAQUETAS 180.000.",
-    "- METABÓLICO: GLUCEMIA 145 MG/DL; K 3,8.",
-    "- ABDOMEN: DOLOR EN DESCENSO; HERIDA QUIRÚRGICA SIN SECRECIÓN (16/12).",
-    "- QUIRÚRGICO: DRENAJE ABDOMINAL SEROSO ESCASO; SE RETIRA (16/12)."
-  ].join("\n");
-  var CAMA2_PLAN = "- SEPSIS DE ORIGEN ABDOMINAL: PIPERACILINA-TAZOBACTAM; VASOACTIVO SUSPENDIDO (16/12); CONTROL DE FOCO.\n" +
-    "- POSTOPERATORIO DE COLECTOMÍA: CUIDADO DE HERIDA; RETIRO DE DRENAJE (16/12); TOLERA DIETA LÍQUIDA.";
-
-  var CAMA3_INPUT = "16/12: menos disnea. Sat 93% con O2 2 lpm. Sibilancias esparsas. Afebril.\n" +
-    "15/12 ingreso: EPOC reagudizado. Rx hiperinsuflación sin condensación. Leucocitos 9.800, PCR 25. Se inicia ceftriaxona + claritromicina y prednisona 40 mg.\n" +
-    "Antecedente: EPOC severo. Hb 13,5, plaquetas 250k, Cr 0,9. Sin cirugías previas.";
-  var CAMA3_DX = "- EPOC REAGUDIZADO (AGUDIZACIÓN INFECCIOSA)";
-  var CAMA3_EVO = [
-    "- DÍA 2 DE INTERNACIÓN / DÍA 2 DE ANTIBIÓTICO.",
-    "- NEUROLÓGICO: SIN CAMBIOS. LÚCIDO, G15/15.",
-    "- HEMODINÁMICO: TA 130/75, FC 90. SIN VASOACTIVOS.",
-    "- RESPIRATORIO: DISMINUCIÓN DE DISNEA (16/12); SIBILANCIAS ESPARSAS; SAT O2 93% CON O2 2 L/PM.",
-    "  * RX TÓRAX 15/12: HIPERINSUFLACIÓN, SIN CONDENSACIÓN.",
-    "- INFECCIOSO: AFEBRIL; LEUCOCITOS 9.800; PCR 25.",
-    "- RENAL: SIN CAMBIOS. CR 0,9; IONOGRAMA NORMAL.",
-    "- HEMATOLÓGICO: HB 13,5; PLAQUETAS 250.000.",
-    "- METABÓLICO: GLUCEMIA 105 MG/DL.",
-    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO.",
-    "- QUIRÚRGICO: SIN CIRUGÍAS PREVIAS."
-  ].join("\n");
-  var CAMA3_PLAN = "- EPOC REAGUDIZADO: CEFTRIAXONA + CLARITROMICINA; PREDNISONA 40 MG; SALBUTAMOL + IPRATROPIO A DEMANDA; O2 2 L/PM.\n" +
-    "- EPOC DE BASE: VACUNA ANTIGRIPAL PENDIENTE; CONSULTA NEUMONOLOGÍA AL ALTA.";
-
-  var BEDS = [
-    {
-      name: "C1",
-      patient: "PÉREZ, JUAN — CLÍNICA MÉDICA",
-      input: INPUT,
-      fresh: { diagnostico: DX, evolucion: LONG_EVO, plan: PLAN },
-      evoShort: SHORT_EVO,
-      saved: "Evoluciones/C1 - Evolución 2026-12-30 10-15.md"
-    },
-    {
-      name: "C2",
-      patient: "GÓMEZ, ANA — AISLAMIENTO",
-      input: CAMA2_INPUT,
-      fresh: { diagnostico: CAMA2_DX, evolucion: CAMA2_EVO, plan: CAMA2_PLAN },
-      saved: "Evoluciones/C2 - Evolución 2026-12-30 10-15.md"
-    },
-    {
-      name: "C3",
-      patient: "RODRÍGUEZ, LUIS — SALA COMÚN",
-      input: CAMA3_INPUT,
-      fresh: { diagnostico: CAMA3_DX, evolucion: CAMA3_EVO, plan: CAMA3_PLAN },
-      saved: "Evoluciones/C3 - Evolución 2026-12-30 10-15.md"
-    }
-  ];
-
-  var beds = BEDS.map(function (b) {
-    return {
-      name: b.name,
-      patient: b.patient,
-      input: b.input,
-      fresh: b.fresh,
-      evoShort: b.evoShort,
-      saved: b.saved,
-      result: {
-        diagnostico: b.fresh.diagnostico,
-        evolucion: b.fresh.evolucion,
-        plan: b.fresh.plan
-      }
-    };
-  });
-  var activeBed = 0;
-  var deleteArmed = false;
-  var deleteTimer = null;
-
-  var inputEl = document.getElementById("input");
-  var plainEl = document.getElementById("plainText");
-  var patientEl = document.getElementById("patientInput");
-  var checklistEl = document.getElementById("checklist");
-  var statusEl = document.getElementById("status");
-  var savedEl = document.getElementById("saved");
-  var savedLinkEl = document.getElementById("savedLink");
-  var toastEl = document.getElementById("toast");
-  var processBtn = document.getElementById("processBtn");
-  var processAllBtn = document.getElementById("processAllBtn");
-  var shortenBtn = document.getElementById("shortenBtn");
-  var clearBtn = document.getElementById("clearBtn");
-  var attachBtn = document.getElementById("attachBtn");
-  var bedsTabsEl = document.getElementById("bedsTabs");
-  var moveLeftBtn = document.getElementById("moveLeftBtn");
-  var moveRightBtn = document.getElementById("moveRightBtn");
-  var renameBedBtn = document.getElementById("renameBedBtn");
-  var deleteBedBtn = document.getElementById("deleteBedBtn");
-  var exportAllBtn = document.getElementById("exportAllBtn");
-  var exportAllEl = document.getElementById("exportAll");
-  var exportAllTextEl = document.getElementById("exportAllText");
-  var exportAllStatusEl = document.getElementById("exportAllStatus");
-  var progressEl = document.getElementById("progress");
-  var progressBarEl = document.getElementById("progressBar");
-  var waBtn = document.getElementById("waBtn");
-  var mailBtn = document.getElementById("mailBtn");
-  var toastTimer = null;
-  var busy = false;
-
-  function col(key) { return document.querySelector('.evolucion-col[data-column="' + key + '"]'); }
-  function areaOf(key) { return col(key).querySelector(".evolucion-col-text"); }
-  function counterOf(key) { return col(key).querySelector(".evolucion-counter"); }
-
-  function fmt(n) { return n.toLocaleString("es-AR"); }
-
-  function countUnits(text, unit) {
-    if (unit === "chars") return text.length;
-    var t = text.trim();
-    return t ? t.split(/\s+/).length : 0;
-  }
-
-  function updateCounter(key) {
-    var cfg = LIMITS[key];
-    var text = areaOf(key).value;
-    var count = countUnits(text, cfg.unit);
-    var label = cfg.unit === "words" ? "palabras" : "caracteres";
-    var header = counterOf(key);
-    header.classList.remove("is-ok", "is-warn", "is-over");
-    if (!cfg.limit || cfg.limit <= 0) {
-      header.textContent = fmt(count) + " " + label + " · sin límite";
-      header.classList.add("is-ok");
-    } else if (count > cfg.limit) {
-      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · SOBRAN " + fmt(count - cfg.limit);
-      header.classList.add("is-over");
-    } else {
-      var remaining = cfg.limit - count;
-      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · FALTAN " + fmt(remaining);
-      header.classList.add(remaining <= cfg.limit * 0.1 ? "is-warn" : "is-ok");
-    }
-    updatePlainText();
-    updateChecklist();
-  }
-
-  function updatePlainText() {
-    if (!plainEl) return;
-    var parts = [];
-    ["diagnostico", "evolucion", "plan"].forEach(function (key) {
-      var text = areaOf(key).value.trim();
-      if (!text) return;
-      var title = col(key).querySelector(".evolucion-col-title").textContent.toUpperCase();
-      parts.push(title + "\n" + text);
-    });
-    if (!parts.length) { plainEl.value = ""; return; }
-    var body = parts.join("\n\n");
-    var patient = patientEl && patientEl.value.trim() ? patientEl.value.trim().toUpperCase() : "";
-    plainEl.value = patient ? "PACIENTE: " + patient + "\n\n" + body : body;
-  }
-
-  function computeChecklist() {
-    var warnings = [];
-    var evo = areaOf("evolucion").value.toUpperCase();
-    var dx = areaOf("diagnostico").value.toUpperCase();
-    var plan = areaOf("plan").value.toUpperCase();
-    var systems = ["NEUROLÓGICO", "HEMODINÁMICO", "RESPIRATORIO", "INFECCIOSO", "RENAL", "HEMATOLÓGICO", "METABÓLICO", "ABDOMEN", "QUIRÚRGICO"];
-    var evoLines = evo.split("\n").map(function (l) { return l.trim(); });
-
-    var missing = systems.filter(function (s) {
-      return !evoLines.some(function (l) { return l.indexOf("- " + s) === 0; });
-    });
-    if (missing.length) warnings.push("Falta(n) en EVOLUCIÓN: " + missing.join(", ") + ".");
-
-    var sinDatos = systems.filter(function (s) {
-      var line = evoLines.filter(function (l) { return l.indexOf("- " + s) === 0; })[0];
-      return line && line.indexOf("SIN DATOS REGISTRADOS") !== -1;
-    });
-    if (sinDatos.length) warnings.push("Sistemas sin datos: " + sinDatos.join(", ") + ".");
-
-    var dxItems = dx.split("\n").map(function (l) { return l.trim(); })
-      .filter(function (l) { return l.indexOf("- ") === 0; })
-      .map(function (l) { return l.slice(2).trim(); })
-      .filter(Boolean);
-    dxItems.forEach(function (item) {
-      var words = item.replace(/[()\[\].,;:]/g, " ").split(/\s+/)
-        .filter(function (w) { return w.length > 3 && ["CON", "DEL", "ENTRE", "SOBRE", "PARA", "SIN", "POR", "LOS", "LAS"].indexOf(w) === -1; })
-        .slice(0, 2);
-      if (!words.length) return;
-      var covered = words.every(function (w) { return plan.indexOf(w) !== -1; });
-      if (!covered) {
-        var label = item.length > 64 ? item.slice(0, 61).trim() + "…" : item;
-        warnings.push("Diagnóstico sin ítem en el PLAN: " + label + ".");
-      }
-    });
-
-    if (!dxItems.length || dx.indexOf("SIN DIAGNÓSTICOS REGISTRADOS") !== -1) warnings.push("DIAGNÓSTICO vacío o sin diagnósticos registrados.");
-    var planItems = plan.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.indexOf("- ") === 0; });
-    if (!planItems.length || plan.indexOf("SIN INDICACIONES REGISTRADAS") !== -1) warnings.push("PLAN vacío o sin indicaciones registradas.");
-
-    var illegible = (evo.match(/FECHA NO LEGIBLE/g) || []).length;
-    if (illegible) warnings.push("Hay " + illegible + " estudio(s) con FECHA NO LEGIBLE: revisalos antes de enviar.");
-
-    var pending = (evo.match(/PENDIENTE/g) || []).length;
-    if (pending) warnings.push("Hay " + pending + " ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.");
-
-    return warnings;
-  }
-
-  function updateChecklist() {
-    if (!checklistEl) return;
-    var hasContent = areaOf("diagnostico").value.trim() || areaOf("evolucion").value.trim() || areaOf("plan").value.trim();
-    checklistEl.className = "evolucion-checklist";
-    checklistEl.innerHTML = "";
-    if (!hasContent) { checklistEl.classList.add("evolucion-hidden"); return; }
-    var warnings = computeChecklist();
-    var title = document.createElement("div");
-    title.className = "evolucion-checklist-title";
-    if (!warnings.length) {
-      checklistEl.classList.add("is-ok");
-      title.textContent = "PARA REVISAR ANTES DE ENVIAR";
-      checklistEl.appendChild(title);
-      var ok = document.createElement("div");
-      ok.className = "evolucion-checklist-ok";
-      ok.textContent = "Sin observaciones automáticas.";
-      checklistEl.appendChild(ok);
-      return;
-    }
-    checklistEl.classList.add("is-warn");
-    title.textContent = "PARA REVISAR ANTES DE ENVIAR (" + warnings.length + ")";
-    checklistEl.appendChild(title);
-    var ul = document.createElement("ul");
-    ul.className = "evolucion-checklist-list";
-    warnings.forEach(function (w) {
-      var li = document.createElement("li");
-      li.textContent = w;
-      ul.appendChild(li);
-    });
-    checklistEl.appendChild(ul);
-  }
-
-  function setColumn(key, text) {
-    var area = areaOf(key);
-    area.value = text;
-    updateCounter(key);
-  }
-
-  function showToast(text) {
-    toastEl.textContent = text;
-    toastEl.classList.add("show");
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2400);
-  }
-
-  function setBusy(value) {
-    busy = value;
-    processBtn.disabled = value;
-    processAllBtn.disabled = value;
-    shortenBtn.disabled = value;
-    clearBtn.disabled = value;
-    attachBtn.disabled = value;
-    exportAllBtn.disabled = value;
-    deleteBedBtn.disabled = value;
-    renameBedBtn.disabled = value;
-    moveLeftBtn.disabled = value;
-    moveRightBtn.disabled = value;
-    processBtn.textContent = value ? "Procesando…" : "Procesar";
-  }
-
-  function setProgress(done, total) {
-    if (done === null || !total) {
-      progressEl.classList.add("evolucion-hidden");
-      progressBarEl.style.width = "0%";
-      return;
-    }
-    progressEl.classList.remove("evolucion-hidden");
-    progressBarEl.style.width = Math.max(0, Math.min(100, Math.round((done / total) * 100))) + "%";
-  }
-
-  /* ---------- Camas ---------- */
-
-  function shortPatient(value) {
-    return String(value || "").split(/\s*(?:—|–|\|)\s*|\s+-\s+/)[0].trim();
-  }
-
-  function bedChip(bed) {
-    var short = shortPatient(bed.patient).toUpperCase();
-    return short ? bed.name + ": " + short : bed.name;
-  }
-
-  function updateActiveChip() {
-    var bed = beds[activeBed];
-    if (!bed) return;
-    var short = shortPatient(patientEl.value).toUpperCase();
-    var label = short ? bed.name + ": " + short : bed.name;
-    var chips = bedsTabsEl.querySelectorAll(".evolucion-bed:not(.evolucion-bed-add)");
-    if (chips[activeBed]) chips[activeBed].textContent = label;
-  }
-
-  function renderBeds() {
-    bedsTabsEl.innerHTML = "";
-    beds.forEach(function (bed, index) {
-      var chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "evolucion-bed" + (index === activeBed ? " is-active" : "");
-      chip.textContent = bedChip(bed);
-      chip.setAttribute("role", "tab");
-      chip.setAttribute("aria-selected", index === activeBed ? "true" : "false");
-      chip.addEventListener("click", function () { selectBed(index); });
-      bedsTabsEl.appendChild(chip);
-    });
-    var add = document.createElement("button");
-    add.type = "button";
-    add.className = "evolucion-bed evolucion-bed-add";
-    add.textContent = "+ Cama";
-    add.title = "Agregar una cama nueva";
-    add.addEventListener("click", addBed);
-    bedsTabsEl.appendChild(add);
-  }
-
-  function snapshotActiveBed() {
-    var bed = beds[activeBed];
-    if (!bed) return;
-    bed.input = inputEl.value;
-    bed.patient = patientEl.value;
-    bed.result = {
-      diagnostico: areaOf("diagnostico").value,
-      evolucion: areaOf("evolucion").value,
-      plan: areaOf("plan").value
-    };
-  }
-
-  function loadBedToDom() {
-    var bed = beds[activeBed];
-    if (!bed) return;
-    inputEl.value = bed.input;
-    patientEl.value = bed.patient;
-    setColumn("diagnostico", bed.result.diagnostico);
-    setColumn("evolucion", bed.result.evolucion);
-    setColumn("plan", bed.result.plan);
-    savedEl.style.display = bed.saved ? "" : "none";
-    if (bed.saved) savedLinkEl.textContent = "Nota guardada: " + bed.saved;
-    statusEl.textContent = "";
-  }
-
-  function selectBed(index) {
-    if (busy || index === activeBed) return;
-    snapshotActiveBed();
-    activeBed = index;
-    disarmDelete();
-    renderBeds();
-    loadBedToDom();
-  }
-
-  function addBed() {
-    if (busy) return;
-    snapshotActiveBed();
-    var name = "C" + (beds.length + 1);
-    beds.push({
-      name: name,
-      patient: "",
-      input: "",
-      fresh: { diagnostico: "", evolucion: "", plan: "" },
-      saved: "",
-      result: { diagnostico: "", evolucion: "", plan: "" }
-    });
-    activeBed = beds.length - 1;
-    disarmDelete();
-    renderBeds();
-    loadBedToDom();
-    showToast("Cama agregada: " + name);
-  }
-
-  function renameBed() {
-    if (busy) return;
-    var bed = beds[activeBed];
-    var value = window.prompt("Nombre de la cama:", bed.name);
-    if (value === null) return;
-    value = value.trim();
-    if (!value) { showToast("Escribí un nombre para la cama."); return; }
-    bed.name = value;
-    if (bed.saved) {
-      bed.saved = "Evoluciones/" + value.toUpperCase() + " - Evolución 2026-12-30 10-15.md";
-      savedLinkEl.textContent = "Nota guardada: " + bed.saved;
-    }
-    renderBeds();
-    showToast("Cama renombrada: " + value);
-  }
-
-  function disarmDelete() {
-    deleteArmed = false;
-    if (deleteTimer) clearTimeout(deleteTimer);
-    deleteTimer = null;
-    deleteBedBtn.textContent = "Borrar";
-    deleteBedBtn.classList.remove("is-armed");
-  }
-
-  function requestDeleteBed() {
-    if (busy) return;
-    if (beds.length <= 1) { showToast("Tiene que quedar al menos una cama."); return; }
-    if (!deleteArmed) {
-      deleteArmed = true;
-      deleteBedBtn.textContent = "¿Borrar cama?";
-      deleteBedBtn.classList.add("is-armed");
-      deleteTimer = setTimeout(disarmDelete, 3000);
-      return;
-    }
-    disarmDelete();
-    var removed = beds.splice(activeBed, 1)[0];
-    activeBed = Math.min(activeBed, beds.length - 1);
-    renderBeds();
-    loadBedToDom();
-    showToast("Cama borrada: " + removed.name);
-  }
-
-  function moveBed(delta) {
-    if (busy) return;
-    var target = activeBed + delta;
-    if (target < 0 || target >= beds.length) return;
-    var moved = beds[activeBed];
-    beds[activeBed] = beds[target];
-    beds[target] = moved;
-    activeBed = target;
-    renderBeds();
-    loadBedToDom();
-    showToast("Movida: " + bedChip(moved));
-  }
-
-  moveLeftBtn.addEventListener("click", function () { moveBed(-1); });
-  moveRightBtn.addEventListener("click", function () { moveBed(1); });
-  renameBedBtn.addEventListener("click", renameBed);
-  deleteBedBtn.addEventListener("click", requestDeleteBed);
-
-  /* ---------- Exportar todas las camas ---------- */
-
-  function buildAllBedsTextMock() {
-    snapshotActiveBed();
-    var blocks = [];
-    beds.forEach(function (bed) {
-      var parts = [];
-      ["diagnostico", "evolucion", "plan"].forEach(function (key) {
-        var title = col(key).querySelector(".evolucion-col-title").textContent.toUpperCase();
-        var text = (bed.result[key] || "").trim();
-        if (text) parts.push(title + "\n" + text);
-      });
-      if (!parts.length) return;
-      var head = ["=== " + bed.name.trim().toUpperCase() + " ==="];
-      var patient = (bed.patient || "").trim().toUpperCase();
-      if (patient) head.push("PACIENTE: " + patient);
-      blocks.push(head.join("\n") + "\n\n" + parts.join("\n\n"));
-    });
-    return blocks.join("\n\n");
-  }
-
-  function openExportAll() {
-    var text = buildAllBedsTextMock();
-    if (!text.trim()) { showToast("No hay evoluciones procesadas para exportar."); return; }
-    exportAllTextEl.value = text;
-    exportAllStatusEl.textContent = "";
-    exportAllEl.hidden = false;
-  }
-
-  function closeExportAll() { exportAllEl.hidden = true; }
-
-  exportAllBtn.addEventListener("click", openExportAll);
-  exportAllEl.querySelectorAll("[data-close-export]").forEach(function (el) {
-    el.addEventListener("click", closeExportAll);
-  });
-  attachCopy(document.getElementById("exportAllCopy"), function () { return exportAllTextEl.value; });
-  document.getElementById("exportAllSave").addEventListener("click", function () {
-    exportAllStatusEl.textContent = "En Obsidian guardaría: Evoluciones/Exportadas/Evolución todas las camas 2026-12-30 10-15.md";
-    showToast("Guardado como .md (demo).");
-  });
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && !exportAllEl.hidden) closeExportAll();
-  });
-
-  processBtn.addEventListener("click", function () {
-    if (busy) return;
-    var hasText = inputEl.value.trim().length > 0;
-    var hasPhotos = document.querySelectorAll(".evolucion-thumb").length > 0;
-    if (!hasText && !hasPhotos) {
-      showToast("Pega el texto o adjunta al menos una foto de estudio.");
-      return;
-    }
-    setBusy(true);
-    statusEl.textContent = "Procesando con gemini-2.5-flash (texto + 2 imágenes)…";
-    setTimeout(function () {
-      var bed = beds[activeBed];
-      bed.result = {
-        diagnostico: bed.fresh.diagnostico,
-        evolucion: bed.fresh.evolucion,
-        plan: bed.fresh.plan
-      };
-      setColumn("diagnostico", bed.result.diagnostico);
-      setColumn("evolucion", bed.result.evolucion);
-      setColumn("plan", bed.result.plan);
-      statusEl.textContent = "";
-      if (bed.saved) {
-        savedEl.style.display = "";
-        savedLinkEl.textContent = "Nota guardada: " + bed.saved;
-      }
-      setBusy(false);
-      showToast("Evolución lista.");
-    }, 1200);
-  });
-
-  async function processAll() {
-    if (busy) return;
-    snapshotActiveBed();
-    var targets = beds.filter(function (bed) { return (bed.input || "").trim().length > 0; });
-    if (!targets.length) { showToast("No hay camas con texto o fotos para procesar."); return; }
-    setBusy(true);
-    setProgress(0, targets.length);
-    var processed = 0;
-    for (var i = 0; i < targets.length; i++) {
-      var bed = targets[i];
-      statusEl.textContent = "Procesando " + bedChip(bed) + " (" + (i + 1) + "/" + targets.length + ")…";
-      await new Promise(function (resolve) { setTimeout(resolve, 750); });
-      bed.result = {
-        diagnostico: bed.fresh.diagnostico,
-        evolucion: bed.fresh.evolucion,
-        plan: bed.fresh.plan
-      };
-      processed++;
-      setProgress(processed, targets.length);
-    }
-    setProgress(null);
-    statusEl.textContent = "";
-    setBusy(false);
-    loadBedToDom();
-    showToast("Procesadas " + processed + " de " + targets.length + " camas.");
-  }
-
-  processAllBtn.addEventListener("click", function () { void processAll(); });
-
-  shortenBtn.addEventListener("click", function () {
-    if (busy) return;
-    var evoArea = areaOf("evolucion");
-    if (countUnits(evoArea.value, "chars") <= LIMITS.evolucion.limit) {
-      showToast("Ninguna columna supera su límite.");
-      return;
-    }
-    setBusy(true);
-    statusEl.textContent = "Acortando Evolución…";
-    setTimeout(function () {
-      var bed = beds[activeBed];
-      evoArea.value = bed.evoShort || bed.result.evolucion;
-      updateCounter("evolucion");
-      snapshotActiveBed();
-      statusEl.textContent = "";
-      setBusy(false);
-      showToast("Acortado. Revisá el resultado antes de copiar.");
-    }, 1000);
-  });
-
-  clearBtn.addEventListener("click", function () {
-    if (busy) return;
-    inputEl.value = "";
-    patientEl.value = "";
-    setColumn("diagnostico", "");
-    setColumn("evolucion", "");
-    setColumn("plan", "");
-    statusEl.textContent = "";
-    savedEl.style.display = "none";
-    var bed = beds[activeBed];
-    bed.input = "";
-    bed.patient = "";
-    bed.saved = "";
-    bed.result = { diagnostico: "", evolucion: "", plan: "" };
-    showToast("Cama limpia (borrador de " + bed.name + ").");
-  });
-
-  attachBtn.addEventListener("click", function () {
-    showToast("En el plugin real abre la galería / archivos (no la cámara).");
-  });
-
-  document.querySelectorAll('[data-column] .evolucion-col-text').forEach(function (area) {
-    var key = area.closest(".evolucion-col").getAttribute("data-column");
-    area.addEventListener("input", function () { updateCounter(key); });
-  });
-
-  function attachCopy(btn, getText) {
-    btn.addEventListener("click", function () {
-      var text = getText();
-      if (!text.trim()) { showToast("No hay texto para copiar todavía."); return; }
-
-      function done(ok) {
-        if (!ok) {
-          showToast("Esta vista previa bloqueó el portapapeles; en Obsidian copia directo.");
-          return;
-        }
-        var original = btn.getAttribute("data-label") || btn.textContent;
-        btn.setAttribute("data-label", original);
-        btn.textContent = "¡Copiado!";
-        btn.classList.add("is-copied");
-        showToast("Copiado.");
-        setTimeout(function () {
-          btn.textContent = original;
-          btn.classList.remove("is-copied");
-        }, 1500);
-      }
-
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-      } else {
-        done(false);
-      }
-    });
-  }
-
-  document.querySelectorAll(".evolucion-col .evolucion-copy").forEach(function (btn) {
-    var key = btn.closest(".evolucion-col").getAttribute("data-column");
-    attachCopy(btn, function () { return areaOf(key).value; });
-  });
-
-  attachCopy(document.getElementById("copyPlain"), function () { return plainEl ? plainEl.value : ""; });
-
-  patientEl.addEventListener("input", function () {
-    updatePlainText();
-    updateActiveChip();
-  });
-
-  waBtn.addEventListener("click", function () {
-    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
-    showToast("En Obsidian abriría WhatsApp con el texto de " + bedChip(beds[activeBed]) + " listo para enviar.");
-  });
-
-  mailBtn.addEventListener("click", function () {
-    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
-    showToast("En Obsidian abriría el correo con asunto " + bedChip(beds[activeBed]) + " y el texto listo.");
-  });
-
-  /* ---------- Expandir texto plano (vista completa) ---------- */
-
-  var plainExpandEl = document.getElementById("plainExpand");
-  var plainExpandTextEl = document.getElementById("plainExpandText");
-
-  function openPlainExpand() {
-    if (!plainEl) return;
-    plainExpandTextEl.value = plainEl.value;
-    plainExpandEl.hidden = false;
-  }
-
-  function closePlainExpand() { plainExpandEl.hidden = true; }
-
-  document.getElementById("expandPlain").addEventListener("click", openPlainExpand);
-  plainExpandEl.querySelectorAll("[data-close-plain]").forEach(function (el) {
-    el.addEventListener("click", closePlainExpand);
-  });
-  attachCopy(document.getElementById("plainExpandCopy"), function () { return plainExpandTextEl.value; });
-
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && !plainExpandEl.hidden) closePlainExpand();
-  });
-
-  document.querySelectorAll("[data-remove-thumb]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var card = btn.closest(".evolucion-thumb");
-      if (card) card.remove();
-      showToast("Imagen quitada.");
-    });
-  });
-
-  document.getElementById("savedLink").addEventListener("click", function (event) {
-    event.preventDefault();
-    showToast("En Obsidian abriría la nota guardada en una pestaña nueva.");
-  });
-
-  /* ---------- Límites de texto ---------- */
-
-  var limitsBtn = document.getElementById("limitsBtn");
-  var limitsPanel = document.getElementById("limitsPanel");
-  var limitsReset = document.getElementById("limitsReset");
-  var DEFAULT_LIMITS = {
-    diagnostico: { limit: 500, unit: "chars" },
-    evolucion: { limit: 2500, unit: "chars" },
-    plan: { limit: 1000, unit: "chars" }
-  };
-
-  function syncLimitControls() {
-    document.querySelectorAll(".evolucion-limit-row").forEach(function (row) {
-      var key = row.getAttribute("data-key");
-      row.querySelector(".evolucion-limit-input").value = LIMITS[key].limit;
-      row.querySelector(".evolucion-limit-unit").value = LIMITS[key].unit;
-    });
-  }
-
-  limitsBtn.addEventListener("click", function () {
-    var open = limitsPanel.classList.toggle("is-open");
-    limitsBtn.classList.toggle("is-active", open);
-    limitsBtn.setAttribute("aria-expanded", open ? "true" : "false");
-  });
-
-  document.querySelectorAll(".evolucion-limit-row").forEach(function (row) {
-    var key = row.getAttribute("data-key");
-    var input = row.querySelector(".evolucion-limit-input");
-    var unit = row.querySelector(".evolucion-limit-unit");
-    function apply() {
-      var parsed = parseInt(input.value, 10);
-      LIMITS[key].limit = isFinite(parsed) && parsed > 0 ? parsed : 0;
-      LIMITS[key].unit = unit.value === "words" ? "words" : "chars";
-      updateCounter(key);
-    }
-    input.addEventListener("input", apply);
-    unit.addEventListener("change", apply);
-  });
-
-  limitsReset.addEventListener("click", function () {
-    Object.keys(DEFAULT_LIMITS).forEach(function (key) {
-      LIMITS[key].limit = DEFAULT_LIMITS[key].limit;
-      LIMITS[key].unit = DEFAULT_LIMITS[key].unit;
-      updateCounter(key);
-    });
-    syncLimitControls();
-    showToast("Límites restaurados: 500 / 2.500 / 1.000 caracteres.");
-  });
-
-  /* ---------- Ampliar foto (lightbox) ---------- */
-
-  var lightboxEl = document.getElementById("lightbox");
-  var lightboxNameEl = document.getElementById("lightboxName");
-  var lightboxBodyEl = document.getElementById("lightboxBody");
-
-  function openLightbox(photoEl) {
-    var paper = photoEl.querySelector(".paper");
-    if (!paper) return;
-    var card = photoEl.closest(".evolucion-thumb");
-    var nameEl = card ? card.querySelector(".evolucion-thumb-name") : null;
-    lightboxNameEl.textContent = nameEl ? nameEl.textContent : "Foto del estudio";
-    lightboxBodyEl.innerHTML = "";
-    var clone = paper.cloneNode(true);
-    clone.classList.add("paper-big");
-    clone.addEventListener("click", function () { clone.classList.toggle("is-zoomed"); });
-    lightboxBodyEl.appendChild(clone);
-    lightboxEl.hidden = false;
-  }
-
-  function closeLightbox() { lightboxEl.hidden = true; }
-
-  document.querySelectorAll(".evolucion-thumb .thumb-photo").forEach(function (photo) {
-    photo.setAttribute("title", "Clic para ampliar la foto");
-    photo.addEventListener("click", function () { openLightbox(photo); });
-  });
-
-  lightboxEl.querySelectorAll("[data-close-lightbox]").forEach(function (el) {
-    el.addEventListener("click", closeLightbox);
-  });
-
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && !lightboxEl.hidden) closeLightbox();
-  });
-
-  syncLimitControls();
-  renderBeds();
-  loadBedToDom();
-})();
-</script>
+<script src="app.js"></script>
 </body>
 </html>

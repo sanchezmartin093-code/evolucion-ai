@@ -131,7 +131,33 @@ export const CLINICAL_SYSTEMS = [
   "QUIRÚRGICO",
 ] as const;
 
-const CHECK_STOPWORDS = new Set(["CON", "DEL", "ENTRE", "SOBRE", "PARA", "SIN", "POR", "LOS", "LAS"]);
+const CHECK_STOPWORDS = new Set([
+  "CON",
+  "DEL",
+  "ENTRE",
+  "SOBRE",
+  "PARA",
+  "SIN",
+  "POR",
+  "LOS",
+  "LAS",
+  "UNA",
+  "UNO",
+  "QUE",
+  "COMO",
+  "SUS",
+  "ESA",
+  "ESE",
+  "EN",
+  "LA",
+  "EL",
+  "DE",
+  "Y",
+  "E",
+  "O",
+  "A",
+  "AL",
+]);
 
 export function stripAccents(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -174,15 +200,30 @@ export function checkCompleteness(columns: Columns): string[] {
     .filter(Boolean);
 
   const planNorm = stripAccents(plan);
+  const planWords = planNorm
+    .replace(/[()[\].,;:]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const planWordSet = new Set(planWords);
+  const coveredByPlan = (token: string): boolean => {
+    if (planNorm.includes(token)) return true;
+    if (token.length < 5) return false;
+    const head = token.slice(0, 5);
+    return planWords.some(
+      (word) => word.length >= 5 && (word.startsWith(head) || token.startsWith(word.slice(0, 5))),
+    );
+  };
   for (const item of dxItems) {
-    const tokens = stripAccents(item)
+    const significant = stripAccents(item)
       .replace(/[()[\].,;:]/g, " ")
       .split(/\s+/)
-      .filter((word) => word.length > 3 && !CHECK_STOPWORDS.has(word))
-      .slice(0, 2);
-    if (!tokens.length) continue;
-    const covered = tokens.every((word) => planNorm.includes(word));
-    if (!covered) {
+      .filter((word) => word.length > 2 && !CHECK_STOPWORDS.has(word));
+    if (!significant.length) continue;
+    const tokens = significant.slice(0, 2);
+    const acronym = significant.map((word) => word[0]).join("");
+    const coveredByTokens = tokens.every(coveredByPlan);
+    const coveredByAcronym = acronym.length >= 3 && planWordSet.has(acronym);
+    if (!coveredByTokens && !coveredByAcronym) {
       const label = item.length > 64 ? `${item.slice(0, 61).trimEnd()}…` : item;
       warnings.push(`Diagnóstico sin ítem en el PLAN: ${label}.`);
     }
@@ -207,7 +248,7 @@ export function checkCompleteness(columns: Columns): string[] {
     );
   }
 
-  const pending = (evo.match(/PENDIENTE/g) ?? []).length;
+  const pending = (`${dx}\n${evo}\n${plan}`.match(/PENDIENTE/g) ?? []).length;
   if (pending) {
     warnings.push(
       `Hay ${pending} ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.`,
@@ -235,6 +276,138 @@ export interface ExportBed {
   columns: Columns;
 }
 
+/** DD/MM/AAAA for clinical labels. */
+export function formatDayLabel(date: Date): string {
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+/**
+ * Input for the next day: the consolidated columns become the base text at the
+ * top of the entry box, so the doctor only adds what is new.
+ */
+export function buildNextDayInput(
+  columns: Columns,
+  specs: ColumnSpec[],
+  dateLabel: string,
+): string {
+  const sections: string[] = [];
+  for (const spec of specs) {
+    const text = columns[spec.key]?.trim().toUpperCase() ?? "";
+    if (text) sections.push(`${spec.title.toUpperCase()}\n${text}`);
+  }
+  if (!sections.length) return "";
+  return `--- EVOLUCIÓN PREVIA (${dateLabel}) ---\n${sections.join("\n\n")}`;
+}
+
+/** Stable short fingerprint of what the AI saw: input text, patient and images. */
+export function processingSignature(
+  input: string,
+  patient: string,
+  images: Array<{ id: string; date: string }>,
+): string {
+  const source = [
+    input.trim(),
+    patient.trim(),
+    ...images.map((image) => `${image.id}@${image.date}`),
+  ].join("\u001f");
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const a = (h1 >>> 0).toString(16).padStart(8, "0");
+  const b = (h2 >>> 0).toString(16).padStart(8, "0");
+  return `${a}${b}-${source.length}`;
+}
+
+export interface ProcessingBed {
+  input: string;
+  patient: string;
+  columns: Columns;
+  processedSig?: string;
+}
+
+/** True when the bed has content and its input/images changed since the last processing. */
+export function isBedPending(
+  bed: ProcessingBed,
+  images: Array<{ id: string; date: string }>,
+): boolean {
+  const hasContent = Boolean(bed.input.trim()) || images.length > 0;
+  if (!hasContent) return false;
+  const hasColumns = COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim().length > 0);
+  if (!bed.processedSig) return !hasColumns;
+  return processingSignature(bed.input, bed.patient, images) !== bed.processedSig;
+}
+
+export type BedStatus = "empty" | "pending" | "done" | "over";
+
+/** Visual state of a bed chip: empty, draft pending, processed, or over limit. */
+export function bedStatus(
+  bed: ProcessingBed,
+  specs: ColumnSpec[],
+  hasImages = false,
+): BedStatus {
+  const hasColumns = COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim().length > 0);
+  if (hasColumns) {
+    const over = COLUMN_KEYS.some((key) => {
+      const spec = specs.find((item) => item.key === key) ?? DEFAULT_COLUMNS[COLUMN_KEYS.indexOf(key)];
+      if (!spec.limit || spec.limit <= 0) return false;
+      return limitStatus(bed.columns[key] ?? "", spec.limit, spec.unit).over > 0;
+    });
+    return over ? "over" : "done";
+  }
+  if (bed.input.trim() || bed.patient.trim() || hasImages) return "pending";
+  return "empty";
+}
+
+export interface ProviderPreset {
+  id: string;
+  name: string;
+  baseUrl: string;
+  model: string;
+}
+
+export const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: "gemini",
+    name: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-2.5-flash",
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "google/gemini-2.5-flash",
+  },
+  {
+    id: "ollama",
+    name: "Ollama local",
+    baseUrl: "http://localhost:11434/v1",
+    model: "llama3.2-vision",
+  },
+  { id: "custom", name: "Personalizado", baseUrl: "", model: "" },
+];
+
+export function providerIdFor(baseUrl: string): string {
+  const norm = baseUrl.trim().replace(/\/+$/, "").toLowerCase();
+  const found = PROVIDER_PRESETS.find(
+    (preset) => preset.baseUrl && preset.baseUrl.replace(/\/+$/, "").toLowerCase() === norm,
+  );
+  return found ? found.id : "custom";
+}
+
 /**
  * Concatenates every bed's processed columns, one below another, ready to
  * copy or save as .md. Beds without any result are skipped.
@@ -244,7 +417,7 @@ export function buildAllBedsText(beds: ExportBed[], specs: ColumnSpec[]): string
   for (const bed of beds) {
     const sections: string[] = [];
     for (const spec of specs) {
-      const text = bed.columns[spec.key]?.trim() ?? "";
+      const text = bed.columns[spec.key]?.trim().toUpperCase() ?? "";
       if (!text) continue;
       sections.push(`${spec.title.toUpperCase()}\n${text}`);
     }

@@ -1,7 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type EvolucionPlugin from "./main";
 import type { ColumnSpec } from "./core";
-import { DEFAULT_COLUMNS, mergeColumnSpecs } from "./core";
+import { DEFAULT_COLUMNS, PROVIDER_PRESETS, mergeColumnSpecs, providerIdFor } from "./core";
 import { testConnection } from "./ai";
 import { exportAllData, importAllData, parseBackupJson } from "./draft";
 import { saveBackupFile } from "./notes";
@@ -91,6 +91,24 @@ export class EvolucionSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     new Setting(containerEl).setName("Proveedor de IA").setHeading();
+
+    new Setting(containerEl)
+      .setName("Proveedor")
+      .setDesc(
+        "Elegí un proveedor para completar la URL base y el modelo (podés editarlos después).",
+      )
+      .addDropdown((dropdown) => {
+        for (const preset of PROVIDER_PRESETS) dropdown.addOption(preset.id, preset.name);
+        dropdown.setValue(providerIdFor(settings.baseUrl));
+        dropdown.onChange(async (value) => {
+          const preset = PROVIDER_PRESETS.find((item) => item.id === value);
+          if (!preset || !preset.baseUrl) return;
+          settings.baseUrl = preset.baseUrl;
+          settings.model = preset.model;
+          await this.plugin.saveSettings();
+          this.display();
+        });
+      });
 
     new Setting(containerEl)
       .setName("URL base del API")
@@ -218,7 +236,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
           text.inputEl.type = "number";
           text.inputEl.min = "0";
           text.inputEl.step = "1";
-          text.inputEl.addClass("evolucion-limit-input");
+          text.inputEl.addClass("evolucion-setting-limit");
           text.setPlaceholder("0").setValue(String(column.limit));
           text.onChange(async (value) => {
             const parsed = Number.parseInt(value, 10);
@@ -331,6 +349,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
         button.setButtonText("Exportar JSON").onClick(async () => {
           button.setDisabled(true);
           try {
+            await this.plugin.flushAllViews();
             const payload = await exportAllData();
             const file = await saveBackupFile(this.app, {
               notesFolder: settings.notesFolder,

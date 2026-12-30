@@ -49,11 +49,16 @@ export function sanitizeFileName(value: string): string {
 export async function ensureFolder(app: App, folder: string): Promise<string> {
   const path = normalizePath(folder.trim() || "Evoluciones");
   if (path === "/" || path === ".") return "";
-  if (app.vault.getAbstractFileByPath(path)) return path;
-  try {
-    await app.vault.createFolder(path);
-  } catch (error) {
-    if (!app.vault.getAbstractFileByPath(path)) throw error;
+  let current = "";
+  for (const segment of path.split("/")) {
+    if (!segment) continue;
+    current = current ? `${current}/${segment}` : segment;
+    if (app.vault.getAbstractFileByPath(current)) continue;
+    try {
+      await app.vault.createFolder(current);
+    } catch (error) {
+      if (!app.vault.getAbstractFileByPath(current)) throw error;
+    }
   }
   return path;
 }
@@ -152,6 +157,36 @@ export async function saveEvolucionNote(app: App, opts: SaveNoteOptions): Promis
   const file = await app.vault.create(notePath, markdown);
 
   return { file, attachments };
+}
+
+export interface UpdateNoteOptions {
+  path: string;
+  createdAt: Date;
+  model: string;
+  columns: Columns;
+  specs: ColumnSpec[];
+  sourceText: string;
+  attachmentPaths: string[];
+  patientLabel?: string;
+  bedName?: string;
+}
+
+/** Rewrites an existing note with the edited/shortened columns. Returns false if the note is gone. */
+export async function updateEvolucionNote(app: App, opts: UpdateNoteOptions): Promise<boolean> {
+  const existing = app.vault.getAbstractFileByPath(normalizePath(opts.path));
+  if (!existing || !(existing instanceof TFile)) return false;
+  const markdown = buildNoteMarkdown({
+    createdAt: opts.createdAt,
+    model: opts.model,
+    columns: opts.columns,
+    specs: opts.specs,
+    sourceText: opts.sourceText,
+    attachmentPaths: opts.attachmentPaths,
+    patientLabel: opts.patientLabel,
+    bedName: opts.bedName,
+  });
+  await app.vault.modify(existing, markdown);
+  return true;
 }
 
 export function buildExportMarkdown(createdAt: Date, text: string): string {

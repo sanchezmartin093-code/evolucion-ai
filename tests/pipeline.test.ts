@@ -81,6 +81,19 @@ describe("runPipelineSteps", () => {
     const system = calls[0][0].content;
     expect(typeof system === "string" && system.includes("SIN CAMBIOS")).toBe(true);
     expect(userText(calls[0])).toContain("evolución desordenada");
+    expect(userText(calls[0])).toContain("FECHA ACTUAL (HOY):");
+  });
+
+  it("includes today's date in the user message when given", async () => {
+    const { chat, calls } = scriptedChat([JSON.stringify(GOOD)]);
+    await runPipelineSteps({
+      input: "x",
+      images: [],
+      config: makeConfig(),
+      chat,
+      now: new Date(2026, 11, 30),
+    });
+    expect(userText(calls[0])).toContain("FECHA ACTUAL (HOY): 30/12/2026");
   });
 
   it("passes prompt options through to the system prompt", async () => {
@@ -289,6 +302,35 @@ describe("backup helpers", () => {
     });
     expect(payload.images).toHaveLength(1);
     expect(payload.images[0]).toMatchObject({ bedId: "b1", name: "lab.jpg" });
+  });
+
+  it("keeps the note reference and processed signature when present", () => {
+    const payload = parseBackupJson(
+      JSON.stringify({
+        app: "evolucion-ai",
+        version: 1,
+        beds: [
+          {
+            id: "b1",
+            name: "C1",
+            processedSig: "abc123-10",
+            note: {
+              path: "Evoluciones/C1 - Evolución.md",
+              createdAt: "2026-12-30T10:00:00.000Z",
+              model: "gemini-2.5-flash",
+              attachmentPaths: ["Evoluciones/adjuntos/Estudio 1.jpg", 42],
+            },
+          },
+        ],
+      }),
+    );
+    expect(payload.beds[0].processedSig).toBe("abc123-10");
+    expect(payload.beds[0].note).toEqual({
+      path: "Evoluciones/C1 - Evolución.md",
+      createdAt: "2026-12-30T10:00:00.000Z",
+      model: "gemini-2.5-flash",
+      attachmentPaths: ["Evoluciones/adjuntos/Estudio 1.jpg"],
+    });
   });
 
   it("rejects files that are not Evolución AI backups", () => {
