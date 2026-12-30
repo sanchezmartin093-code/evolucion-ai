@@ -406,6 +406,7 @@ export class EvolucionView extends ItemView {
   private bedMenuBtn!: HTMLButtonElement;
   private roundMenuBtn!: HTMLButtonElement;
   private exportAllBtn!: HTMLButtonElement;
+  private handoffToolbarBtn!: HTMLButtonElement;
   private processAllBtn!: HTMLButtonElement;
   private progressEl!: HTMLElement;
   private progressBarEl!: HTMLElement;
@@ -530,6 +531,11 @@ export class EvolucionView extends ItemView {
     this.processAllBtn.setAttribute("title", "Procesar en cola las camas pendientes");
     this.exportAllBtn = toolbar.createEl("button", { text: "Exportar todo" });
     this.exportAllBtn.setAttribute("title", "Ver, copiar o guardar como .md todas las camas");
+    this.handoffToolbarBtn = toolbar.createEl("button", { text: "Entrega de guardia" });
+    this.handoffToolbarBtn.setAttribute(
+      "title",
+      "Abrir la entrega de guardia (resumen de todas las camas)",
+    );
     this.limitsToggleBtn = toolbar.createEl("button", { text: "Límites de texto" });
     this.limitsToggleBtn.setAttribute("aria-expanded", "false");
 
@@ -723,6 +729,9 @@ export class EvolucionView extends ItemView {
     });
     this.registerDomEvent(this.exportAllBtn, "click", () => {
       void this.openExportAll();
+    });
+    this.registerDomEvent(this.handoffToolbarBtn, "click", () => {
+      void this.plugin.activateHandoffView();
     });
     this.registerDomEvent(this.fileInputEl, "change", () => {
       void this.onFilesPicked();

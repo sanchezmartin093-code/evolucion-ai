@@ -35,7 +35,6 @@ describe("fechas y días de la entrega", () => {
 describe("formatAfiliacion", () => {
   it("arma la celda con BOX, nombre, edad, CI, FI/DI y accesos con días", () => {
     const text = formatAfiliacion(
-      "C2",
       {
         nombre: "Pérez, Juan",
         edad: "72",
@@ -50,7 +49,6 @@ describe("formatAfiliacion", () => {
     );
     expect(text).toBe(
       [
-        "BOX: C2",
         "PÉREZ, JUAN (72 AÑOS)",
         "CI: 12.345.678",
         "FI: 26/12/2026 · DI: D5",
@@ -63,9 +61,8 @@ describe("formatAfiliacion", () => {
   });
 
   it("deja SIN DATOS lo que falta y conserva texto sin fecha", () => {
-    expect(formatAfiliacion("C1", {}, TODAY)).toBe(
+    expect(formatAfiliacion({}, TODAY)).toBe(
       [
-        "BOX: C1",
         "SIN DATOS",
         "CI: SIN DATOS",
         "FI: SIN DATOS",
@@ -92,7 +89,6 @@ describe("parseHandoffResponse", () => {
     });
     expect(parsed.afiliacion).toBe(
       [
-        "BOX: C2",
         "GÓMEZ, ANA (58 AÑOS)",
         "CI: 20.111.222",
         "FI: 25/12/2026 · DI: D6",
@@ -140,7 +136,7 @@ describe("fallback y prompts", () => {
       columns: { diagnostico: "- NAC", evolucion: "", plan: "- AMOXICILINA" },
       today: TODAY,
     });
-    expect(row.afiliacion).toContain("BOX: C1");
+    expect(row.afiliacion).not.toContain("BOX");
     expect(row.afiliacion).toContain("PÉREZ, JUAN");
     expect(row.afiliacion).toContain("FI: SIN DATOS");
     expect(row.diagnosticos).toBe("- NAC");
@@ -178,7 +174,7 @@ describe("exportar la entrega", () => {
       bedName: "C1",
       patient: "PÉREZ, JUAN",
       data: {
-        afiliacion: "BOX: C1\nPÉREZ, JUAN (72 AÑOS)",
+        afiliacion: "PÉREZ, JUAN (72 AÑOS)",
         diagnosticos: "- NAC | GRAVE",
         tratamiento: "- CEFTRIAXONA D(5)",
         planes: "- PASA A SALA",
@@ -188,7 +184,7 @@ describe("exportar la entrega", () => {
       bedName: "C2",
       patient: "GÓMEZ, ANA",
       data: {
-        afiliacion: "BOX: C2",
+        afiliacion: "GÓMEZ, ANA (58 AÑOS)",
         diagnosticos: "- SEPSIS",
         tratamiento: "SIN DATOS",
         planes: "- CULTIVO PENDIENTE",
@@ -201,7 +197,7 @@ describe("exportar la entrega", () => {
     expect(text).toContain("ENTREGA DE GUARDIA — 30/12/2026");
     expect(text).toContain("PACIENTES: 2");
     expect(text).toContain("=== C1 ===");
-    expect(text).toContain("DATOS DE AFILIACIÓN\nBOX: C1\nPÉREZ, JUAN (72 AÑOS)");
+    expect(text).toContain("DATOS DE AFILIACIÓN\nPÉREZ, JUAN (72 AÑOS)");
     expect(text).toContain("TRATAMIENTO\n- CEFTRIAXONA D(5)");
     expect(text).toContain("=== C2 ===");
   });
@@ -212,7 +208,7 @@ describe("exportar la entrega", () => {
     expect(md).toContain("# Entrega de guardia — 30/12/2026");
     expect(md).toContain("| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Planes |");
     expect(md).toContain(
-      "| C1 | BOX: C1<br>PÉREZ, JUAN (72 AÑOS) | - NAC \\| GRAVE | - CEFTRIAXONA D(5) | - PASA A SALA |",
+      "| C1 | PÉREZ, JUAN (72 AÑOS) | - NAC \\| GRAVE | - CEFTRIAXONA D(5) | - PASA A SALA |",
     );
   });
 

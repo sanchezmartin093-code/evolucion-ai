@@ -113,12 +113,7 @@ export function formatDatedLine(value: unknown, today: Date): string {
   return days !== undefined ? `${formatShortDate(date)} · D${days}` : formatShortDate(date);
 }
 
-export function formatAfiliacion(
-  box: string,
-  fields: HandoffFields,
-  today: Date,
-): string {
-  const boxLabel = box.trim().toUpperCase() || SIN_DATOS;
+export function formatAfiliacion(fields: HandoffFields, today: Date): string {
   const nombre = cleanValue(fields.nombre)?.toUpperCase() || SIN_DATOS;
   const edad = normalizeEdad(fields.edad);
   const ci = cleanValue(fields.ci)?.toUpperCase() || SIN_DATOS;
@@ -132,7 +127,6 @@ export function formatAfiliacion(
     fiLine = fiRaw ? fiRaw.toUpperCase() : SIN_DATOS;
   }
   const lines = [
-    `BOX: ${boxLabel}`,
     edad && nombre !== SIN_DATOS ? `${nombre} (${edad})` : edad ? `${SIN_DATOS} (${edad})` : nombre,
     `CI: ${ci}`,
     `FI: ${fiLine}`,
@@ -210,11 +204,7 @@ export function handoffFromFields(
   const today = ctx.today ?? new Date();
   const fallbackName = shortPatientName(ctx.patient ?? "").toUpperCase();
   const nombre = cleanValue(fields.nombre) || fallbackName;
-  const afiliacion = formatAfiliacion(
-    ctx.box,
-    { ...fields, nombre: nombre || undefined },
-    today,
-  );
+  const afiliacion = formatAfiliacion({ ...fields, nombre: nombre || undefined }, today);
   return {
     afiliacion,
     diagnosticos: ensureDashLines(fields.diagnosticos, ctx.columns?.diagnostico ?? ""),

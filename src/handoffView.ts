@@ -17,6 +17,10 @@ export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 
 type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "planes";
 
+const FONT_SCALES = [1, 1.2, 1.4];
+const FONT_SCALE_LABELS = ["normal", "grande", "máxima"];
+const FONT_SCALE_KEY = "evolucion-handoff-font-scale";
+
 const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
   { key: "afiliacion", label: "Datos de afiliación", title: "Datos de afiliación" },
   { key: "diagnosticos", label: "Diagnósticos", title: "Diagnósticos" },
@@ -26,7 +30,6 @@ const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
 
 interface RowRefs {
   rowEl: HTMLElement;
-  badgeEl: HTMLElement;
   cells: Record<HandoffCellKey, HTMLTextAreaElement>;
 }
 
@@ -135,13 +138,14 @@ export class HandoffView extends ItemView {
   private listEl!: HTMLElement;
   private filterEl!: HTMLInputElement;
   private generateBtn!: HTMLButtonElement;
-  private regenBtn!: HTMLButtonElement;
   private refreshBtn!: HTMLButtonElement;
   private copyBtn!: HTMLButtonElement;
   private waBtn!: HTMLButtonElement;
   private noteBtn!: HTMLButtonElement;
+  private fontBtn!: HTMLButtonElement;
   private fullscreenBtn!: HTMLButtonElement;
   private rotateBtn!: HTMLButtonElement;
+  private fontScaleIndex = 0;
   private beds: BedRecord[] = [];
   private rows = new Map<string, RowRefs>();
   private saveTimer: number | null = null;
@@ -236,6 +240,15 @@ export class HandoffView extends ItemView {
       title: "Ver la hoja a pantalla completa (en horizontal)",
     });
     this.fullscreenBtn.addClass("evolucion-handoff-fullscreen-btn");
+    this.refreshBtn = headActions.createEl("button", {
+      cls: "evolucion-handoff-btn evolucion-handoff-iconbtn",
+      attr: {
+        type: "button",
+        title: "Actualizar: volver a leer las camas",
+        "aria-label": "Actualizar camas",
+      },
+    });
+    setIcon(this.refreshBtn, "rotate-cw");
 
     const actions = bar.createDiv({ cls: "evolucion-handoff-actions" });
     this.filterEl = actions.createEl("input", {
@@ -253,16 +266,6 @@ export class HandoffView extends ItemView {
       cls: "mod-cta evolucion-handoff-btn",
       title: "Generar con IA las filas faltantes o desactualizadas",
     });
-    this.regenBtn = makeButton(actions, {
-      text: "Regenerar",
-      icon: "refresh-cw",
-      title: "Regenerar con IA todas las camas con datos",
-    });
-    this.refreshBtn = makeButton(actions, {
-      text: "Actualizar",
-      icon: "rotate-cw",
-      title: "Volver a leer las camas",
-    });
     this.copyBtn = makeButton(actions, {
       text: "Copiar",
       icon: "copy",
@@ -278,6 +281,21 @@ export class HandoffView extends ItemView {
       icon: "file-text",
       title: "Guardar la entrega como nota en la carpeta de evoluciones",
     });
+    this.fontBtn = makeButton(actions, {
+      text: "Aa",
+      icon: "",
+      title: "Tamaño de letra",
+    });
+    this.fontBtn.addClass("evolucion-handoff-font-btn", "evolucion-handoff-iconbtn");
+    try {
+      const stored = Number(window.localStorage.getItem(FONT_SCALE_KEY));
+      if (Number.isFinite(stored) && stored >= 0 && stored < FONT_SCALES.length) {
+        this.fontScaleIndex = Math.floor(stored);
+      }
+    } catch {
+      this.fontScaleIndex = 0;
+    }
+    this.applyFontScale();
 
     this.statusEl = shell.createDiv({ cls: "evolucion-handoff-status" });
 
@@ -293,13 +311,13 @@ export class HandoffView extends ItemView {
 
     this.registerDomEvent(this.filterEl, "input", () => this.applyFilter());
     this.registerDomEvent(this.generateBtn, "click", () => {
-      void this.generate(false);
-    });
-    this.registerDomEvent(this.regenBtn, "click", () => {
-      void this.generate(true);
+      void this.generate();
     });
     this.registerDomEvent(this.refreshBtn, "click", () => {
       void this.reload();
+    });
+    this.registerDomEvent(this.fontBtn, "click", () => {
+      this.cycleFontScale();
     });
     this.registerDomEvent(this.copyBtn, "click", () => {
       void this.copy();
@@ -328,6 +346,25 @@ export class HandoffView extends ItemView {
     });
   }
 
+  private applyFontScale(): void {
+    const scale = FONT_SCALES[this.fontScaleIndex] ?? 1;
+    this.shellEl?.style.setProperty("--evolucion-handoff-scale", String(scale));
+    const label = FONT_SCALE_LABELS[this.fontScaleIndex] ?? "normal";
+    this.fontBtn?.setAttribute("title", `Tamaño de letra: ${label} (clic para cambiar)`);
+    this.fontBtn?.setAttribute("aria-label", `Tamaño de letra: ${label}`);
+  }
+
+  private cycleFontScale(): void {
+    this.fontScaleIndex = (this.fontScaleIndex + 1) % FONT_SCALES.length;
+    this.applyFontScale();
+    try {
+      window.localStorage.setItem(FONT_SCALE_KEY, String(this.fontScaleIndex));
+    } catch {
+      // ignore
+    }
+    this.resizeAllCells();
+  }
+
   private setStatus(message: string, isError = false): void {
     if (!this.statusEl) return;
     this.statusEl.setText(message);
@@ -338,11 +375,11 @@ export class HandoffView extends ItemView {
     this.busy = busy;
     for (const btn of [
       this.generateBtn,
-      this.regenBtn,
       this.refreshBtn,
       this.copyBtn,
       this.waBtn,
       this.noteBtn,
+      this.fontBtn,
     ]) {
       if (btn) btn.disabled = busy;
     }
@@ -472,23 +509,30 @@ export class HandoffView extends ItemView {
       });
 
       const bedCell = row.createDiv({ cls: "evolucion-handoff-bedcell" });
-      const bedTop = bedCell.createDiv({ cls: "evolucion-handoff-bed-top" });
-      bedTop.createSpan({ cls: "evolucion-handoff-bed-name", text: bed.name });
-      const badgeEl = bedTop.createSpan({ cls: "evolucion-handoff-badge" });
-      const patient = bed.patient.trim();
-      if (patient) {
-        const meta = bedCell.createDiv({ cls: "evolucion-handoff-bed-meta", text: patient });
-        meta.setAttribute("title", patient);
-      }
-      if (hasContent(bed)) {
-        if (!bed.handoff) {
-          badgeEl.setText("A GENERAR");
-          badgeEl.addClass("is-pending");
-        } else if (isOutdated(bed)) {
-          badgeEl.setText("DESACTUALIZADA");
-          badgeEl.addClass("is-outdated");
+      const nameInput = bedCell.createEl("input", {
+        cls: "evolucion-handoff-bed-input",
+        attr: {
+          type: "text",
+          value: bed.name,
+          title: "Editar nombre de la cama",
+          "aria-label": `Nombre de la cama ${bed.name}`,
+          spellcheck: "false",
+        },
+      });
+      nameInput.addEventListener("input", () => this.onBedNameInput(bed, nameInput));
+      nameInput.addEventListener("blur", () => {
+        const cleaned = nameInput.value.trim();
+        if (!cleaned) {
+          nameInput.value = bed.name;
+          return;
         }
-      }
+        if (cleaned !== bed.name) {
+          bed.name = cleaned;
+          this.queueSave(bed);
+        }
+        nameInput.value = bed.name;
+        this.plugin.reloadViewBeds();
+      });
 
       const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
       for (const column of COLUMNS) {
@@ -513,7 +557,7 @@ export class HandoffView extends ItemView {
           resizeArea(area);
         });
       }
-      this.rows.set(bed.id, { rowEl: row, badgeEl, cells });
+      this.rows.set(bed.id, { rowEl: row, cells });
     }
     if (!this.beds.length) {
       this.listEl.createDiv({
@@ -549,6 +593,19 @@ export class HandoffView extends ItemView {
       sourceSig: previous?.sourceSig ?? handoffSignature(bed),
     };
     bed.handoff = next;
+    this.queueSave(bed);
+    this.updateSummary();
+  }
+
+  private onBedNameInput(bed: BedRecord, input: HTMLInputElement): void {
+    const cleaned = input.value.trim();
+    if (!cleaned) return;
+    if (bed.name === cleaned) return;
+    bed.name = cleaned;
+    this.queueSave(bed);
+  }
+
+  private queueSave(bed: BedRecord): void {
     this.pendingBed = bed;
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
@@ -557,11 +614,6 @@ export class HandoffView extends ItemView {
       this.pendingBed = null;
       if (target) void saveBed(target);
     }, 400);
-    if (refs.badgeEl) {
-      refs.badgeEl.empty();
-      refs.badgeEl.removeClass("is-pending", "is-outdated");
-      refs.badgeEl.setText("");
-    }
   }
 
   private collectRows(): HandoffRowText[] {
@@ -593,7 +645,7 @@ export class HandoffView extends ItemView {
     if (bed) await saveBed(bed);
   }
 
-  private async generate(force: boolean): Promise<void> {
+  private async generate(): Promise<void> {
     if (this.busy) return;
     await this.flushPending();
     this.setBusy(true);
@@ -604,22 +656,15 @@ export class HandoffView extends ItemView {
         .filter(hasContent)
         .filter(
           (bed) =>
-            force ||
             !bed.handoff ||
             (bed.handoff.sourceSig && bed.handoff.sourceSig !== handoffSignature(bed)),
         );
       if (!targets.length) {
-        this.setStatus(
-          force
-            ? "No hay camas con datos para generar."
-            : "La entrega ya está al día. Usá «Regenerar» para rehacerla con IA.",
-        );
-        new Notice(
-          force
-            ? "No hay camas con datos para generar."
-            : "La entrega ya está al día.",
-          4000,
-        );
+        const message = beds.some(hasContent)
+          ? "La entrega ya está al día: todas las camas tienen su fila generada."
+          : "No hay camas con datos para generar.";
+        this.setStatus(message);
+        new Notice(message, 4000);
         return;
       }
       const errors: string[] = [];

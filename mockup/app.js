@@ -1221,6 +1221,16 @@
     });
   }
 
+  var HANDOFF_SCALES = [1, 1.2, 1.4];
+  var handoffScaleIndex = 0;
+
+  function applyHandoffScale() {
+    if (!handoffMockEl) return;
+    handoffMockEl.style.setProperty("--handoff-mock-scale", String(HANDOFF_SCALES[handoffScaleIndex] || 1));
+    var btn = $("handoffMockFont");
+    if (btn) btn.setAttribute("title", "Tamaño de letra (clic para cambiar)");
+  }
+
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
     handoffMockList.innerHTML = "";
@@ -1245,7 +1255,7 @@
       var patient = isActive ? patientEl.value : bed.patient;
       var demo = HANDOFF_DEMO[index] || {};
       var cells = {
-        afiliacion: ["BOX: " + bed.name, demo.nombre || shortPatient(patient).toUpperCase() || "SIN DATOS"]
+        afiliacion: [demo.nombre || shortPatient(patient).toUpperCase() || "SIN DATOS"]
           .concat(demo.afiliacion || ["CI: SIN DATOS", "FI: SIN DATOS", "VVP: SIN DATOS", "VVC: SIN DATOS", "SVD: SIN DATOS", "SNG: SIN DATOS"])
           .join("\n"),
         diagnosticos: (result.diagnostico || "").trim() || "SIN DATOS",
@@ -1257,21 +1267,20 @@
       row.setAttribute("data-search", bed.name + " " + patient);
       var bedCell = document.createElement("div");
       bedCell.className = "hm-bed";
-      var bedTop = document.createElement("div");
-      bedTop.className = "hm-bed-top";
-      var name = document.createElement("span");
-      name.className = "hm-name";
-      name.textContent = bed.name;
-      var badge = document.createElement("span");
-      badge.className = "hm-badge";
-      badge.textContent = "AL DÍA";
-      bedTop.appendChild(name);
-      bedTop.appendChild(badge);
-      bedCell.appendChild(bedTop);
-      var meta = document.createElement("div");
-      meta.className = "hm-meta";
-      meta.textContent = patient;
-      bedCell.appendChild(meta);
+      var nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "hm-name-input";
+      nameInput.value = bed.name;
+      nameInput.spellcheck = false;
+      nameInput.setAttribute("title", "Editar nombre de la cama");
+      nameInput.setAttribute("aria-label", "Nombre de la cama " + bed.name);
+      nameInput.addEventListener("input", function () {
+        var cleaned = nameInput.value.trim();
+        if (!cleaned) return;
+        bed.name = cleaned;
+        row.setAttribute("data-search", cleaned + " " + patient);
+      });
+      bedCell.appendChild(nameInput);
       row.appendChild(bedCell);
       ["afiliacion", "diagnosticos", "tratamiento", "planes"].forEach(function (key) {
         var field = document.createElement("div");
@@ -1297,6 +1306,7 @@
     if (fullBtn) fullBtn.textContent = "Ampliar";
     if (handoffMockFilter) handoffMockFilter.value = "";
     handoffMockEl.hidden = false;
+    applyHandoffScale();
     fitHandoffCells();
     requestAnimationFrame(fitHandoffCells);
   }
@@ -1435,8 +1445,7 @@
   });
   var handoffButtons = {
     handoffMockGen: "En Obsidian generaría con IA las filas faltantes o desactualizadas.",
-    handoffMockRegen: "En Obsidian regeneraría todas las camas con datos.",
-    handoffMockRefresh: "En Obsidian releería las camas.",
+    handoffMockRefresh: "En Obsidian volvería a leer las camas.",
     handoffMockCopy: "En Obsidian copiaría la entrega como texto.",
     handoffMockWa: "En Obsidian abriría WhatsApp con la entrega (guiones en vez de viñetas).",
     handoffMockNote: "En Obsidian guardaría Evoluciones/YY-MM-DD Entrega de guardia.md."
@@ -1445,6 +1454,40 @@
     var btn = $(id);
     if (btn) btn.addEventListener("click", function () { showToast(handoffButtons[id]); });
   });
+  var handoffFontBtn = $("handoffMockFont");
+  if (handoffFontBtn) {
+    handoffFontBtn.addEventListener("click", function () {
+      handoffScaleIndex = (handoffScaleIndex + 1) % HANDOFF_SCALES.length;
+      applyHandoffScale();
+      fitHandoffCells();
+      showToast("Tamaño de letra: " + ["normal", "grande", "máxima"][handoffScaleIndex]);
+    });
+  }
+
+  var MOCK_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"];
+  var MOCK_TEMPLATES = ["Clínica Médica — Formato Martín", "Terapia Intensiva (UTI)", "Guardia — SOAP conciso"];
+  var mockModelIndex = 0;
+  var mockTemplateIndex = 0;
+  var quickModelBtn = $("quickModel");
+  var quickTemplateBtn = $("quickTemplate");
+  var quickHandoffBtn = $("quickHandoff");
+  var handoffToolbarBtn = $("handoffBtn");
+  if (quickModelBtn) {
+    quickModelBtn.addEventListener("click", function () {
+      mockModelIndex = (mockModelIndex + 1) % MOCK_MODELS.length;
+      quickModelBtn.textContent = "Modelo: " + MOCK_MODELS[mockModelIndex] + " ▾";
+      showToast("Modelo cambiado a " + MOCK_MODELS[mockModelIndex] + " (en el plugin abre el menú de modelos).");
+    });
+  }
+  if (quickTemplateBtn) {
+    quickTemplateBtn.addEventListener("click", function () {
+      mockTemplateIndex = (mockTemplateIndex + 1) % MOCK_TEMPLATES.length;
+      quickTemplateBtn.textContent = "Plantilla: " + MOCK_TEMPLATES[mockTemplateIndex] + " ▾";
+      showToast("Plantilla cambiada a " + MOCK_TEMPLATES[mockTemplateIndex] + " (en el plugin abre el menú de plantillas).");
+    });
+  }
+  if (quickHandoffBtn) quickHandoffBtn.addEventListener("click", openHandoffMock);
+  if (handoffToolbarBtn) handoffToolbarBtn.addEventListener("click", openHandoffMock);
   $("exportAllCopy").addEventListener("click", function () {
     var btn = $("exportAllCopy");
     copyViaClipboard(exportAllTextEl.value, function () {
