@@ -543,13 +543,29 @@
 
   /* ---------- Copiar y compartir ---------- */
 
-  function copyViaClipboard(text, onOk) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(onOk, function () {
-        showToast("Esta vista previa bloqueó el portapapeles; en Obsidian copia directo.");
-      });
-    } else {
+  function copyViaClipboard(text, onOk, onFail) {
+    function fail() {
+      if (onFail) onFail();
       showToast("Esta vista previa bloqueó el portapapeles; en Obsidian copia directo.");
+    }
+    function fallback() {
+      try {
+        var helper = document.createElement("textarea");
+        helper.value = text;
+        helper.style.position = "fixed";
+        helper.style.opacity = "0";
+        document.body.appendChild(helper);
+        helper.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(helper);
+        if (ok) { onOk(); return; }
+      } catch (e) { /* ignore */ }
+      fail();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onOk, fallback);
+    } else {
+      fallback();
     }
   }
 
@@ -1183,6 +1199,11 @@
   var handoffMockEl = $("handoffMock");
   var handoffMockList = $("handoffMockList");
   var handoffMockFilter = $("handoffMockFilter");
+  var handoffFontSelect = $("handoffMockFont");
+  var HANDOFF_FONT_SIZES = [7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
+  var HANDOFF_FONT_DEFAULT = 11;
+  var hmCustomCols = false;
+  var hmColWidths = null;
   var HANDOFF_DEMO = [
     {
       nombre: "PÉREZ, JUAN (72 AÑOS)",
@@ -1221,14 +1242,145 @@
     });
   }
 
-  var HANDOFF_SCALES = [1, 1.2, 1.4];
-  var handoffScaleIndex = 0;
+  function applyMockFont(size) {
+    if (handoffMockEl) handoffMockEl.style.setProperty("--handoff-mock-fs", size + "px");
+  }
 
-  function applyHandoffScale() {
-    if (!handoffMockEl) return;
-    handoffMockEl.style.setProperty("--handoff-mock-scale", String(HANDOFF_SCALES[handoffScaleIndex] || 1));
-    var btn = $("handoffMockFont");
-    if (btn) btn.setAttribute("title", "Tamaño de letra (clic para cambiar)");
+  function initHandoffFontSelect() {
+    if (!handoffFontSelect) return;
+    if (!handoffFontSelect.options.length) {
+      HANDOFF_FONT_SIZES.forEach(function (size) {
+        var opt = document.createElement("option");
+        opt.value = String(size);
+        opt.textContent = String(size);
+        handoffFontSelect.appendChild(opt);
+      });
+    }
+    handoffFontSelect.value = String(HANDOFF_FONT_DEFAULT);
+    handoffFontSelect.addEventListener("change", function () {
+      var size = Number(handoffFontSelect.value) || HANDOFF_FONT_DEFAULT;
+      applyMockFont(size);
+      fitHandoffCells();
+    });
+  }
+
+  function autoHmColumns() {
+    var scroller = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
+    var avail = scroller && scroller.clientWidth > 0 ? scroller.clientWidth - 2 : 396;
+    var compact = avail <= 640;
+    var cama = compact ? 44 : 100;
+    var minOther = compact ? 58 : 90;
+    var each = Math.max(minOther, Math.floor((avail - cama) / 4));
+    return [cama, each, each, each];
+  }
+
+  function applyHmColumns(widths) {
+    var w = widths || autoHmColumns();
+    hmColWidths = widths;
+    if (handoffMockEl) {
+      handoffMockEl.style.setProperty("--hm-cols", w.map(function (value) { return Math.round(value) + "px"; }).join(" "));
+    }
+    if (handoffMockList) {
+      handoffMockList.style.minWidth = Math.round(w[0] + w[1] + w[2] + w[3] + 64) + "px";
+    }
+  }
+
+  function refreshHmLayout() {
+    if (!hmCustomCols) applyHmColumns(null);
+    fitHandoffCells();
+  }
+
+  function setupHmResizer(handle, index) {
+    handle.addEventListener("pointerdown", function (event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      try { handle.setPointerCapture(event.pointerId); } catch (e) { /* ignore */ }
+      var base = (hmColWidths || autoHmColumns()).slice();
+      var startX = event.clientX;
+      var startWidth = base[index];
+      var min = index === 0 ? 34 : 58;
+      function move(ev) {
+        var next = base.slice();
+        next[index] = Math.max(min, Math.round(startWidth + (ev.clientX - startX)));
+        hmCustomCols = true;
+        applyHmColumns(next);
+        fitHandoffCells();
+      }
+      function end() {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", end);
+        handle.removeEventListener("pointercancel", end);
+      }
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", end);
+      handle.addEventListener("pointercancel", end);
+    });
+    handle.addEventListener("dblclick", function (event) {
+      event.preventDefault();
+      hmCustomCols = false;
+      hmColWidths = null;
+      applyHmColumns(null);
+      fitHandoffCells();
+    });
+  }
+
+  function collectHandoffMockRows() {
+    var rows = [];
+    if (!handoffMockList) return rows;
+    handoffMockList.querySelectorAll(".hm-row").forEach(function (row) {
+      var nameInput = row.querySelector(".hm-name-input");
+      var areas = row.querySelectorAll(".hm-cell");
+      rows.push({
+        name: (nameInput && nameInput.value.trim()) || "CAMA",
+        cells: {
+          afiliacion: (areas[0] && areas[0].value) || "",
+          diagnosticos: (areas[1] && areas[1].value) || "",
+          tratamiento: (areas[2] && areas[2].value) || "",
+          planes: (areas[3] && areas[3].value) || ""
+        }
+      });
+    });
+    return rows;
+  }
+
+  function buildHandoffMockPlain() {
+    var rows = collectHandoffMockRows();
+    var blocks = rows.map(function (row) {
+      return [
+        "=== " + row.name.toUpperCase() + " ===",
+        "DATOS DE AFILIACIÓN",
+        row.cells.afiliacion.trim() || "SIN DATOS",
+        "DIAGNÓSTICOS",
+        row.cells.diagnosticos.trim() || "SIN DATOS",
+        "TRATAMIENTO",
+        row.cells.tratamiento.trim() || "SIN DATOS",
+        "PLANES",
+        row.cells.planes.trim() || "SIN DATOS"
+      ].join("\n");
+    });
+    return ["ENTREGA DE GUARDIA — 30/12/2026", "PACIENTES: " + rows.length].join("\n") + "\n\n" + blocks.join("\n\n");
+  }
+
+  function buildHandoffMockMarkdown() {
+    var rows = collectHandoffMockRows();
+    function cell(value) {
+      return (value.trim() || "SIN DATOS").split(/\r?\n/).map(function (line) { return line.trim(); }).join("<br>").replace(/\|/g, "\\|");
+    }
+    var lines = [
+      "---",
+      "tipo: entrega-guardia",
+      "---",
+      "",
+      "# Entrega de guardia — 30/12/2026",
+      "",
+      "| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Planes |",
+      "| --- | --- | --- | --- | --- |"
+    ];
+    rows.forEach(function (row) {
+      lines.push("| " + cell(row.name) + " | " + cell(row.cells.afiliacion) + " | " + cell(row.cells.diagnosticos) + " | " + cell(row.cells.tratamiento) + " | " + cell(row.cells.planes) + " |");
+    });
+    return lines.join("\n") + "\n";
   }
 
   function openHandoffMock() {
@@ -1236,12 +1388,23 @@
     handoffMockList.innerHTML = "";
     var head = document.createElement("div");
     head.className = "hm-head";
+    var headCells = [];
     ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"].forEach(function (label) {
       var th = document.createElement("div");
       th.className = "hm-th";
       th.textContent = label;
       head.appendChild(th);
+      headCells.push(th);
     });
+    for (var i = 0; i < 4; i++) {
+      var resizer = document.createElement("div");
+      resizer.className = "hm-resizer";
+      resizer.setAttribute("data-col", String(i));
+      resizer.title = "Arrastrá para cambiar el ancho de la columna (doble toque: restablecer)";
+      resizer.setAttribute("aria-label", "Cambiar ancho de columna");
+      setupHmResizer(resizer, i);
+      headCells[i].appendChild(resizer);
+    }
     handoffMockList.appendChild(head);
     beds.forEach(function (bed, index) {
       var isActive = index === activeBed;
@@ -1306,9 +1469,10 @@
     if (fullBtn) fullBtn.textContent = "Ampliar";
     if (handoffMockFilter) handoffMockFilter.value = "";
     handoffMockEl.hidden = false;
-    applyHandoffScale();
-    fitHandoffCells();
-    requestAnimationFrame(fitHandoffCells);
+    applyMockFont(Number(handoffFontSelect && handoffFontSelect.value) || HANDOFF_FONT_DEFAULT);
+    applyHmColumns(hmColWidths);
+    refreshHmLayout();
+    requestAnimationFrame(refreshHmLayout);
   }
 
   function closeHandoffMock() {
@@ -1443,26 +1607,90 @@
     }
     fitHandoffCells();
   });
-  var handoffButtons = {
-    handoffMockGen: "En Obsidian generaría con IA las filas faltantes o desactualizadas.",
-    handoffMockRefresh: "En Obsidian volvería a leer las camas.",
-    handoffMockCopy: "En Obsidian copiaría la entrega como texto.",
-    handoffMockWa: "En Obsidian abriría WhatsApp con la entrega (guiones en vez de viñetas).",
-    handoffMockNote: "En Obsidian guardaría Evoluciones/YY-MM-DD Entrega de guardia.md."
-  };
-  Object.keys(handoffButtons).forEach(function (id) {
-    var btn = $(id);
-    if (btn) btn.addEventListener("click", function () { showToast(handoffButtons[id]); });
-  });
-  var handoffFontBtn = $("handoffMockFont");
-  if (handoffFontBtn) {
-    handoffFontBtn.addEventListener("click", function () {
-      handoffScaleIndex = (handoffScaleIndex + 1) % HANDOFF_SCALES.length;
-      applyHandoffScale();
-      fitHandoffCells();
-      showToast("Tamaño de letra: " + ["normal", "grande", "máxima"][handoffScaleIndex]);
+  var handoffGenBtn = $("handoffMockGen");
+  if (handoffGenBtn) {
+    handoffGenBtn.addEventListener("click", function () {
+      showToast("Generando con IA…");
+      setTimeout(function () {
+        openHandoffMock();
+        showToast("Entrega generada (demo): 3 camas.");
+      }, 500);
     });
   }
+  var handoffRefreshBtn = $("handoffMockRefresh");
+  if (handoffRefreshBtn) {
+    handoffRefreshBtn.addEventListener("click", function () {
+      openHandoffMock();
+      showToast("Camas actualizadas.");
+    });
+  }
+  var handoffCopyBtn = $("handoffMockCopy");
+  if (handoffCopyBtn) {
+    handoffCopyBtn.addEventListener("click", function () {
+      var text = buildHandoffMockPlain();
+      copyViaClipboard(text, function () {
+        handoffCopyBtn.textContent = "¡Copiado!";
+        handoffCopyBtn.classList.add("mod-cta");
+        showToast("Entrega copiada al portapapeles (" + text.length + " caracteres).");
+        setTimeout(function () {
+          handoffCopyBtn.textContent = "Copiar";
+          handoffCopyBtn.classList.remove("mod-cta");
+        }, 1500);
+      }, function () {
+        handoffCopyBtn.textContent = "Sin portapapeles";
+        setTimeout(function () { handoffCopyBtn.textContent = "Copiar"; }, 1800);
+      });
+    });
+  }
+  var handoffWaBtn = $("handoffMockWa");
+  if (handoffWaBtn) {
+    handoffWaBtn.addEventListener("click", function () {
+      var rows = collectHandoffMockRows();
+      if (!rows.length) { showToast("No hay camas para compartir."); return; }
+      var text = whatsAppDashes(buildHandoffMockPlain());
+      window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+      showToast("Abriendo WhatsApp con la entrega (guiones en vez de viñetas)…");
+    });
+  }
+  var handoffNoteBtn = $("handoffMockNote");
+  if (handoffNoteBtn) {
+    handoffNoteBtn.addEventListener("click", function () {
+      try {
+        var markdown = buildHandoffMockMarkdown();
+        var blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = "26-12-30 Entrega de guardia.md";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+        showToast("Nota guardada: Evoluciones/26-12-30 Entrega de guardia.md (descargada en el mockup).");
+      } catch (e) {
+        showToast("No se pudo descargar la nota en el mockup.");
+      }
+    });
+  }
+  initHandoffFontSelect();
+  var handoffFullBtn = $("handoffMockFull");
+  if (handoffFullBtn) {
+    handoffFullBtn.addEventListener("click", function () {
+      var rotated = handoffMockEl.classList.toggle("is-rotated");
+      handoffFullBtn.textContent = rotated ? "Normal" : "Ampliar";
+      refreshHmLayout();
+      setTimeout(refreshHmLayout, 40);
+      setTimeout(refreshHmLayout, 380);
+    });
+  }
+  window.addEventListener("resize", function () {
+    if (!handoffMockEl || handoffMockEl.hidden) return;
+    if (handoffMockEl.classList.contains("is-rotated") && window.innerWidth > window.innerHeight) {
+      handoffMockEl.classList.remove("is-rotated");
+      if (handoffFullBtn) handoffFullBtn.textContent = "Ampliar";
+    }
+    refreshHmLayout();
+  });
 
   var MOCK_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"];
   var MOCK_TEMPLATES = ["Clínica Médica — Formato Martín", "Terapia Intensiva (UTI)", "Guardia — SOAP conciso"];

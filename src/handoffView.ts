@@ -17,9 +17,10 @@ export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 
 type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "planes";
 
-const FONT_SCALES = [1, 1.2, 1.4];
-const FONT_SCALE_LABELS = ["normal", "grande", "máxima"];
-const FONT_SCALE_KEY = "evolucion-handoff-font-scale";
+const FONT_SIZES = [7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
+const FONT_SIZE_KEY = "evolucion-handoff-font-size";
+const FONT_SIZE_DEFAULT = 11;
+const COL_WIDTHS_KEY = "evolucion-handoff-col-widths";
 
 const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
   { key: "afiliacion", label: "Datos de afiliación", title: "Datos de afiliación" },
@@ -142,10 +143,11 @@ export class HandoffView extends ItemView {
   private copyBtn!: HTMLButtonElement;
   private waBtn!: HTMLButtonElement;
   private noteBtn!: HTMLButtonElement;
-  private fontBtn!: HTMLButtonElement;
+  private fontSelect!: HTMLSelectElement;
   private fullscreenBtn!: HTMLButtonElement;
   private rotateBtn!: HTMLButtonElement;
-  private fontScaleIndex = 0;
+  private customCols = false;
+  private colWidths: number[] | null = null;
   private beds: BedRecord[] = [];
   private rows = new Map<string, RowRefs>();
   private saveTimer: number | null = null;
@@ -281,21 +283,41 @@ export class HandoffView extends ItemView {
       icon: "file-text",
       title: "Guardar la entrega como nota en la carpeta de evoluciones",
     });
-    this.fontBtn = makeButton(actions, {
-      text: "Aa",
-      icon: "",
-      title: "Tamaño de letra",
+    this.fontSelect = actions.createEl("select", {
+      cls: "evolucion-handoff-fontselect",
+      attr: {
+        "aria-label": "Tamaño de letra (px)",
+        title: "Tamaño de letra en píxeles",
+      },
     });
-    this.fontBtn.addClass("evolucion-handoff-font-btn", "evolucion-handoff-iconbtn");
+    for (const size of FONT_SIZES) {
+      this.fontSelect.createEl("option", { text: String(size), attr: { value: String(size) } });
+    }
+    let initialSize = FONT_SIZE_DEFAULT;
     try {
-      const stored = Number(window.localStorage.getItem(FONT_SCALE_KEY));
-      if (Number.isFinite(stored) && stored >= 0 && stored < FONT_SCALES.length) {
-        this.fontScaleIndex = Math.floor(stored);
+      const stored = Number(window.localStorage.getItem(FONT_SIZE_KEY));
+      if (Number.isFinite(stored) && stored >= FONT_SIZES[0] && stored <= FONT_SIZES[FONT_SIZES.length - 1]) {
+        initialSize = stored;
       }
     } catch {
-      this.fontScaleIndex = 0;
+      initialSize = FONT_SIZE_DEFAULT;
     }
-    this.applyFontScale();
+    this.fontSelect.value = String(initialSize);
+    this.applyFontSize(initialSize);
+    try {
+      const storedCols = JSON.parse(window.localStorage.getItem(COL_WIDTHS_KEY) ?? "null");
+      if (
+        Array.isArray(storedCols) &&
+        storedCols.length === 4 &&
+        storedCols.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 30)
+      ) {
+        this.colWidths = storedCols as number[];
+        this.customCols = true;
+      }
+    } catch {
+      this.colWidths = null;
+      this.customCols = false;
+    }
 
     this.statusEl = shell.createDiv({ cls: "evolucion-handoff-status" });
 
@@ -304,9 +326,23 @@ export class HandoffView extends ItemView {
     const headRow = this.listEl.createDiv({
       cls: "evolucion-handoff-row evolucion-handoff-head",
     });
-    headRow.createDiv({ cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" });
+    const headCells: HTMLElement[] = [];
+    headCells.push(
+      headRow.createDiv({ cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" }),
+    );
     for (const column of COLUMNS) {
-      headRow.createDiv({ cls: "evolucion-handoff-th", text: column.label });
+      headCells.push(headRow.createDiv({ cls: "evolucion-handoff-th", text: column.label }));
+    }
+    for (let index = 0; index < 4; index++) {
+      const handle = headCells[index].createDiv({
+        cls: "evolucion-handoff-resizer",
+        attr: {
+          title: "Arrastrá para cambiar el ancho de la columna (doble toque: restablecer)",
+          "aria-label": "Cambiar ancho de columna",
+          "data-col": String(index),
+        },
+      });
+      this.setupResizer(handle, index);
     }
 
     this.registerDomEvent(this.filterEl, "input", () => this.applyFilter());
@@ -316,8 +352,16 @@ export class HandoffView extends ItemView {
     this.registerDomEvent(this.refreshBtn, "click", () => {
       void this.reload();
     });
-    this.registerDomEvent(this.fontBtn, "click", () => {
-      this.cycleFontScale();
+    this.registerDomEvent(this.fontSelect, "change", () => {
+      const size = Number(this.fontSelect.value);
+      const next = Number.isFinite(size) ? size : FONT_SIZE_DEFAULT;
+      this.applyFontSize(next);
+      try {
+        window.localStorage.setItem(FONT_SIZE_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      this.resizeAllCells();
     });
     this.registerDomEvent(this.copyBtn, "click", () => {
       void this.copy();
@@ -346,23 +390,88 @@ export class HandoffView extends ItemView {
     });
   }
 
-  private applyFontScale(): void {
-    const scale = FONT_SCALES[this.fontScaleIndex] ?? 1;
-    this.shellEl?.style.setProperty("--evolucion-handoff-scale", String(scale));
-    const label = FONT_SCALE_LABELS[this.fontScaleIndex] ?? "normal";
-    this.fontBtn?.setAttribute("title", `Tamaño de letra: ${label} (clic para cambiar)`);
-    this.fontBtn?.setAttribute("aria-label", `Tamaño de letra: ${label}`);
+  private applyFontSize(size: number): void {
+    this.shellEl?.style.setProperty("--evolucion-handoff-fs", `${size}px`);
   }
 
-  private cycleFontScale(): void {
-    this.fontScaleIndex = (this.fontScaleIndex + 1) % FONT_SCALES.length;
-    this.applyFontScale();
+  /** Auto column widths for Cama + first 3 variable columns (the 4th fills the rest). */
+  private autoColumns(): number[] {
+    const scroll = this.listEl?.parentElement;
+    const avail = scroll && scroll.clientWidth > 0 ? scroll.clientWidth - 2 : 396;
+    const compact = avail <= 640;
+    const cama = compact ? 44 : 100;
+    const minOther = compact ? 58 : 90;
+    const each = Math.max(minOther, Math.floor((avail - cama) / 4));
+    return [cama, each, each, each];
+  }
+
+  private applyColumns(widths: number[] | null): void {
+    if (!this.shellEl || !this.listEl) return;
+    const w = widths ?? this.autoColumns();
+    this.colWidths = widths;
+    this.shellEl.style.setProperty(
+      "--evolucion-handoff-cols",
+      `${Math.round(w[0])}px ${Math.round(w[1])}px ${Math.round(w[2])}px ${Math.round(w[3])}px`,
+    );
+    const minLast = 70;
+    this.listEl.style.minWidth = `${Math.round(w[0] + w[1] + w[2] + w[3] + minLast)}px`;
+  }
+
+  private saveColumns(): void {
     try {
-      window.localStorage.setItem(FONT_SCALE_KEY, String(this.fontScaleIndex));
+      if (this.customCols && this.colWidths) {
+        window.localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(this.colWidths));
+      } else {
+        window.localStorage.removeItem(COL_WIDTHS_KEY);
+      }
     } catch {
       // ignore
     }
+  }
+
+  private resetColumns(): void {
+    this.customCols = false;
+    this.colWidths = null;
+    this.saveColumns();
+    this.applyColumns(null);
     this.resizeAllCells();
+  }
+
+  private setupResizer(handle: HTMLElement, index: number): void {
+    handle.addEventListener("pointerdown", (event: PointerEvent) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        handle.setPointerCapture(event.pointerId);
+      } catch {
+        // ignore
+      }
+      const base = (this.colWidths ?? this.autoColumns()).slice();
+      const startX = event.clientX;
+      const startWidth = base[index];
+      const min = index === 0 ? 34 : 58;
+      const move = (ev: PointerEvent): void => {
+        const next = base.slice();
+        next[index] = Math.max(min, Math.round(startWidth + (ev.clientX - startX)));
+        this.customCols = true;
+        this.applyColumns(next);
+        this.resizeAllCells();
+      };
+      const end = (): void => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", end);
+        handle.removeEventListener("pointercancel", end);
+        this.saveColumns();
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", end);
+      handle.addEventListener("pointercancel", end);
+    });
+    handle.addEventListener("dblclick", (event) => {
+      event.preventDefault();
+      this.resetColumns();
+    });
   }
 
   private setStatus(message: string, isError = false): void {
@@ -379,7 +488,6 @@ export class HandoffView extends ItemView {
       this.copyBtn,
       this.waBtn,
       this.noteBtn,
-      this.fontBtn,
     ]) {
       if (btn) btn.disabled = busy;
     }
@@ -453,6 +561,7 @@ export class HandoffView extends ItemView {
   }
 
   private resizeAllCells(): void {
+    if (!this.customCols) this.applyColumns(null);
     for (const refs of this.rows.values()) {
       for (const key of Object.keys(refs.cells) as HandoffCellKey[]) {
         resizeArea(refs.cells[key]);
