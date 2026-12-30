@@ -436,6 +436,10 @@ export function providerIdFor(baseUrl: string): string {
 export interface EvolutionExtrasInput {
   recorrida?: string;
   pendientes?: Array<{ text?: string; done?: boolean }>;
+  /** false = el usuario ocultó la recorrida de la evolución (por defecto true). */
+  includeRecorrida?: boolean;
+  /** false = el usuario ocultó los pendientes hechos de la evolución/entrega (por defecto true). */
+  includePendientes?: boolean;
 }
 
 /**
@@ -445,11 +449,13 @@ export interface EvolutionExtrasInput {
 export function buildEvoExtrasBlock(extras?: EvolutionExtrasInput | null): string {
   if (!extras) return "";
   const blocks: string[] = [];
-  const recorrida = (extras.recorrida ?? "").trim();
+  const recorrida = extras.includeRecorrida === false ? "" : (extras.recorrida ?? "").trim();
   if (recorrida) blocks.push(`RECORRIDA\n${recorrida}`);
-  const done = (extras.pendientes ?? [])
-    .filter((item) => item && item.done && (item.text ?? "").trim())
-    .map((item) => `- ${(item.text ?? "").trim().replace(/^[-*•]\s+/, "")}`);
+  const done = extras.includePendientes === false
+    ? []
+    : (extras.pendientes ?? [])
+        .filter((item) => item && item.done && (item.text ?? "").trim())
+        .map((item) => `- ${(item.text ?? "").trim().replace(/^[-*•]\s+/, "")}`);
   if (done.length) blocks.push(`PENDIENTES REALIZADOS\n${done.join("\n")}`);
   return blocks.join("\n\n");
 }

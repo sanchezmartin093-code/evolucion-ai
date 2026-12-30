@@ -58,6 +58,20 @@ describe("evolution extras (recorrida + done pendientes)", () => {
     );
   });
 
+  it("respects per-bed include flags for the recorrida and done pendientes", () => {
+    const base = {
+      recorrida: "Ronda: estable.",
+      pendientes: [{ text: "Solicitar eco", done: true }],
+    };
+    expect(buildEvoExtrasBlock({ ...base, includeRecorrida: false })).toBe(
+      "PENDIENTES REALIZADOS\n- Solicitar eco",
+    );
+    expect(buildEvoExtrasBlock({ ...base, includePendientes: false })).toBe("RECORRIDA\nRonda: estable.");
+    expect(
+      buildEvoExtrasBlock({ ...base, includeRecorrida: false, includePendientes: false }),
+    ).toBe("");
+  });
+
   it("appends the block after the EVO and removes it without leaving trailing blank lines", () => {
     const block = buildEvoExtrasBlock({ recorrida: "Ronda: sigue estable." });
     const withBlock = appendEvoExtras("- EVOLUCIÓN BASE  ", block);

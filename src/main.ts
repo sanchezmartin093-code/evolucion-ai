@@ -22,9 +22,11 @@ import type { PendingImage } from "./images";
 import type { BedRecord } from "./draft";
 import type { GuardianReport } from "./guardians";
 import {
+  buildDonePendingHandoffBlock,
   buildHandoffSystemPrompt,
   buildHandoffUserPrompt,
   handoffSignature,
+  joinHandoffPlanes,
   parseHandoffResponse,
   type HandoffData,
 } from "./handoff";
@@ -454,6 +456,13 @@ export default class EvolucionPlugin extends Plugin {
   async generateHandoff(bed: BedRecord): Promise<HandoffData> {
     const today = new Date();
     const template = this.templateFor(bed.templateId);
+    // No mandamos el bloque administrado de EVO (recorrida/pendientes) al modelo de la entrega:
+    // los pendientes hechos se anexan determinísticamente a Planes.
+    const evoBlock = bed.evoExtras ?? "";
+    const evoForPrompt =
+      evoBlock && bed.columns.evolucion.endsWith(evoBlock)
+        ? bed.columns.evolucion.slice(0, -evoBlock.length).replace(/\s+$/, "")
+        : bed.columns.evolucion;
     const raw = await this.chatFn()(
       [
         { role: "system", content: buildHandoffSystemPrompt() },
@@ -463,7 +472,7 @@ export default class EvolucionPlugin extends Plugin {
             bedName: bed.name,
             patient: bed.patient,
             sourceText: bed.input,
-            columns: bed.columns,
+            columns: { ...bed.columns, evolucion: evoForPrompt },
             templateName: template.name,
             today,
           }),
@@ -477,8 +486,12 @@ export default class EvolucionPlugin extends Plugin {
       patient: bed.patient,
       columns: bed.columns,
     });
+    const pendingBlock =
+      bed.includePendientes === false ? "" : buildDonePendingHandoffBlock(bed.pendientes);
     return {
       ...parsed,
+      planes: joinHandoffPlanes(parsed.planes, pendingBlock),
+      pendingBlock,
       updatedAt: Date.now(),
       sourceSig: handoffSignature(bed),
     };

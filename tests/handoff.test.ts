@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildDonePendingHandoffBlock,
   buildHandoffMarkdown,
   buildHandoffPlainText,
   buildHandoffDocx,
@@ -12,8 +13,10 @@ import {
   formatAfiliacion,
   formatDatedLine,
   handoffSignature,
+  joinHandoffPlanes,
   parseFlexibleDate,
   parseHandoffResponse,
+  syncHandoffPendingBlock,
 } from "../src/handoff";
 
 const TODAY = new Date(2026, 11, 30);
@@ -357,5 +360,51 @@ describe("encabezado de la tabla de entrega", () => {
     expect(view).not.toContain('"evolucion-handoff-row evolucion-handoff-head"');
     expect(css).toMatch(/\.evolucion-handoff-head \{[^}]*display: flex/);
     expect(css).not.toMatch(/\.evolucion-handoff-row\.evolucion-handoff-head/);
+  });
+});
+
+describe("pendientes hechos en la columna Planes de la Entrega", () => {
+  it("arma el bloque solo con pendientes hechos, en mayúsculas y con viñetas", () => {
+    expect(buildDonePendingHandoffBlock()).toBe("");
+    expect(
+      buildDonePendingHandoffBlock([
+        { text: "Solicitar ecografía abdominal", done: true },
+        { text: "Interconsulta cardiología", done: false },
+        { text: "  - Controlar laboratorio ", done: true },
+        { text: "   ", done: true },
+      ]),
+    ).toBe("- PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA ABDOMINAL\n- CONTROLAR LABORATORIO");
+  });
+
+  it("une Planes con el bloque reemplazando SIN DATOS cuando hace falta", () => {
+    const block = "- PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA";
+    expect(joinHandoffPlanes("SIN DATOS", block)).toBe(block);
+    expect(joinHandoffPlanes("", block)).toBe(block);
+    expect(joinHandoffPlanes("- CONTROL DE FOCO", block)).toBe(
+      "- CONTROL DE FOCO\n- PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA",
+    );
+    expect(joinHandoffPlanes("SIN DATOS", "")).toBe("SIN DATOS");
+    expect(joinHandoffPlanes("- CONTROL DE FOCO", "")).toBe("- CONTROL DE FOCO");
+  });
+
+  it("sincroniza el bloque administrado sin duplicar y respeta ediciones manuales", () => {
+    const first = "- PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA";
+    const second = "- PENDIENTES REALIZADOS\n- INTERCONSULTA CARDIOLOGÍA";
+    const start = joinHandoffPlanes("- CONTROL DE FOCO", first);
+    const updated = syncHandoffPendingBlock(start, first, second);
+    expect(updated.changed).toBe(true);
+    expect(updated.planes).toBe("- CONTROL DE FOCO\n" + second);
+    expect(updated.block).toBe(second);
+    const removed = syncHandoffPendingBlock(updated.planes, second, "");
+    expect(removed.planes).toBe("- CONTROL DE FOCO");
+    expect(removed.block).toBe("");
+    const unchanged = syncHandoffPendingBlock(start, first, first);
+    expect(unchanged.changed).toBe(false);
+    // Manual edit inside the block: leave the user's text untouched.
+    const edited = "- CONTROL DE FOCO\n- PENDIENTES REALIZADOS\n- TEXTO EDITADO A MANO";
+    const kept = syncHandoffPendingBlock(edited, first, second);
+    expect(kept.changed).toBe(false);
+    expect(kept.planes).toBe(edited);
+    expect(kept.block).toBe(first);
   });
 });

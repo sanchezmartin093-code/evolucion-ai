@@ -146,6 +146,8 @@ export class EvolucionView extends ItemView {
   private pendingInputEl!: HTMLInputElement;
   private pendingEmptyEl!: HTMLElement;
   private pendingCountEl!: HTMLElement;
+  private recorridaToggleBtn!: HTMLButtonElement;
+  private pendientesToggleBtn!: HTMLButtonElement;
   private skipPlainSync = false;
   private barHandoffBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
@@ -486,6 +488,22 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.pendingInputEl.closest("form")!, "submit", (event) => {
       event.preventDefault();
       this.addPending();
+    });
+    this.registerDomEvent(this.recorridaToggleBtn, "click", () => {
+      const bed = this.activeBed();
+      if (!bed) return;
+      bed.includeRecorrida = bed.includeRecorrida === false;
+      this.updateExtrasToggles();
+      this.syncEvoExtras();
+      this.scheduleDraftSave();
+    });
+    this.registerDomEvent(this.pendientesToggleBtn, "click", () => {
+      const bed = this.activeBed();
+      if (!bed) return;
+      bed.includePendientes = bed.includePendientes === false;
+      this.updateExtrasToggles();
+      this.syncEvoExtras();
+      this.scheduleDraftSave();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
       void this.copyPlain();
@@ -1344,6 +1362,7 @@ export class EvolucionView extends ItemView {
     this.updateTokenChip();
     this.updateChecklist();
     this.renderPending();
+    this.updateExtrasToggles();
     this.scheduleAutosize();
   }
 
@@ -1479,6 +1498,8 @@ export class EvolucionView extends ItemView {
     bed.recorrida = "";
     bed.pendientes = [];
     bed.evoExtras = "";
+    bed.includeRecorrida = true;
+    bed.includePendientes = true;
     this.images = [];
     this.bedsWithImages.delete(bed.id);
     this.pendingIds.delete(bed.id);
@@ -1503,6 +1524,7 @@ export class EvolucionView extends ItemView {
     this.updateChecklist();
     this.updateEmptyState();
     this.renderPending();
+    this.updateExtrasToggles();
     new Notice(tf("Cama limpia: {name}.", { name: bed.name }), 3500);
   }
 
@@ -1586,7 +1608,12 @@ export class EvolucionView extends ItemView {
       attr: { "aria-label": tr("Recorrida") },
     });
     const recHead = rec.createDiv({ cls: "evolucion-pane-head" });
-    recHead.createDiv({ cls: "evolucion-pane-title", text: tr("RECORRIDA") });
+    const recTop = recHead.createDiv({ cls: "evolucion-pane-top" });
+    recTop.createDiv({ cls: "evolucion-pane-title", text: tr("RECORRIDA") });
+    this.recorridaToggleBtn = recTop.createEl("button", {
+      cls: "evolucion-pane-toggle",
+      attr: { type: "button" },
+    });
     recHead.createDiv({
       cls: "evolucion-pane-hint",
       text: tr("Decisiones de la recorrida médica para esta cama."),
@@ -1605,7 +1632,12 @@ export class EvolucionView extends ItemView {
       attr: { "aria-label": tr("Pendientes") },
     });
     const pendHead = pend.createDiv({ cls: "evolucion-pane-head" });
-    pendHead.createDiv({ cls: "evolucion-pane-title", text: tr("Pendientes") });
+    const pendTop = pendHead.createDiv({ cls: "evolucion-pane-top" });
+    pendTop.createDiv({ cls: "evolucion-pane-title", text: tr("Pendientes") });
+    this.pendientesToggleBtn = pendTop.createEl("button", {
+      cls: "evolucion-pane-toggle",
+      attr: { type: "button" },
+    });
     pendHead.createDiv({
       cls: "evolucion-pane-hint",
       text: tr("Agregá pendientes y marcá cada uno cuando esté hecho."),
@@ -1757,6 +1789,29 @@ export class EvolucionView extends ItemView {
     );
   }
 
+  private updateExtrasToggles(): void {
+    const bed = this.activeBed();
+    if (!bed) return;
+    const recOn = bed.includeRecorrida !== false;
+    const pendOn = bed.includePendientes !== false;
+    if (this.recorridaToggleBtn) {
+      this.recorridaToggleBtn.setText(recOn ? tr("Incluir en EVO ✓") : tr("Oculto en EVO"));
+      this.recorridaToggleBtn.setAttribute("aria-pressed", recOn ? "true" : "false");
+      this.recorridaToggleBtn.setAttribute(
+        "title",
+        tr("Incluir u ocultar la recorrida en la evolución"),
+      );
+    }
+    if (this.pendientesToggleBtn) {
+      this.pendientesToggleBtn.setText(pendOn ? tr("Incluir en EVO ✓") : tr("Oculto en EVO"));
+      this.pendientesToggleBtn.setAttribute("aria-pressed", pendOn ? "true" : "false");
+      this.pendientesToggleBtn.setAttribute(
+        "title",
+        tr("Incluir u ocultar los pendientes hechos en la evolución y en la entrega"),
+      );
+    }
+  }
+
   /**
    * Mantiene la EVO (evolución del día) sincronizada con la recorrida y los pendientes hechos.
    * Solo reemplaza el bloque administrado al final; si el usuario editó ese bloque a mano, no lo pisa.
@@ -1772,10 +1827,7 @@ export class EvolucionView extends ItemView {
       if (!current.endsWith(oldBlock)) return;
       base = current.slice(0, current.length - oldBlock.length).replace(/\s+$/, "");
     }
-    const block = buildEvoExtrasBlock({
-      recorrida: bed.recorrida ?? "",
-      pendientes: bed.pendientes ?? [],
-    });
+    const block = buildEvoExtrasBlock(bed);
     if (!base) {
       bed.evoExtras = "";
       return;
@@ -2454,10 +2506,7 @@ export class EvolucionView extends ItemView {
     try {
       const template = this.activeTemplate();
       const activeBefore = this.activeBed();
-      const extras = {
-        recorrida: activeBefore?.recorrida ?? "",
-        pendientes: activeBefore?.pendientes ?? [],
-      };
+      const extras = activeBefore;
       const extrasBlock = buildEvoExtrasBlock(extras);
       const result = await this.plugin.runPipeline(
         text,
@@ -2552,10 +2601,7 @@ export class EvolucionView extends ItemView {
         if (this.stopRequested) break;
         this.setStatus(tf("Procesando {bed} ({i}/{total})…", { bed: bedChipLabel(bed), i: index, total: targets.length }));
         try {
-          const extras = {
-            recorrida: bed.recorrida ?? "",
-            pendientes: bed.pendientes ?? [],
-          };
+          const extras = bed;
           const extrasBlock = buildEvoExtrasBlock(extras);
           const result = await this.plugin.runPipeline(
             bed.input,
@@ -2620,9 +2666,7 @@ export class EvolucionView extends ItemView {
     this.showRaw(null);
     try {
       const activeBed = this.activeBed();
-      const evoBlock = activeBed
-        ? buildEvoExtrasBlock({ recorrida: activeBed.recorrida ?? "", pendientes: activeBed.pendientes ?? [] })
-        : "";
+      const evoBlock = activeBed ? buildEvoExtrasBlock(activeBed) : "";
       for (const key of keys) {
         const box = this.boxes.get(key);
         if (!box) continue;

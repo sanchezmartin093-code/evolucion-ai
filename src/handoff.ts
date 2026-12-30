@@ -12,6 +12,8 @@ export interface HandoffData {
   planes: string;
   updatedAt: number;
   sourceSig?: string;
+  /** Último bloque de pendientes hechos anexado a planes, para reemplazarlo sin duplicar. */
+  pendingBlock?: string;
 }
 
 export interface HandoffFields {
@@ -358,6 +360,43 @@ export function buildHandoffMarkdown(rows: HandoffRowText[], date: Date): string
 }
 
 /** Fingerprint of the data used to build a handoff row; changes when the bed changes. */
+/** Bloque determinístico con los pendientes hechos para la columna Planes de la Entrega. */
+export function buildDonePendingHandoffBlock(
+  pendientes?: Array<{ text?: string; done?: boolean }>,
+): string {
+  const done = (pendientes ?? [])
+    .filter((item) => item && item.done && (item.text ?? "").trim())
+    .map((item) => `- ${normalizeColumn(item.text ?? "").replace(/^[-*•]\s+/, "")}`);
+  if (!done.length) return "";
+  return `- PENDIENTES REALIZADOS\n${done.join("\n")}`;
+}
+
+/** Une el contenido base de Planes con el bloque de pendientes hechos (SIN DATOS si queda vacío). */
+export function joinHandoffPlanes(base: string, block: string): string {
+  const cleanBase = (base ?? "").trimEnd();
+  const cleanBlock = (block ?? "").trim();
+  const hasBase = Boolean(cleanBase) && cleanBase !== SIN_DATOS;
+  if (!cleanBlock) return hasBase ? cleanBase : SIN_DATOS;
+  return hasBase ? `${cleanBase}\n${cleanBlock}` : cleanBlock;
+}
+
+/** Reemplaza el bloque administrado de pendientes en Planes; si el usuario lo editó a mano, no lo toca. */
+export function syncHandoffPendingBlock(
+  planes: string,
+  previousBlock: string,
+  nextBlock: string,
+): { planes: string; block: string; changed: boolean } {
+  const prev = (previousBlock ?? "").trim();
+  let base = planes ?? "";
+  if (prev) {
+    if (!base.endsWith(prev)) return { planes, block: prev, changed: false };
+    base = base.slice(0, base.length - prev.length).replace(/\s+$/, "");
+  }
+  const next = (nextBlock ?? "").trim();
+  const joined = joinHandoffPlanes(base, next);
+  return { planes: joined, block: next, changed: joined !== planes || prev !== next };
+}
+
 export function handoffSignature(source: {
   input: string;
   patient: string;

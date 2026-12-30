@@ -1018,6 +1018,81 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#plainText")).not.toHaveValue(/SOLICITAR ECOGRAFÍA ABDOMINAL/);
   });
 
+  test("Incluir/ocultar recorrida y pendientes en la EVO, y pendientes hechos en la Entrega", async ({ page }) => {
+    const openExtra = async (tab: "recorrida" | "pendientes" | "entrada"): Promise<void> => {
+      if (isMobile(page)) await showTab(page, tab);
+    };
+    const evo = page.locator('.evolucion-col[data-column="evolucion"] .evolucion-col-text');
+    const evoText = async (): Promise<string> => evo.inputValue();
+
+    await openExtra("recorrida");
+    await page.locator("#recorrida").fill("Ronda: agregar enoxaparina.");
+    await expect(page.locator("#recorridaToggle")).toHaveText("Incluir en EVO ✓");
+    await expect(page.locator("#recorridaToggle")).toHaveAttribute("aria-pressed", "true");
+    await openExtra("pendientes");
+    await page.locator("#pendingInput").fill("Solicitar ecografía abdominal");
+    await page.locator("#pendingAdd").click();
+    await page.locator("#pendingInput").fill("Pendiente sin hacer XYZ");
+    await page.locator("#pendingInput").press("Enter");
+    await page.locator("#pendingList .evolucion-pending-check").first().click();
+    await expect(page.locator("#pendientesToggle")).toHaveText("Incluir en EVO ✓");
+    await expect(page.locator("#pendientesToggle")).toHaveAttribute("aria-pressed", "true");
+
+    await openExtra("entrada");
+    await processActive(page);
+    await expect.poll(evoText).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
+    await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
+    expect(await evoText()).not.toContain("Pendiente sin hacer XYZ");
+
+    // Hide the recorrida from the EVO: only the pending block stays.
+    await openExtra("recorrida");
+    await page.locator("#recorridaToggle").click();
+    await expect(page.locator("#recorridaToggle")).toHaveText("Oculto en EVO");
+    await expect(page.locator("#recorridaToggle")).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(evoText).not.toContain("RECORRIDA");
+    await expect.poll(evoText).not.toContain("agregar enoxaparina");
+    await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
+
+    // Hide done pendientes: the EVO block disappears completely, but the tags remain local.
+    await openExtra("pendientes");
+    await page.locator("#pendientesToggle").click();
+    await expect(page.locator("#pendientesToggle")).toHaveText("Oculto en EVO");
+    await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
+    await expect.poll(evoText).not.toMatch(/Solicitar ecografía abdominal/);
+    await expect(page.locator("#pendingList .evolucion-pending-tag")).toHaveCount(2);
+
+    // Show both again: blocks come back without duplicating.
+    await page.locator("#pendientesToggle").click();
+    await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
+    await openExtra("recorrida");
+    await page.locator("#recorridaToggle").click();
+    await expect.poll(evoText).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
+    const restored = await evoText();
+    expect((restored.match(/RECORRIDA/g) || []).length).toBe(1);
+    expect((restored.match(/PENDIENTES REALIZADOS/g) || []).length).toBe(1);
+
+    // Complete plain text follows the same flags.
+    await showTab(page, "todo");
+    await expect(page.locator("#plainText")).toHaveValue(/RECORRIDA\nRONDA: AGREGAR ENOXAPARINA\./);
+    await expect(page.locator("#plainText")).toHaveValue(/PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA ABDOMINAL/);
+    await expect(page.locator("#plainText")).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
+
+    // Handoff: done pendientes show in Planes; undone ones do not.
+    await openHandoff(page);
+    const firstRow = page.locator(".hm-row").first();
+    const planesCell = firstRow.locator(".hm-cell").nth(3);
+    await expect(planesCell).toHaveValue(/PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA ABDOMINAL/);
+    await expect(planesCell).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
+    await expect(planesCell).not.toHaveValue(/RONDA: AGREGAR ENOXAPARINA/);
+    // The toggle also hides them from the handoff.
+    await page.locator("#handoffMockBack").click();
+    await openExtra("pendientes");
+    await page.locator("#pendientesToggle").click();
+    await openHandoff(page);
+    await expect(page.locator(".hm-row").first().locator(".hm-cell").nth(3)).not.toHaveValue(/PENDIENTES REALIZADOS/);
+    await expect(page.locator(".hm-row").first().locator(".hm-cell").nth(3)).not.toHaveValue(/SOLICITAR ECOGRAFÍA/);
+  });
+
   test("Recorrida y Pendientes: notas y tags por cama con hecho/no hecho", async ({ page }) => {
     const openExtra = async (tab: "recorrida" | "pendientes"): Promise<void> => {
       if (isMobile(page)) await showTab(page, tab);

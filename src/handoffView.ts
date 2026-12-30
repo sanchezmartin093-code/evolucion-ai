@@ -3,11 +3,14 @@ import type EvolucionPlugin from "./main";
 import type { BedRecord } from "./draft";
 import { listBeds, saveBed } from "./draft";
 import {
+  buildDonePendingHandoffBlock,
   buildHandoffMarkdown,
   buildHandoffPlainText,
   buildHandoffDocx,
   fallbackHandoff,
   handoffSignature,
+  joinHandoffPlanes,
+  syncHandoffPendingBlock,
   type HandoffData,
   type HandoffRowText,
 } from "./handoff";
@@ -59,11 +62,14 @@ function isOutdated(bed: BedRecord): boolean {
 
 function rowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | "sourceSig"> {
   if (bed.handoff) return bed.handoff;
-  return fallbackHandoff({
+  const base = fallbackHandoff({
     box: bed.name,
     patient: bed.patient,
     columns: bed.columns,
   });
+  const block =
+    bed.includePendientes === false ? "" : buildDonePendingHandoffBlock(bed.pendientes);
+  return { ...base, planes: joinHandoffPlanes(base.planes, block) };
 }
 
 function resizeArea(area: HTMLTextAreaElement): void {
@@ -677,6 +683,20 @@ export class HandoffView extends ItemView {
       // best effort
     }
     this.beds = await listBeds();
+    // Mantiene los pendientes hechos sincronizados en la columna Planes de la entrega.
+    for (const bed of this.beds) {
+      if (!bed.handoff) continue;
+      const block =
+        bed.includePendientes === false ? "" : buildDonePendingHandoffBlock(bed.pendientes);
+      const synced = syncHandoffPendingBlock(
+        bed.handoff.planes,
+        bed.handoff.pendingBlock ?? "",
+        block,
+      );
+      if (!synced.changed) continue;
+      bed.handoff = { ...bed.handoff, planes: synced.planes, pendingBlock: synced.block };
+      await saveBed(bed);
+    }
     this.setCollapsed(false);
     this.renderRows();
     if (this.dateEl) this.dateEl.setText(tf("HOY {date}", { date: formatDayLabel(new Date()) }));
@@ -823,6 +843,11 @@ export class HandoffView extends ItemView {
     const refs = this.rows.get(bed.id);
     if (!refs) return;
     const previous = bed.handoff;
+    const currentBlock =
+      bed.includePendientes === false ? "" : buildDonePendingHandoffBlock(bed.pendientes);
+    const pendingBlock =
+      previous?.pendingBlock ??
+      (currentBlock && refs.cells.planes.value.endsWith(currentBlock) ? currentBlock : "");
     const next: HandoffData = {
       afiliacion: refs.cells.afiliacion.value,
       diagnosticos: refs.cells.diagnosticos.value,
@@ -830,6 +855,7 @@ export class HandoffView extends ItemView {
       planes: refs.cells.planes.value,
       updatedAt: Date.now(),
       sourceSig: previous?.sourceSig ?? handoffSignature(bed),
+      pendingBlock,
     };
     bed.handoff = next;
     this.queueSave(bed);

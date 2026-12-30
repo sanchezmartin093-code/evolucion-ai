@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0 — 2026-12-30
+
+### Added
+- **Include/hide button per pane** in Recorrida and Pendientes: **Incluir en EVO ✓ / Oculto en EVO** (`aria-pressed`) hides or shows only that block in the EVO (and the complete plain text / note / exports) without deleting the notes or tags. Per-bed flags `includeRecorrida` / `includePendientes` default to true and persist in local drafts.
+- **Done pendientes in the handoff (Entrega de guardia)**: the **Planes** column now includes a deterministic `- PENDIENTES REALIZADOS` block with the pendientes marked done (uppercase bullets). Synced live when the handoff reloads or is generated, replaced without duplication (`HandoffData.pendingBlock`), hidden by the same Pendientes toggle, and never sent to the handoff model prompt. Undone pendientes and the Recorrida text are not added to Planes.
+- Shared handoff helpers `buildDonePendingHandoffBlock`, `joinHandoffPlanes`, `syncHandoffPendingBlock` with unit tests; `buildEvoExtrasBlock` now respects the include flags.
+
+### Changed
+- Mockup parity for both toggles and handoff Planes; E2E covers hide/show (no duplicates), plain-text propagation, and handoff inclusion/exclusion. Docs updated (README EN/ES, WORKFLOW, HANDOFF, DATA-AND-PRIVACY, DEVELOPMENT, PRIVACY, FAQ); versions bumped to 1.10.0.
+
 ## 1.9.0 — 2026-12-30
 
 ### Added

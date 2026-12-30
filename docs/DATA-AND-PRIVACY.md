@@ -5,7 +5,7 @@ This page summarizes what the plugin does with data; see [PRIVACY.md](../PRIVACY
 ## What stays on your device
 
 - **Vault notes and exports**: `Evoluciones/` (configurable): processed `.md` notes, handoff `.md`, `.docx`, `Exportadas/` JSON backups.
-- **Drafts**: IndexedDB database `evolucion-ai` on the device (text, patient label, columns, pending photos, and per-bed **Recorrida** notes and **Pendientes** tags with their done state). The Recorrida text and done pendientes are appended locally to the EVO column (hence to plain text, saved notes, and exports), but are not sent to the AI provider as prompt input.
+- **Drafts**: IndexedDB database `evolucion-ai` on the device (text, patient label, columns, pending photos, and per-bed **Recorrida** notes and **Pendientes** tags with their done state). The Recorrida text and done pendientes are appended locally to the EVO column (hence to plain text, saved notes, and exports) and done pendientes also to the handoff Planes column, but they are not sent to the AI provider as prompt input.
 - **Settings**: `data.json` in the plugin folder (provider URLs/models, templates selection, limits, UI language, focus/advanced mode, handoff font size and column widths, remote-consent host `remoteConsentHost`, usage counters, model cache). **No API keys.**
 - **API keys**: Obsidian SecretStorage (`evolucion-ai-key-<provider>`), excluded from `data.json` and Sync.
 - **No telemetry, no analytics, no ads, no plugin accounts, no self-update, no remote code loading.**

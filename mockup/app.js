@@ -203,9 +203,9 @@
   function evoExtrasBlock(bed) {
     if (!bed) return "";
     var blocks = [];
-    var recorrida = String(bed.recorrida || "").trim();
+    var recorrida = bed.includeRecorrida === false ? "" : String(bed.recorrida || "").trim();
     if (recorrida) blocks.push(T("RECORRIDA") + "\n" + recorrida);
-    var done = (Array.isArray(bed.pendientes) ? bed.pendientes : [])
+    var done = bed.includePendientes === false ? [] : (Array.isArray(bed.pendientes) ? bed.pendientes : [])
       .filter(function (item) { return item && item.done && String(item.text || "").trim(); })
       .map(function (item) { return "- " + String(item.text).trim().replace(/^[-*•]\s+/, ""); });
     if (done.length) blocks.push(T("PENDIENTES REALIZADOS") + "\n" + done.join("\n"));
@@ -257,6 +257,8 @@
       recorrida: "",
       pendientes: [],
       evoExtras: "",
+      includeRecorrida: true,
+      includePendientes: true,
       result: {
         diagnostico: b.fresh.diagnostico,
         evolucion: b.fresh.evolucion,
@@ -288,6 +290,8 @@
   var pendingInputEl = $("pendingInput");
   var pendingEmptyEl = $("pendingEmpty");
   var pendingCountEl = $("pendingCount");
+  var recorridaToggle = $("recorridaToggle");
+  var pendientesToggle = $("pendientesToggle");
   var plainEl = $("plainText");
   var checklistEl = $("checklist");
   var statusEl = $("status");
@@ -378,6 +382,38 @@
     toastEl.classList.add("show");
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2800);
+  }
+
+  function updateExtrasToggles() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    var recOn = bed.includeRecorrida !== false;
+    var pendOn = bed.includePendientes !== false;
+    if (recorridaToggle) {
+      recorridaToggle.textContent = recOn ? T("Incluir en EVO ✓") : T("Oculto en EVO");
+      recorridaToggle.setAttribute("aria-pressed", recOn ? "true" : "false");
+    }
+    if (pendientesToggle) {
+      pendientesToggle.textContent = pendOn ? T("Incluir en EVO ✓") : T("Oculto en EVO");
+      pendientesToggle.setAttribute("aria-pressed", pendOn ? "true" : "false");
+    }
+  }
+
+  function handoffPendingBlock(bed) {
+    if (!bed || bed.includePendientes === false) return "";
+    var done = (Array.isArray(bed.pendientes) ? bed.pendientes : [])
+      .filter(function (item) { return item && item.done && String(item.text || "").trim(); })
+      .map(function (item) { return "- " + String(item.text).trim().toUpperCase().replace(/^[-*•]\s+/, ""); });
+    if (!done.length) return "";
+    return "- " + T("PENDIENTES REALIZADOS") + "\n" + done.join("\n");
+  }
+
+  function joinHandoffPlanes(base, block) {
+    var cleanBase = String(base || "").trim();
+    var cleanBlock = String(block || "").trim();
+    var hasBase = Boolean(cleanBase) && cleanBase !== "SIN DATOS";
+    if (!cleanBlock) return hasBase ? cleanBase : "SIN DATOS";
+    return hasBase ? cleanBase + "\n" + cleanBlock : cleanBlock;
   }
 
   /* ---------- Etapas y pestañas ---------- */
@@ -900,6 +936,7 @@
     KEYS.forEach(function (key) { updateCounter(key); });
     syncEvoExtras();
     updatePlainText();
+    updateExtrasToggles();
     savedEl.style.display = bed.saved ? "" : "none";
     if (bed.saved) savedLinkEl.textContent = "Nota guardada: " + bed.saved;
     statusEl.textContent = "";
@@ -942,6 +979,8 @@
       recorrida: "",
       pendientes: [],
       evoExtras: "",
+      includeRecorrida: true,
+      includePendientes: true,
       result: { diagnostico: "", evolucion: "", plan: "" },
       processedSig: null
     });
@@ -1158,6 +1197,9 @@
     bed.recorrida = "";
     bed.pendientes = [];
     bed.evoExtras = "";
+    bed.includeRecorrida = true;
+    bed.includePendientes = true;
+    updateExtrasToggles();
     renderPendientes();
     thumbsEl.innerHTML = "";
     KEYS.forEach(function (key) { areaOf(key).value = ""; markCopied(key, false); });
@@ -1902,7 +1944,7 @@
           .join("\n"),
         diagnosticos: (result.diagnostico || "").trim() || "SIN DATOS",
         tratamiento: demo.tratamiento || "SIN DATOS",
-        planes: (result.plan || "").trim() || "SIN DATOS"
+        planes: joinHandoffPlanes((result.plan || "").trim() || "SIN DATOS", handoffPendingBlock(bed))
       };
       var row = document.createElement("tr");
       row.className = "hm-row";
@@ -2689,6 +2731,20 @@
   if (recorridaEl) recorridaEl.addEventListener("input", function () {
     var bed = beds[activeBed];
     if (bed) bed.recorrida = recorridaEl.value;
+    syncEvoExtras();
+  });
+  if (recorridaToggle) recorridaToggle.addEventListener("click", function () {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    bed.includeRecorrida = bed.includeRecorrida === false;
+    updateExtrasToggles();
+    syncEvoExtras();
+  });
+  if (pendientesToggle) pendientesToggle.addEventListener("click", function () {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    bed.includePendientes = bed.includePendientes === false;
+    updateExtrasToggles();
     syncEvoExtras();
   });
   var pendingForm = $("pendingForm");

@@ -663,6 +663,29 @@
     border-radius: 8px;
     background: var(--background-secondary);
   }
+  .evolucion-pane-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .evolucion-pane-toggle {
+    height: 28px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .evolucion-pane-toggle[aria-pressed="true"] {
+    color: var(--text-normal);
+    border-color: var(--interactive-accent);
+  }
   .evolucion-pane-head { display: flex; flex-direction: column; gap: 2px; }
   .evolucion-pane-title { font-size: 11.5px; font-weight: 600; letter-spacing: 0.03em; color: var(--text-normal); }
   .evolucion-pane-hint { font-size: 11px; color: var(--text-muted); }
@@ -1502,6 +1525,12 @@
     .evolucion-pending-check { width: 44px; height: 44px; }
     .evolucion-pending-check::before { width: 18px; height: 18px; }
     .evolucion-pending-remove { width: 44px; height: 44px; font-size: 18px; }
+    .evolucion-pane-toggle {
+      height: 44px;
+      padding: 0 12px;
+      font-size: 12px;
+    }
+
     .evolucion-feedback:has(> :not(.evolucion-hidden):not(:empty)) {
       padding: 6px 8px;
       border: 1px solid var(--background-modifier-border);
@@ -2213,14 +2242,20 @@
         <div class="evolucion-extra" id="extra">
           <section class="evolucion-pane evolucion-recorrida-pane" aria-label="Recorrida">
             <div class="evolucion-pane-head">
-              <div class="evolucion-pane-title">RECORRIDA</div>
+              <div class="evolucion-pane-top">
+                <div class="evolucion-pane-title">RECORRIDA</div>
+                <button type="button" class="evolucion-pane-toggle" id="recorridaToggle" aria-pressed="true" title="Incluir u ocultar la recorrida en la evolución">Incluir en EVO ✓</button>
+              </div>
               <div class="evolucion-pane-hint">Decisiones de la recorrida médica para esta cama.</div>
             </div>
             <textarea id="recorrida" class="evolucion-recorrida" spellcheck="false" aria-label="Recorrida médica" placeholder="Anotá lo que se decide en la recorrida: nuevos medicamentos, interconsultas, estudios solicitados…"></textarea>
           </section>
           <section class="evolucion-pane evolucion-pendientes-pane" aria-label="Pendientes">
             <div class="evolucion-pane-head">
-              <div class="evolucion-pane-title">Pendientes</div>
+              <div class="evolucion-pane-top">
+                <div class="evolucion-pane-title">Pendientes</div>
+                <button type="button" class="evolucion-pane-toggle" id="pendientesToggle" aria-pressed="true" title="Incluir u ocultar los pendientes hechos en la evolución y en la entrega">Incluir en EVO ✓</button>
+              </div>
               <div class="evolucion-pane-hint">Agregá pendientes y marcá cada uno cuando esté hecho.</div>
             </div>
             <form class="evolucion-pending-form" id="pendingForm">
@@ -2390,7 +2425,7 @@
 
 <p class="mock-caption">Mockup interactivo móvil-first · En móvil: bloque superior fijo <b>Camas + Datos · DX · EVO · PLAN · Enviar</b>, acciones al pie sobre la navbar de Obsidian simulada, <b>Entrega de guardia</b> a pantalla completa con tabla alineada, <b>← Volver</b>, menú <b>⋯</b> (incluye <b>Regenerar todas</b>), y menús <b>⋯</b> / <b>Ronda ▾</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script src="i18n.js?v=1.9.0"></script>
-<script src="app.js?v=1.9.0"></script>
+<script src="i18n.js?v=1.10.0"></script>
+<script src="app.js?v=1.10.0"></script>
 </body>
 </html>
