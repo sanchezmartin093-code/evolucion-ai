@@ -396,7 +396,7 @@
     border-radius: 5px;
   }
 
-  /* ---------- Vista previa Word (.doc) ---------- */
+  /* ---------- Vista previa Word (.docx estándar) ---------- */
   #wordMock { z-index: 90; padding: 10px; }
   .word-card {
     position: relative;
@@ -1938,8 +1938,8 @@
     <div class="word-card" role="dialog" aria-modal="true" aria-label="Exportar a Word">
       <div class="word-card-head">
         <div>
-          <div class="word-card-title">WORD — ENTREGA DE GUARDIA</div>
-          <div class="word-card-sub" id="wordMockMeta">A4 horizontal · márgenes 8 mm · 1 hoja · 26-12-30 Entrega de guardia.doc</div>
+          <div class="word-card-title">WORD (.DOCX) — ENTREGA DE GUARDIA</div>
+          <div class="word-card-sub" id="wordMockMeta">Word estándar (.docx) · A4 horizontal · márgenes 8 mm · 1 hoja · 26-12-30 Entrega de guardia.docx</div>
         </div>
         <button type="button" class="lightbox-close" data-close-word aria-label="Cerrar">×</button>
       </div>
@@ -1947,9 +1947,9 @@
       <div class="word-card-actions">
         <button type="button" id="wordMockCopyHtml">Copiar HTML</button>
         <button type="button" id="wordMockOpen">Abrir en pestaña</button>
-        <button type="button" class="mod-cta" id="wordMockDownload">Descargar .doc</button>
+        <button type="button" class="mod-cta" id="wordMockDownload">Descargar .docx</button>
       </div>
-      <div class="word-card-hint" id="wordMockStatus">Vista previa del archivo que se guarda en Evoluciones/. Si tu entorno bloquea la descarga automática, usá “Abrir en pestaña” o “Copiar HTML”.</div>
+      <div class="word-card-hint" id="wordMockStatus">Vista previa aproximada. El .docx es un archivo Word estándar (OOXML) que abre en Word, LibreOffice, Google Docs, Pages o WPS. Si tu entorno bloquea la descarga, usá “Abrir en pestaña” o “Copiar HTML”.</div>
     </div>
   </div>
 
@@ -2023,7 +2023,7 @@
     <div class="handoff-mock-actions">
       <input id="handoffMockFilter" class="handoff-mock-filter" type="search" placeholder="Buscar…" aria-label="Buscar cama, paciente o texto editado" spellcheck="false" />
       <button type="button" class="handoff-mock-btn mod-cta" id="handoffMockGen">Generar</button>
-      <button type="button" class="handoff-mock-btn handoff-mock-word" id="handoffMockWord" title="Exportar a Word (.doc): A4 horizontal, márgenes estrechos, una hoja">Word</button>
+      <button type="button" class="handoff-mock-btn handoff-mock-word" id="handoffMockWord" title="Exportar a Word (.docx estándar): A4 horizontal, márgenes estrechos, una hoja">Word</button>
       <button type="button" class="handoff-mock-btn handoff-mock-morebtn" id="handoffMockMore" title="Más acciones" aria-label="Más acciones" aria-haspopup="true" aria-expanded="false">⋯</button>
       <div class="handoff-mock-more" id="handoffMockMoreMenu">
         <button type="button" class="handoff-mock-btn handoff-mock-regen" id="handoffMockRegen" title="Volver a generar con IA todas las camas, incluso las que ya están al día">Regenerar todas</button>
@@ -2046,6 +2046,6 @@
 
 <p class="mock-caption">Mockup interactivo móvil-first · En móvil: bloque superior fijo <b>Camas + Datos · DX · EVO · PLAN · Enviar</b>, acciones al pie sobre la navbar de Obsidian simulada, <b>Entrega de guardia</b> a pantalla completa con tabla alineada, <b>← Volver</b>, menú <b>⋯</b> (incluye <b>Regenerar todas</b>), y menús <b>⋯</b> / <b>Ronda ▾</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script src="app.js?v=0.9.2"></script>
+<script src="app.js?v=0.9.3"></script>
 </body>
 </html>

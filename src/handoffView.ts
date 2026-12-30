@@ -5,7 +5,7 @@ import { listBeds, saveBed } from "./draft";
 import {
   buildHandoffMarkdown,
   buildHandoffPlainText,
-  buildHandoffWordHtml,
+  buildHandoffDocx,
   fallbackHandoff,
   handoffSignature,
   type HandoffData,
@@ -252,7 +252,7 @@ export class HandoffView extends ItemView {
     this.wordBtn = makeButton(actions, {
       text: "Word",
       icon: "download",
-      title: "Exportar a Word (.doc): A4 horizontal, márgenes estrechos, una hoja",
+      title: "Exportar a Word (.docx estándar): A4 horizontal, márgenes estrechos, una hoja",
     });
     this.wordBtn.addClass("evolucion-handoff-word");
     this.moreBtn = actions.createEl("button", {
@@ -944,11 +944,11 @@ export class HandoffView extends ItemView {
     await this.flushPending();
     try {
       const date = new Date();
-      const html = buildHandoffWordHtml(this.collectRows(), date);
+      const bytes = buildHandoffDocx(this.collectRows(), date);
       const file = await saveHandoffWord(this.app, {
         notesFolder: this.plugin.settings.notesFolder,
         createdAt: date,
-        html,
+        bytes,
       });
       const opener = this.app as unknown as { openWithDefaultApp?: (path: string) => void };
       let opened = false;
@@ -964,7 +964,9 @@ export class HandoffView extends ItemView {
       if (!opened && typeof navigator !== "undefined" && typeof navigator.share === "function") {
         try {
           const binary = await this.app.vault.readBinary(file);
-          const shareFile = new File([binary], file.name, { type: "application/msword" });
+          const shareFile = new File([binary], file.name, {
+            type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          });
           const canShare =
             typeof navigator.canShare !== "function" || navigator.canShare({ files: [shareFile] });
           if (canShare) {
@@ -989,7 +991,7 @@ export class HandoffView extends ItemView {
         }
       });
       const hint = opened || shared ? "" : " — abrilo o compartilo desde la carpeta Evoluciones";
-      new Notice(`Word guardado (A4 horizontal, 1 hoja): ${file.path}${hint}`, 8000);
+      new Notice(`Word (.docx) guardado (A4 horizontal, 1 hoja): ${file.path}${hint}`, 8000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.setStatus(`No se pudo exportar a Word: ${message}`, true);

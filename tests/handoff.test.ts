@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildHandoffMarkdown,
   buildHandoffPlainText,
-  buildHandoffWordHtml,
+  buildHandoffDocx,
   handoffWordBaseName,
+  handoffWordFontSize,
   buildHandoffSystemPrompt,
   buildHandoffUserPrompt,
   daysSince,
@@ -229,7 +230,7 @@ describe("exportar la entrega", () => {
 });
 
 
-describe("exportación a Word (.doc A4 una hoja)", () => {
+describe("exportación a Word (.docx estándar A4 una hoja)", () => {
   const rows = [
     {
       bedName: "C1",
@@ -253,28 +254,79 @@ describe("exportación a Word (.doc A4 una hoja)", () => {
     },
   ];
 
-  it("genera HTML compatible con Word, A4 horizontal y márgenes de 8 mm", () => {
-    const html = buildHandoffWordHtml(rows, TODAY);
-    expect(html).toContain('xmlns:w="urn:schemas-microsoft-com:office:word"');
-    expect(html).toContain("size: 841.9pt 595.3pt");
-    expect(html).toContain("mso-page-orientation: landscape");
-    expect(html).toContain("margin: 22.68pt 22.68pt 22.68pt 22.68pt");
-    expect(html).toContain("size: A4 landscape; margin: 8mm");
-    expect(html).toContain("ENTREGA DE GUARDIA — 30/12/2026");
-    expect(html).toContain("30/12/2026 · 2 CAMAS");
-    expect(html).toContain("<colgroup><col style=\"width:8%\"><col style=\"width:22%\"><col style=\"width:22%\"><col style=\"width:22%\"><col style=\"width:26%\"></colgroup>");
-    expect(html).toContain("<th>Cama</th><th>Datos de afiliación</th><th>Diagnósticos</th><th>Tratamiento</th><th>Planes</th>");
+  function unzipStored(bytes: Uint8Array): Record<string, string> {
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let eocd = buf.length - 22;
+    while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+    expect(eocd).toBeGreaterThanOrEqual(0);
+    const count = buf.readUInt16LE(eocd + 10);
+    let offset = buf.readUInt32LE(eocd + 16);
+    const files: Record<string, string> = {};
+    for (let index = 0; index < count; index++) {
+      expect(buf.readUInt32LE(offset)).toBe(0x02014b50);
+      const method = buf.readUInt16LE(offset + 10);
+      const compSize = buf.readUInt32LE(offset + 20);
+      const nameLen = buf.readUInt16LE(offset + 28);
+      const extraLen = buf.readUInt16LE(offset + 30);
+      const commentLen = buf.readUInt16LE(offset + 32);
+      const localOffset = buf.readUInt32LE(offset + 42);
+      const name = buf.subarray(offset + 46, offset + 46 + nameLen).toString("utf8");
+      expect(method).toBe(0);
+      expect(buf.readUInt32LE(localOffset)).toBe(0x04034b50);
+      const localNameLen = buf.readUInt16LE(localOffset + 26);
+      const localExtraLen = buf.readUInt16LE(localOffset + 28);
+      const start = localOffset + 30 + localNameLen + localExtraLen;
+      files[name] = buf.subarray(start, start + compSize).toString("utf8");
+      offset += 46 + nameLen + extraLen + commentLen;
+    }
+    return files;
+  }
+
+  it("genera un .docx estándar (ZIP OOXML), A4 horizontal y márgenes de 8 mm", () => {
+    const bytes = buildHandoffDocx(rows, TODAY);
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const files = unzipStored(bytes);
+    expect(Object.keys(files)).toEqual([
+      "[Content_Types].xml",
+      "_rels/.rels",
+      "word/document.xml",
+      "word/styles.xml",
+      "word/_rels/document.xml.rels",
+      "docProps/core.xml",
+      "docProps/app.xml",
+    ]);
+    expect(files["[Content_Types].xml"]).toContain(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+    );
+    expect(files["_rels/.rels"]).toContain('Target="word/document.xml"');
+    const xml = files["word/document.xml"];
+    expect(xml).toContain("<w:tbl>");
+    expect(xml).toContain('<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>');
+    expect(xml).toContain('w:top="454" w:right="454" w:bottom="454" w:left="454"');
+    expect(xml).toContain('<w:tblHeader/>');
+    expect(xml).toContain("ENTREGA DE GUARDIA — 30/12/2026");
+    expect(xml).toContain("30/12/2026 · 2 CAMAS");
+    expect(xml).toContain("Datos de afiliación");
+    expect(xml).toContain("Diagnósticos");
+    expect(xml).toContain("Tratamiento");
+    expect(xml).toContain("Planes");
+    expect(xml.match(/<w:gridCol w:w="\d+"\/>/g)).toHaveLength(5);
   });
 
-  it("escapa HTML y convierte saltos de línea en <br>", () => {
-    const html = buildHandoffWordHtml(rows, TODAY);
-    expect(html).toContain("- NAC &lt;GRAVE&gt; &amp; EPOC<br>- IAM");
-    expect(html).toContain("PÉREZ, JUAN (72 AÑOS)<br>CI: 12.345.678<br>FI: 25/12/2026 · DI: D6");
-    expect(html).not.toContain("<GRAVE>");
+  it("escapa XML y conserva los saltos de línea como párrafos", () => {
+    const xml = unzipStored(buildHandoffDocx(rows, TODAY))["word/document.xml"];
+    expect(xml).toContain("- NAC &lt;GRAVE&gt; &amp; EPOC");
+    expect(xml).not.toContain("<GRAVE>");
+    expect(xml).toContain("PÉREZ, JUAN (72 AÑOS)");
+    expect(xml).toContain("CI: 12.345.678");
+    expect(xml).toContain(">PÉREZ, JUAN (72 AÑOS)</w:t>");
+    expect(xml).toContain(">CI: 12.345.678</w:t>");
+    expect(xml).toContain("- IAM");
+    expect(xml).toContain("SIN DATOS");
   });
 
   it("reduce el tamaño de letra para que muchas camas entren en una sola hoja", () => {
-    const small = buildHandoffWordHtml(rows, TODAY);
+    const small = handoffWordFontSize(rows);
     const many = Array.from({ length: 20 }, (_, i) => ({
       ...rows[0],
       bedName: `C${i + 1}`,
@@ -283,21 +335,18 @@ describe("exportación a Word (.doc A4 una hoja)", () => {
         tratamiento: "- CEFTRIAXONA D(5)\n- ATORVASTATINA 80 MG\n- ENOXAPARINA 40 MG\n- INSULINA NPH\n- FUROSEMIDA 40 MG",
       },
     }));
-    const large = buildHandoffWordHtml(many, TODAY);
-    const fontOf = (html: string): number => {
-      const match = /table \{ width: 100%;[^}]*font-size: ([0-9.]+)pt/.exec(html);
-      return match ? Number(match[1]) : NaN;
-    };
-    expect(fontOf(small)).toBe(8.5);
-    expect(fontOf(large)).toBeLessThan(fontOf(small));
-    expect(fontOf(large)).toBeGreaterThanOrEqual(5);
+    const large = handoffWordFontSize(many);
+    expect(small).toBe(8.5);
+    expect(large).toBeLessThan(small);
+    expect(large).toBeGreaterThanOrEqual(5);
+    const largeXml = unzipStored(buildHandoffDocx(many, TODAY))["word/document.xml"];
+    expect(largeXml).toContain(`<w:sz w:val="${Math.round(large * 2)}"/>`);
   });
 
   it("arma el nombre de archivo YY-MM-DD", () => {
     expect(handoffWordBaseName(TODAY)).toBe("26-12-30 Entrega de guardia");
   });
 });
-
 
 describe("encabezado de la tabla de entrega", () => {
   it("no reutiliza la clase del encabezado de la barra (evita el colapso del thead)", async () => {

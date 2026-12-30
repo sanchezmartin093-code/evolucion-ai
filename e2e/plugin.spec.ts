@@ -128,6 +128,33 @@ async function readClipboard(page: Page): Promise<string> {
   });
 }
 
+function readStoredZip(buffer: Buffer): Record<string, string> {
+  let eocd = buffer.length - 22;
+  while (eocd >= 0 && buffer.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  expect(eocd).toBeGreaterThanOrEqual(0);
+  const count = buffer.readUInt16LE(eocd + 10);
+  let offset = buffer.readUInt32LE(eocd + 16);
+  const files: Record<string, string> = {};
+  for (let index = 0; index < count; index++) {
+    expect(buffer.readUInt32LE(offset)).toBe(0x02014b50);
+    const method = buffer.readUInt16LE(offset + 10);
+    expect(method).toBe(0);
+    const compSize = buffer.readUInt32LE(offset + 20);
+    const nameLen = buffer.readUInt16LE(offset + 28);
+    const extraLen = buffer.readUInt16LE(offset + 30);
+    const commentLen = buffer.readUInt16LE(offset + 32);
+    const localOffset = buffer.readUInt32LE(offset + 42);
+    const name = buffer.subarray(offset + 46, offset + 46 + nameLen).toString("utf8");
+    expect(buffer.readUInt32LE(localOffset)).toBe(0x04034b50);
+    const localNameLen = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLen = buffer.readUInt16LE(localOffset + 28);
+    const start = localOffset + 30 + localNameLen + localExtraLen;
+    files[name] = buffer.subarray(start, start + compSize).toString("utf8");
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return files;
+}
+
 const pageErrors = new WeakMap<Page, string[]>();
 
 test.describe("Evolución AI — E2E (mock del plugin)", () => {
@@ -576,7 +603,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expectColumnsAligned(page);
   });
 
-  test("Entrega de guardia: copiar, Nota .md, Word .doc y WhatsApp (largo y corto)", async ({ page }) => {
+  test("Entrega de guardia: copiar, Nota .md, Word .docx y WhatsApp (largo y corto)", async ({ page }) => {
     await openHandoff(page);
 
     await openHandoffMore(page);
@@ -608,13 +635,30 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       page.waitForEvent("download"),
       page.locator("#wordMockDownload").click(),
     ]);
-    expect(wordDownload.suggestedFilename()).toBe("26-12-30 Entrega de guardia.doc");
-    const wordBody = fs.readFileSync((await wordDownload.path())!, "utf8");
-    expect(wordBody).toContain("ENTREGA DE GUARDIA — 30/12/2026");
-    expect(wordBody).toContain("size: 841.9pt 595.3pt");
-    expect(wordBody).toContain("mso-page-orientation: landscape");
-    expect(wordBody).toContain("PÉREZ, JUAN (72 AÑOS)");
-    expect(wordBody).toContain("<table>");
+    expect(wordDownload.suggestedFilename()).toBe("26-12-30 Entrega de guardia.docx");
+    const wordBuffer = fs.readFileSync((await wordDownload.path())!);
+    expect(wordBuffer.subarray(0, 2).toString("latin1")).toBe("PK");
+    const docx = readStoredZip(wordBuffer);
+    expect(Object.keys(docx)).toEqual([
+      "[Content_Types].xml",
+      "_rels/.rels",
+      "word/document.xml",
+      "word/styles.xml",
+      "word/_rels/document.xml.rels",
+      "docProps/core.xml",
+      "docProps/app.xml",
+    ]);
+    expect(docx["[Content_Types].xml"]).toContain(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+    );
+    const docXml = docx["word/document.xml"];
+    expect(docXml).toContain("<w:tbl>");
+    expect(docXml).toContain('<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>');
+    expect(docXml).toContain('w:top="454" w:right="454" w:bottom="454" w:left="454"');
+    expect(docXml).toContain("ENTREGA DE GUARDIA — 30/12/2026");
+    expect(docXml).toContain("PÉREZ, JUAN (72 AÑOS)");
+    expect(docXml).toContain("<w:tblHeader/>");
+    expect(docXml.match(/<w:gridCol w:w="\d+"\/>/g)).toHaveLength(5);
     await expect(page.locator("#wordMockStatus")).toContainText("Descarga iniciada");
     const [wordPopup] = await Promise.all([
       page.waitForEvent("popup"),

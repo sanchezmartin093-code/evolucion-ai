@@ -1474,6 +1474,199 @@
     ].join("\n");
   }
 
+  function mockWordFontSize(rows) {
+    var sizes = [8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
+    var fontSize = sizes[sizes.length - 1];
+    for (var i = 0; i < sizes.length; i++) {
+      fontSize = sizes[i];
+      if (estimateMockWordHeight(rows, fontSize) <= (210 - 16)) break;
+    }
+    return fontSize;
+  }
+
+  function escapeMockXml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function sanitizeMockXml(value) {
+    return String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/\t/g, "  ");
+  }
+
+  var MOCK_CRC_TABLE = (function () {
+    var table = new Uint32Array(256);
+    for (var i = 0; i < 256; i++) {
+      var value = i;
+      for (var bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+      table[i] = value >>> 0;
+    }
+    return table;
+  })();
+
+  function mockCrc32(data) {
+    var crc = 0xffffffff;
+    for (var i = 0; i < data.length; i++) crc = MOCK_CRC_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function createMockStoredZip(entries, date) {
+    var encoder = new TextEncoder();
+    var localParts = [];
+    var centralParts = [];
+    var dosTime = ((date.getHours() & 0x1f) << 11) | ((date.getMinutes() & 0x3f) << 5) | (Math.floor(date.getSeconds() / 2) & 0x1f);
+    var dosDate = (((Math.max(1980, date.getFullYear()) - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0x0f) << 5) | (date.getDate() & 0x1f);
+    var offset = 0;
+    entries.forEach(function (entry) {
+      var nameBytes = encoder.encode(entry.name);
+      var data = entry.data;
+      var crc = mockCrc32(data);
+      var local = new Uint8Array(30 + nameBytes.length);
+      var lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+      localParts.push(local, data);
+      var central = new Uint8Array(46 + nameBytes.length);
+      var cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+      centralParts.push(central);
+      offset += local.length + data.length;
+    });
+    var centralSize = centralParts.reduce(function (sum, part) { return sum + part.length; }, 0);
+    var end = new Uint8Array(22);
+    var ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    var out = new Uint8Array(offset + centralSize + end.length);
+    var cursor = 0;
+    localParts.concat(centralParts, [end]).forEach(function (part) {
+      out.set(part, cursor);
+      cursor += part.length;
+    });
+    return out;
+  }
+
+  function mockDocxRunProps(halfPoints, bold, caps, color) {
+    return "<w:rPr>" +
+      '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' +
+      (bold ? "<w:b/>" : "") +
+      (caps ? "<w:caps/>" : "") +
+      (color ? '<w:color w:val="' + color + '"/>' : "") +
+      '<w:sz w:val="' + halfPoints + '"/><w:szCs w:val="' + halfPoints + '"/>' +
+      "</w:rPr>";
+  }
+
+  function mockDocxCellParagraphs(text, halfPoints, bold, caps, color) {
+    var raw = sanitizeMockXml(String(text || "").trim() || "SIN DATOS").replace(/\r\n?/g, "\n");
+    var runProps = mockDocxRunProps(halfPoints, bold, caps, color);
+    return raw.split("\n").map(function (line) {
+      return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r>' + runProps + '<w:t xml:space="preserve">' + escapeMockXml(line) + "</w:t></w:r></w:p>";
+    }).join("");
+  }
+
+  function mockDocxCell(width, text, halfPoints, opts) {
+    opts = opts || {};
+    var span = opts.gridSpan && opts.gridSpan > 1 ? '<w:gridSpan w:val="' + opts.gridSpan + '"/>' : "";
+    var shading = opts.header ? '<w:shd w:val="clear" w:color="auto" w:fill="E6E6E6"/>' : "";
+    var vAlign = opts.header ? "bottom" : "top";
+    return '<w:tc><w:tcPr><w:tcW w:w="' + width + '" w:type="dxa"/>' + span + shading + '<w:vAlign w:val="' + vAlign + '"/></w:tcPr>' + mockDocxCellParagraphs(text, halfPoints, !!opts.header, !!opts.header) + "</w:tc>";
+  }
+
+  function buildHandoffMockDocx() {
+    var rows = collectHandoffMockRows();
+    var fontSize = mockWordFontSize(rows);
+    var halfPoints = Math.round(fontSize * 2);
+    var titleHalf = Math.round((fontSize + 2.5) * 2);
+    var subHalf = Math.round(Math.max(6, fontSize - 1) * 2);
+    var pageW = 16838;
+    var pageH = 11906;
+    var margin = 454;
+    var tableW = pageW - margin * 2;
+    var pcts = [8, 22, 22, 22, 26];
+    var widths = [];
+    var used = 0;
+    for (var c = 0; c < pcts.length; c++) {
+      var width = c === pcts.length - 1 ? tableW - used : Math.round((tableW * pcts[c]) / 100);
+      used += width;
+      widths.push(width);
+    }
+    var headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"];
+    var headerRow = "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" + headers.map(function (label, index) {
+      return mockDocxCell(widths[index], label, halfPoints, { header: true });
+    }).join("") + "</w:tr>";
+    var bodyRows = rows.map(function (row) {
+      var values = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento, row.cells.planes];
+      return "<w:tr><w:trPr><w:cantSplit/></w:trPr>" + values.map(function (text, index) {
+        return mockDocxCell(widths[index], text, halfPoints);
+      }).join("") + "</w:tr>";
+    }).join("");
+    var emptyRow = rows.length ? "" : "<w:tr><w:trPr><w:cantSplit/></w:trPr>" + mockDocxCell(tableW, "SIN DATOS", halfPoints, { gridSpan: 5 }) + "</w:tr>";
+    var subtitle = "30/12/2026 · " + rows.length + (rows.length === 1 ? " CAMA" : " CAMAS");
+    var border = function (name) { return '<w:' + name + ' w:val="single" w:sz="4" w:space="0" w:color="555555"/>'; };
+    var grid = widths.map(function (w) { return '<w:gridCol w:w="' + w + '"/>'; }).join("");
+    var documentXml = [
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+      "<w:body>",
+      '<w:p><w:pPr><w:spacing w:before="0" w:after="20"/></w:pPr><w:r>' + mockDocxRunProps(titleHalf, true) + '<w:t xml:space="preserve">' + escapeMockXml("ENTREGA DE GUARDIA — 30/12/2026") + "</w:t></w:r></w:p>",
+      '<w:p><w:pPr><w:spacing w:before="0" w:after="40"/></w:pPr><w:r>' + mockDocxRunProps(subHalf, false, false, "444444") + '<w:t xml:space="preserve">' + escapeMockXml(subtitle) + "</w:t></w:r></w:p>",
+      "<w:tbl>",
+      '<w:tblPr><w:tblW w:w="' + tableW + '" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>' + border("top") + border("left") + border("bottom") + border("right") + border("insideH") + border("insideV") + '</w:tblBorders><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="45" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="45" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>',
+      "<w:tblGrid>" + grid + "</w:tblGrid>",
+      headerRow,
+      bodyRows || emptyRow,
+      "</w:tbl>",
+      '<w:sectPr><w:pgSz w:w="' + pageW + '" w:h="' + pageH + '" w:orient="landscape"/><w:pgMar w:top="' + margin + '" w:right="' + margin + '" w:bottom="' + margin + '" w:left="' + margin + '" w:header="0" w:footer="0" w:gutter="0"/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr>',
+      "</w:body>",
+      "</w:document>"
+    ].join("");
+    var encoder = new TextEncoder();
+    var iso = "2026-12-30T12:00:00.000Z";
+    var entries = [
+      { name: "[Content_Types].xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>') },
+      { name: "_rels/.rels", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>') },
+      { name: "word/document.xml", data: encoder.encode(documentXml) },
+      { name: "word/styles.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="es-AR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>') },
+      { name: "word/_rels/document.xml.rels", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
+      { name: "docProps/core.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Entrega de guardia — 30/12/2026</dc:title><dc:creator>Evolución AI</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + iso + "</dcterms:modified></cp:coreProperties>") },
+      { name: "docProps/app.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Evolución AI</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged><AppVersion>16.0000</AppVersion></Properties>') }
+    ];
+    return createMockStoredZip(entries, new Date());
+  }
+
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
     handoffMockList.innerHTML = "";
@@ -1827,9 +2020,11 @@
     });
   }
 
-  var WORD_FILENAME = "26-12-30 Entrega de guardia.doc";
+  var WORD_FILENAME = "26-12-30 Entrega de guardia.docx";
+  var WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   var wordMockEl = $("wordMock");
   var wordMockHtml = "";
+  var wordMockDocx = null;
   var wordMockStatus = $("wordMockStatus");
   function setWordStatus(message, isError) {
     if (!wordMockStatus) return;
@@ -1843,9 +2038,10 @@
   function openWordPreview() {
     try {
       wordMockHtml = buildHandoffMockWordHtml();
+      wordMockDocx = buildHandoffMockDocx();
       var frame = $("wordMockPreview");
       if (frame) frame.srcdoc = wordMockHtml;
-      setWordStatus("Vista previa del archivo que se guarda en Evoluciones/. Si tu entorno bloquea la descarga automática, usá “Abrir en pestaña” o “Copiar HTML”.", false);
+      setWordStatus("Vista previa aproximada. El archivo .docx es Word estándar (OOXML): se abre en Word, LibreOffice, Google Docs, Pages o WPS. Si tu entorno bloquea la descarga, usá “Abrir en pestaña” o “Copiar HTML”.", false);
       wordMockEl.hidden = false;
     } catch (e) {
       showToast("No se pudo preparar el Word en el mockup.");
@@ -1862,7 +2058,9 @@
     });
     $("wordMockDownload").addEventListener("click", function () {
       try {
-        var url = wordBlobUrl("application/msword");
+        var bytes = wordMockDocx || buildHandoffMockDocx();
+        var blob = new Blob([bytes], { type: WORD_MIME });
+        var url = URL.createObjectURL(blob);
         var link = document.createElement("a");
         link.href = url;
         link.download = WORD_FILENAME;
@@ -1870,8 +2068,8 @@
         link.click();
         link.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
-        setWordStatus("Descarga iniciada: " + WORD_FILENAME + " (A4 horizontal, márgenes 8 mm, 1 hoja). Si tu navegador no muestra el archivo, usá “Abrir en pestaña”.", false);
-        showToast("Word exportado: " + WORD_FILENAME + " (A4 horizontal, márgenes 8 mm, 1 hoja).");
+        setWordStatus("Descarga iniciada: " + WORD_FILENAME + " (.docx estándar, A4 horizontal, márgenes 8 mm, 1 hoja). Si tu navegador no muestra el archivo, usá “Abrir en pestaña”.", false);
+        showToast("Word (.docx) exportado: " + WORD_FILENAME + " (A4 horizontal, márgenes 8 mm, 1 hoja).");
       } catch (e) {
         setWordStatus("No se pudo iniciar la descarga en este entorno. Probá “Abrir en pestaña” o “Copiar HTML”.", true);
       }
@@ -1881,17 +2079,17 @@
       var win = null;
       try { win = window.open(url, "_blank"); } catch (e) { win = null; }
       if (win) {
-        setWordStatus("Abierto en pestaña nueva. Guardalo como .doc o imprimilo desde el navegador.", false);
+        setWordStatus("Vista previa HTML abierta en pestaña nueva (el .docx descargado es el archivo Word estándar).", false);
       } else {
-        setWordStatus("El navegador bloqueó la pestaña nueva. Usá “Descargar .doc” o “Copiar HTML”.", true);
+        setWordStatus("El navegador bloqueó la pestaña nueva. Usá “Descargar .docx” o “Copiar HTML”.", true);
       }
       setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     });
     $("wordMockCopyHtml").addEventListener("click", function () {
       copyViaClipboard(wordMockHtml, function () {
-        setWordStatus("HTML del Word copiado al portapapeles (pegalo en un archivo .doc o en un editor).", false);
+        setWordStatus("HTML de la vista previa copiado al portapapeles.", false);
       }, function () {
-        setWordStatus("No se pudo copiar automáticamente. Usá “Descargar .doc” o “Abrir en pestaña”.", true);
+        setWordStatus("No se pudo copiar automáticamente. Usá “Descargar .docx” o “Abrir en pestaña”.", true);
       });
     });
   }

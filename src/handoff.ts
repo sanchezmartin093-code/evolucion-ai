@@ -1,5 +1,6 @@
 import type { Columns } from "./core";
 import { extractJsonValue, normalizeColumn, shortPatientName, stripAccents } from "./core";
+import { createStoredZip } from "./docx";
 
 export const SIN_DATOS = "SIN DATOS";
 
@@ -391,21 +392,17 @@ const WORD_COL_PERCENTS = [8, 22, 22, 22, 26];
 const WORD_USABLE_WIDTH_MM = 297 - 16;
 const WORD_USABLE_HEIGHT_MM = 210 - 16;
 
-function escapeHtml(value: string): string {
+function escapeXml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
 }
 
-function htmlMultiline(value: string): string {
-  const text = value.trim() || SIN_DATOS;
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line) => escapeHtml(line))
-    .join("<br>");
+function sanitizeXmlText(value: string): string {
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/\t/g, "  ");
 }
 
 function estimateWordHeightMm(rows: HandoffRowText[], fontSize: number): number {
@@ -439,64 +436,213 @@ function estimateWordHeightMm(rows: HandoffRowText[], fontSize: number): number 
  * Word HTML (.doc) ready to open in Word/Google Docs: one A4 landscape sheet,
  * 8 mm margins, and the largest font size that keeps the whole handoff on one page.
  */
-export function buildHandoffWordHtml(rows: HandoffRowText[], date: Date): string {
+export function handoffWordFontSize(rows: HandoffRowText[]): number {
   let fontSize = WORD_FONT_SIZES[WORD_FONT_SIZES.length - 1];
   for (const candidate of WORD_FONT_SIZES) {
     fontSize = candidate;
     if (estimateWordHeightMm(rows, candidate) <= WORD_USABLE_HEIGHT_MM) break;
   }
-  const titleSize = fontSize + 2.5;
-  const cols = WORD_COL_PERCENTS.map((pct) => `<col style="width:${pct}%">`).join("");
-  const headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"]
-    .map((label) => `<th>${escapeHtml(label)}</th>`)
+  return fontSize;
+}
+
+const DOCX_PAGE_WIDTH_TWIPS = 16838;
+const DOCX_PAGE_HEIGHT_TWIPS = 11906;
+const DOCX_MARGIN_TWIPS = 454;
+const DOCX_TABLE_WIDTH_TWIPS = DOCX_PAGE_WIDTH_TWIPS - DOCX_MARGIN_TWIPS * 2;
+
+function docxColumnWidths(): number[] {
+  const widths: number[] = [];
+  let used = 0;
+  for (let index = 0; index < WORD_COL_PERCENTS.length; index++) {
+    const pct = WORD_COL_PERCENTS[index];
+    const width =
+      index === WORD_COL_PERCENTS.length - 1
+        ? DOCX_TABLE_WIDTH_TWIPS - used
+        : Math.round((DOCX_TABLE_WIDTH_TWIPS * pct) / 100);
+    used += width;
+    widths.push(width);
+  }
+  return widths;
+}
+
+function docxTextRunProps(halfPoints: number, bold = false, caps = false, color?: string): string {
+  const parts = [
+    '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>',
+    bold ? "<w:b/>" : "",
+    caps ? "<w:caps/>" : "",
+    color ? `<w:color w:val="${color}"/>` : "",
+    `<w:sz w:val="${halfPoints}"/><w:szCs w:val="${halfPoints}"/>`,
+  ];
+  return `<w:rPr>${parts.join("")}</w:rPr>`;
+}
+
+function docxCellParagraphs(text: string, halfPoints: number, bold = false, caps = false, color?: string): string {
+  const raw = sanitizeXmlText(text.trim() || SIN_DATOS).replace(/\r\n?/g, "\n");
+  const lines = raw.split("\n");
+  const runProps = docxTextRunProps(halfPoints, bold, caps, color);
+  return lines
+    .map((line) => {
+      const content = line.length ? escapeXml(line) : "";
+      return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r>${runProps}<w:t xml:space="preserve">${content}</w:t></w:r></w:p>`;
+    })
     .join("");
+}
+
+function docxCell(
+  width: number,
+  text: string,
+  halfPoints: number,
+  opts: { header?: boolean; gridSpan?: number } = {},
+): string {
+  const span = opts.gridSpan && opts.gridSpan > 1 ? `<w:gridSpan w:val="${opts.gridSpan}"/>` : "";
+  const shading = opts.header ? '<w:shd w:val="clear" w:color="auto" w:fill="E6E6E6"/>' : "";
+  const vAlign = opts.header ? "bottom" : "top";
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${span}${shading}<w:vAlign w:val="${vAlign}"/></w:tcPr>${docxCellParagraphs(text, halfPoints, Boolean(opts.header), Boolean(opts.header))}</w:tc>`;
+}
+
+function buildDocumentXml(rows: HandoffRowText[], date: Date): string {
+  const fontSize = handoffWordFontSize(rows);
+  const halfPoints = Math.round(fontSize * 2);
+  const titleHalfPoints = Math.round((fontSize + 2.5) * 2);
+  const subHalfPoints = Math.round(Math.max(6, fontSize - 1) * 2);
+  const widths = docxColumnWidths();
+  const headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"];
+  const headerRow =
+    "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" +
+    headers.map((label, index) => docxCell(widths[index], label, halfPoints, { header: true })).join("") +
+    "</w:tr>";
   const bodyRows = rows
     .map((row) => {
-      const cells = [
+      const values = [
         row.bedName,
         row.data.afiliacion,
         row.data.diagnosticos,
         row.data.tratamiento,
         row.data.planes,
-      ]
-        .map((text) => `<td>${htmlMultiline(text)}</td>`)
+      ];
+      const cells = values
+        .map((text, index) => docxCell(widths[index], text, halfPoints))
         .join("");
-      return `<tr>${cells}</tr>`;
+      return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells}</w:tr>`;
     })
-    .join("\n");
+    .join("");
+  const emptyRow = rows.length
+    ? ""
+    : `<w:tr><w:trPr><w:cantSplit/></w:trPr>${docxCell(DOCX_TABLE_WIDTH_TWIPS, SIN_DATOS, halfPoints, { gridSpan: 5 })}</w:tr>`;
   const subtitle = `${formatFullDate(date)} · ${rows.length} CAMA${rows.length === 1 ? "" : "S"}`;
+  const border = (name: string): string =>
+    `<w:${name} w:val="single" w:sz="4" w:space="0" w:color="555555"/>`;
+  const grid = widths.map((width) => `<w:gridCol w:w="${width}"/>`).join("");
   return [
-    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
-    "<head>",
-    '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
-    `<title>Entrega de guardia — ${formatFullDate(date)}</title>`,
-    "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->",
-    "<style>",
-    "@page WordSection1 { size: 841.9pt 595.3pt; mso-page-orientation: landscape; margin: 22.68pt 22.68pt 22.68pt 22.68pt; }",
-    "div.WordSection1 { page: WordSection1; }",
-    "@page { size: A4 landscape; margin: 8mm; }",
-    "body { font-family: Arial, Helvetica, sans-serif; color: #111111; margin: 0; }",
-    `h1 { font-size: ${titleSize}pt; margin: 0 0 1pt 0; letter-spacing: 0.2pt; }`,
-    `.sub { font-size: ${Math.max(6, fontSize - 1)}pt; color: #444444; margin: 0 0 3pt 0; }`,
-    `table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${fontSize}pt; line-height: 1.2; }`,
-    "th { background: #e6e6e6; border: 0.5pt solid #555555; text-align: left; text-transform: uppercase; letter-spacing: 0.2pt; padding: 2pt 3pt; vertical-align: bottom; }",
-    "td { border: 0.5pt solid #555555; vertical-align: top; padding: 2pt 3pt; white-space: pre-wrap; word-wrap: break-word; }",
-    "tr { page-break-inside: avoid; }",
-    "</style>",
-    "</head>",
-    "<body>",
-    '<div class="WordSection1">',
-    `<h1>ENTREGA DE GUARDIA — ${formatFullDate(date)}</h1>`,
-    `<div class="sub">${escapeHtml(subtitle)}</div>`,
-    "<table>",
-    `<colgroup>${cols}</colgroup>`,
-    `<thead><tr>${headers}</tr></thead>`,
-    `<tbody>${bodyRows || '<tr><td colspan="5">SIN DATOS</td></tr>'}</tbody>`,
-    "</table>",
-    "</div>",
-    "</body>",
-    "</html>",
-  ].join("\n");
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+    "<w:body>",
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="20"/></w:pPr><w:r>${docxTextRunProps(titleHalfPoints, true)}<w:t xml:space="preserve">${escapeXml(`ENTREGA DE GUARDIA — ${formatFullDate(date)}`)}</w:t></w:r></w:p>`,
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="40"/></w:pPr><w:r>${docxTextRunProps(subHalfPoints, false, false, "444444")}<w:t xml:space="preserve">${escapeXml(subtitle)}</w:t></w:r></w:p>`,
+    "<w:tbl>",
+    `<w:tblPr><w:tblW w:w="${DOCX_TABLE_WIDTH_TWIPS}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${border("top")}${border("left")}${border("bottom")}${border("right")}${border("insideH")}${border("insideV")}</w:tblBorders><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="45" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="45" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`,
+    `<w:tblGrid>${grid}</w:tblGrid>`,
+    headerRow,
+    bodyRows || emptyRow,
+    "</w:tbl>",
+    `<w:sectPr><w:pgSz w:w="${DOCX_PAGE_WIDTH_TWIPS}" w:h="${DOCX_PAGE_HEIGHT_TWIPS}" w:orient="landscape"/><w:pgMar w:top="${DOCX_MARGIN_TWIPS}" w:right="${DOCX_MARGIN_TWIPS}" w:bottom="${DOCX_MARGIN_TWIPS}" w:left="${DOCX_MARGIN_TWIPS}" w:header="0" w:footer="0" w:gutter="0"/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr>`,
+    "</w:body>",
+    "</w:document>",
+  ].join("");
+}
+
+/** Standard Word document (.docx, Office Open XML): one A4 landscape sheet, 8 mm margins, auto-fit font. */
+export function buildHandoffDocx(rows: HandoffRowText[], date: Date): Uint8Array {
+  const encoder = new TextEncoder();
+  const iso = date.toISOString();
+  const entries = [
+    {
+      name: "[Content_Types].xml",
+      data: encoder.encode(
+        [
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+          '<Default Extension="xml" ContentType="application/xml"/>',
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
+          '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>',
+          '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
+          '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>',
+          "</Types>",
+        ].join(""),
+      ),
+    },
+    {
+      name: "_rels/.rels",
+      data: encoder.encode(
+        [
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>',
+          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>',
+          '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>',
+          "</Relationships>",
+        ].join(""),
+      ),
+    },
+    {
+      name: "word/document.xml",
+      data: encoder.encode(buildDocumentXml(rows, date)),
+    },
+    {
+      name: "word/styles.xml",
+      data: encoder.encode(
+        [
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+          '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
+          '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="es-AR"/></w:rPr></w:rPrDefault>',
+          '<w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>',
+          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>',
+          "</w:styles>",
+        ].join(""),
+      ),
+    },
+    {
+      name: "word/_rels/document.xml.rels",
+      data: encoder.encode(
+        [
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+          "</Relationships>",
+        ].join(""),
+      ),
+    },
+    {
+      name: "docProps/core.xml",
+      data: encoder.encode(
+        [
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+          '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">',
+          `<dc:title>Entrega de guardia — ${escapeXml(formatFullDate(date))}</dc:title>`,
+          "<dc:creator>Evolución AI</dc:creator>",
+          `<dcterms:created xsi:type="dcterms:W3CDTF">${iso}</dcterms:created>`,
+          `<dcterms:modified xsi:type="dcterms:W3CDTF">${iso}</dcterms:modified>`,
+          "</cp:coreProperties>",
+        ].join(""),
+      ),
+    },
+    {
+      name: "docProps/app.xml",
+      data: encoder.encode(
+        [
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+          '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">',
+          "<Application>Evolución AI</Application>",
+          "<DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop>",
+          "<LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged>",
+          '<AppVersion>16.0000</AppVersion>',
+          "</Properties>",
+        ].join(""),
+      ),
+    },
+  ];
+  return createStoredZip(entries, date);
 }
 
 /** File-name friendly stamp for the Word export. */
