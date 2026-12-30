@@ -780,11 +780,24 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
     const collapsedTopbar = (await page.locator(".evolucion-topbar").boundingBox())!;
     expect(collapsedTopbar.y + collapsedTopbar.height).toBeLessThanOrEqual(0);
+    // La barra al pie también se colapsa al bajar para leer a pantalla completa.
+    await expect(page.locator("#mobileBar")).toHaveCSS("opacity", "0");
+    await expect(page.locator("#mobileBar")).toHaveCSS("pointer-events", "none");
+
+    // Al subir un poco, reaparecen el bloque superior y la barra al pie.
+    await page.evaluate(() => window.scrollBy(0, -40));
+    await page.waitForTimeout(260);
+    await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
+    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(topbar.y).toBeGreaterThanOrEqual(-1);
+    expect(topbar.y).toBeLessThanOrEqual(1);
+    const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
+    expect(navBox.y).toBeGreaterThan(topbar.y);
+    expect(navBox.y + navBox.height).toBeLessThanOrEqual(topbar.y + topbar.height + 1);
     const bar = (await page.locator("#mobileBar").boundingBox())!;
     const navbar = (await page.locator(".mock-mobile-navbar").boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(navbar.y + 1);
     expect(bar.y).toBeGreaterThanOrEqual(0);
-    expect(bar.y + bar.height).toBeLessThanOrEqual(viewport.height);
     for (const sel of ["#barHandoff", "#barProcess"]) {
       const box = (await page.locator(sel).boundingBox())!;
       const hit = await page.evaluate(
@@ -797,16 +810,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       );
       expect(hit, `${sel} clicable tras scroll`).toBe(true);
     }
-    // Al subir un poco, el bloque superior reaparece fijo arriba con sus pestañas.
-    await page.evaluate(() => window.scrollBy(0, -40));
-    await page.waitForTimeout(260);
-    await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
-    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
-    expect(topbar.y).toBeGreaterThanOrEqual(-1);
-    expect(topbar.y).toBeLessThanOrEqual(1);
-    const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
-    expect(navBox.y).toBeGreaterThan(topbar.y);
-    expect(navBox.y + navBox.height).toBeLessThanOrEqual(topbar.y + topbar.height + 1);
     for (const tab of ["DX", "EVO", "PLAN", "Enviar"]) {
       const box = (await page.locator(`.evolucion-nav-btn[data-nav="${tab === "DX" ? "diagnostico" : tab === "EVO" ? "evolucion" : tab === "PLAN" ? "plan" : "todo"}"]`).boundingBox())!;
       const hit = await page.evaluate(
@@ -818,6 +821,74 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       );
       expect(hit, `tab ${tab} visible y clicable`).toBe(true);
     }
+  });
+
+  test("móvil: textos embebidos sin cajas ni scroll interno (entrada, columnas, texto plano)", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    const styleOf = async (selector: string) =>
+      page.evaluate((sel) => {
+        const el = document.querySelector(sel) as HTMLTextAreaElement;
+        const cs = getComputedStyle(el);
+        return {
+          border: cs.borderTopWidth,
+          borderBottom: cs.borderBottomWidth,
+          bg: cs.backgroundColor,
+          radius: cs.borderTopLeftRadius,
+          overflowY: cs.overflowY,
+          clientH: el.clientHeight,
+          scrollH: el.scrollHeight,
+          height: el.getBoundingClientRect().height,
+        };
+      }, selector);
+    await expect
+      .poll(async () => {
+        const s = await styleOf("#input");
+        return s.scrollH <= s.clientH + 2;
+      })
+      .toBe(true);
+    const input = await styleOf("#input");
+    expect(input.border).toBe("0px");
+    expect(input.borderBottom).toBe("0px");
+    expect(input.bg).toBe("rgba(0, 0, 0, 0)");
+    expect(input.radius).toBe("0px");
+    expect(input.overflowY).toBe("hidden");
+    expect(input.scrollH).toBeLessThanOrEqual(input.clientH + 2);
+    expect(input.height).toBeGreaterThan(150); // grows with the pasted note instead of scrolling inside
+    await expect(page.locator(".evolucion-heading")).toBeVisible();
+    await expect(page.locator(".evolucion-heading")).toHaveText("PEGAR TODAS LAS EVOLUCIONES");
+    await expect(page.locator(".evolucion-input")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+    await processActive(page);
+    await expect(page.locator('.evolucion-col[data-column="evolucion"]')).toBeVisible();
+    await expect(page.locator('.evolucion-col[data-column="evolucion"]')).toHaveCSS("border-top-width", "0px");
+    await expect(page.locator('.evolucion-col[data-column="evolucion"]')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect
+      .poll(async () => {
+        const s = await styleOf('.evolucion-col[data-column="evolucion"] .evolucion-col-text');
+        return s.scrollH <= s.clientH + 2 && s.height > 150;
+      })
+      .toBe(true);
+    const evo = await styleOf('.evolucion-col[data-column="evolucion"] .evolucion-col-text');
+    expect(evo.border).toBe("0px");
+    expect(evo.bg).toBe("rgba(0, 0, 0, 0)");
+    expect(evo.radius).toBe("0px");
+    expect(evo.overflowY).toBe("hidden");
+    expect(evo.scrollH).toBeLessThanOrEqual(evo.clientH + 2);
+    expect(evo.height).toBeGreaterThan(150);
+
+    await showTab(page, "todo");
+    await expect
+      .poll(async () => {
+        const s = await styleOf("#plainText");
+        return s.scrollH <= s.clientH + 2 && s.height > 180;
+      })
+      .toBe(true);
+    const plain = await styleOf("#plainText");
+    expect(plain.border).toBe("0px");
+    expect(plain.bg).toBe("rgba(0, 0, 0, 0)");
+    expect(plain.overflowY).toBe("hidden");
+    expect(plain.scrollH).toBeLessThanOrEqual(plain.clientH + 2);
+    expect(plain.height).toBeGreaterThan(180);
   });
 
   test("móvil: estado vacío guiado antes de procesar", async ({ page }) => {

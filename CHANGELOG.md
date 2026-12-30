@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 — 2026-12-30
+
+### Changed (mobile reading mode)
+- Removed nested boxes/cards and **inner scroll** from the main input, DX/EVO/PLAN columns, and plain-text editor on mobile: they are now borderless/transparent, auto-grow to full content height, and the whole panel scrolls with one finger. Added a compact **PEGAR TODAS LAS EVOLUCIONES / PASTE ALL PROGRESS NOTES** heading above the input.
+- Column wrappers are no longer cards on mobile; over-limit indication moves to the column title color; focus borders removed.
+- The bottom action bar now also collapses on scroll down together with the top block (slide/fade), restoring on scroll up or near top, for full-screen reading.
+- Auto-size logic in both the real plugin (`autosizeField`/`scheduleAutosize`, disabled above 760 px container width) and the mockup; docs and E2E updated (new test for borderless/auto-growing text, bottom-bar collapse assertions).
+
 ## 1.2.2 — 2026-12-30
 
 ### Fixed

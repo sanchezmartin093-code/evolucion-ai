@@ -30,7 +30,7 @@ Each chip shows a status dot: grey/empty, amber (pending or edited since process
 ## Input (Datos / Data)
 
 - Patient/bed/service label (optional; updates the chip label).
-- Main text box for pasted progress notes, lab reports, discharge summaries, etc.
+- Main text area for pasted progress notes, lab reports, discharge summaries, etc. On mobile it is borderless and integrated in the view: a compact **PEGAR TODAS LAS EVOLUCIONES / PASTE ALL PROGRESS NOTES** heading, the text auto-grows to its full length with no inner scroll, and the page scrolls with one finger.
 - Main action: **Procesar / Process** (desktop toolbar or mobile bottom bar).
 - **Fotos · N / Photos · N** opens the gallery/file picker (not the camera). Each photo can get a study date. Photos are compressed locally before storage/upload.
 - **Límites de texto / Text limits** (advanced): per-column unit (characters or words) and maximum; 0 = no limit. Changing limits updates counters immediately.
@@ -60,10 +60,10 @@ Sends the active bed's text, patient label, images, and template instructions to
 
 ## Results: DX · EVO · PLAN
 
-- Each column has a title (configurable in Settings), a live counter (`count / limit unit · remaining/over`), an editable textarea, and a **Copiar / Copy** button (`Copiado ✓ / Copied ✓` persists until edited or reprocessed).
+- Each column has a title (configurable in Settings), a live counter (`count / limit unit · remaining/over`), an editable textarea, and a **Copiar / Copy** button (`Copiado ✓ / Copied ✓` persists until edited or reprocessed). On mobile the column wrapper and textarea have no borders/background cards and no inner scroll: text is embedded directly in the app and grows to its full length, so you read it with the single page scroll while the top and bottom bars collapse out of the way.
 - On mobile only the active column is shown; the column header Copy button is hidden in favor of the bottom bar **Copiar / Copy**.
 - **Acortar / Shorten** appears when any column exceeds its limit; it asks the model to shorten only the over-limit columns while keeping diagnoses, dates, abnormal values, drugs, and doses.
-- **Enviar / Send** shows the review checklist (collapsible) and the plain-text editor. Editing the plain text syncs back to the three columns and the patient label. **Expandir / Expand** opens the same plain text in a larger editable modal; changes apply when it closes.
+- **Enviar / Send** shows the review checklist (collapsible) and the plain-text editor (borderless, auto-growing, no inner scroll on mobile). Editing the plain text syncs back to the three columns and the patient label. **Expandir / Expand** opens the same plain text in a larger editable modal; changes apply when it closes.
 - **Enviar actions**: **Copiar todo / Copy all**, **Compartir / Share** (OS share sheet), **WhatsApp** (`wa.me`, with `–` bullets), **Correo / Email** (`mailto:`). Texts over ~2,000 characters are never silently truncated: the plugin tries the share sheet or copies the text with a warning.
 
 ## Notes and drafts
@@ -80,6 +80,7 @@ Sends the active bed's text, patient label, images, and template instructions to
 - Large touch targets: bed chips/menus 38 px, tabs 40 px, bottom bar 42 px, handoff actions 40–44 px (36 px in rotated fullscreen), bed name and **Ir → / Open →** 40 px.
 - Sticky top block: bed chips + tabs in a single sticky container that collapses on scroll down and reappears on scroll up; no competing sticky headers. The handoff header/actions collapse on table scroll as well, with a floating **▾** restore button (see HANDOFF.md).
 - Bottom bar sits above Obsidian's floating navbar using `--navbar-height` + `--navbar-bottom-offset`; content has matching bottom padding so nothing is hidden under the navbar.
+- **Full-screen reading on scroll**: scrolling down collapses both the top block (beds/filter tabs) and the bottom action bar (slide/fade); scrolling up or returning near the top restores both. No nested scroll areas: the whole panel/page scrolls with one finger.
 - Empty result tabs show a guided empty state: **Procesar ahora / Process now** and **Ir a Datos / Go to Data**.
 - Pixel 9 E2E project uses a 360×732 viewport (DPR 3, touch, mobile UA). See [DEVELOPMENT.md](DEVELOPMENT.md).
 

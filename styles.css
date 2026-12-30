@@ -1269,6 +1269,17 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .evolucion-heading {
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+
+  .evolucion-sub {
     display: none;
   }
 
@@ -1289,9 +1300,22 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-input {
-    min-height: 150px;
+    min-height: 0;
+    height: auto;
+    overflow: hidden;
+    resize: none;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 2px 0 8px;
     font-size: 16px;
-    padding: 10px 12px;
+    line-height: 1.5;
+  }
+
+  .evolucion-input:focus {
+    border: none;
+    outline: none;
   }
 
   .evolucion-status {
@@ -1334,15 +1358,38 @@ body.is-phone .evolucion-root,
 
   .evolucion-col {
     flex: 1 1 auto;
-    padding: 10px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .evolucion-col.is-over .evolucion-col-title {
+    color: var(--text-error);
+  }
+
+  .evolucion-col-head {
+    margin-bottom: 2px;
   }
 
   .evolucion-col-text {
-    flex: 1 1 auto;
+    flex: none;
     height: auto;
-    min-height: 46vh;
+    min-height: 0;
+    overflow: hidden;
+    resize: none;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    padding: 0 0 8px;
     font-size: 16px;
-    line-height: 1.5;
+    line-height: 1.55;
+  }
+
+  .evolucion-col-text:focus {
+    border: none;
+    outline: none;
   }
 
   .evolucion-shell.is-result-empty .evolucion-results,
@@ -1459,16 +1506,19 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-plain-text {
-    flex: 1 1 auto;
+    flex: none;
     width: 100%;
     height: auto;
-    min-height: 48vh;
+    min-height: 0;
+    overflow: hidden;
     resize: none;
     border: none;
     border-radius: 0;
     background: transparent;
-    padding: 2px 0 6px;
+    box-shadow: none;
+    padding: 2px 0 8px;
     font-size: 16px;
+    line-height: 1.55;
   }
 
   .evolucion-plain-text:focus {
@@ -1553,6 +1603,14 @@ body.is-phone .evolucion-root,
     background: var(--background-primary);
     border-top: 1px solid var(--background-modifier-border);
     box-shadow: 0 -4px 12px color-mix(in srgb, var(--background-primary) 60%, transparent);
+    transition: transform 0.18s ease, opacity 0.18s ease;
+    will-change: transform;
+  }
+
+  .evolucion-shell.is-topbar-collapsed .evolucion-mobile-bar {
+    transform: translateY(calc(100% + var(--evolucion-navbar-reserve, 0px) + 24px));
+    opacity: 0;
+    pointer-events: none;
   }
 
   .evolucion-bar-btn {

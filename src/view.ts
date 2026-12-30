@@ -207,7 +207,7 @@ export class EvolucionView extends ItemView {
     const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
 
     const intro = inputWrap.createDiv({ cls: "evolucion-intro" });
-    intro.createDiv({ cls: "evolucion-heading", text: "PEGAR TODAS LAS EVOLUCIONES" });
+    intro.createDiv({ cls: "evolucion-heading", text: tr("PEGAR TODAS LAS EVOLUCIONES") });
     intro.createDiv({
       cls: "evolucion-sub",
       text: tr("Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien."),
@@ -331,6 +331,7 @@ export class EvolucionView extends ItemView {
         this.markCopied(spec.key, false);
         this.updateCounter(spec.key);
         this.scheduleDraftSave();
+        this.scheduleAutosize();
       });
       this.updateCounter(spec.key);
     }
@@ -412,6 +413,7 @@ export class EvolucionView extends ItemView {
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.inputEl, "input", () => {
+      this.autosizeField(this.inputEl);
       this.updateActiveChipLabel();
       this.updateTokenChip();
       this.scheduleDraftSave();
@@ -423,6 +425,7 @@ export class EvolucionView extends ItemView {
       void this.sharePlain();
     });
     this.registerDomEvent(this.plainTextEl, "input", () => {
+      this.autosizeField(this.plainTextEl);
       this.schedulePlainSync();
     });
     this.registerDomEvent(this.plainTextEl, "blur", () => {
@@ -497,6 +500,8 @@ export class EvolucionView extends ItemView {
 
     this.ready = this.initBeds();
     await this.ready;
+    this.scheduleAutosize();
+    this.registerDomEvent(window, "resize", () => this.scheduleAutosize());
   }
 
   async onClose(): Promise<void> {
@@ -550,6 +555,7 @@ export class EvolucionView extends ItemView {
     this.updateActiveChipLabel();
     this.setStage("cargar");
     this.scheduleDraftSave();
+    this.scheduleAutosize();
   }
 
   async flushNow(): Promise<void> {
@@ -929,6 +935,29 @@ export class EvolucionView extends ItemView {
     return this.plugin.templateFor(bed?.templateId ?? this.plugin.settings.templateId);
   }
 
+  private autosizeField(el: HTMLTextAreaElement | null | undefined): void {
+    if (!el || !this.shellEl) return;
+    if (this.shellEl.clientWidth > 760) {
+      el.style.height = "";
+      el.style.overflowY = "";
+      return;
+    }
+    if (el.getClientRects().length === 0) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, 24)}px`;
+    el.style.overflowY = "hidden";
+  }
+
+  private autosizeFields(): void {
+    this.autosizeField(this.inputEl);
+    this.autosizeField(this.plainTextEl);
+    for (const box of this.boxes.values()) this.autosizeField(box.textEl);
+  }
+
+  private scheduleAutosize(): void {
+    window.requestAnimationFrame(() => this.autosizeFields());
+  }
+
   private updateTokenChip(): void {
     if (!this.tokenChipEl || !this.inputEl) return;
     const text = this.inputEl.value;
@@ -994,6 +1023,7 @@ export class EvolucionView extends ItemView {
     this.shellEl.dataset.stage = stage;
     this.syncNav();
     this.updateEmptyState();
+    this.scheduleAutosize();
   }
 
   private setResultTab(tab: ResultTab): void {
@@ -1002,6 +1032,7 @@ export class EvolucionView extends ItemView {
     this.shellEl.dataset.resultTab = tab;
     this.syncNav();
     this.updateEmptyState();
+    this.scheduleAutosize();
   }
 
   private updateEmptyState(): void {
@@ -1217,6 +1248,7 @@ export class EvolucionView extends ItemView {
     this.updateActiveChipLabel();
     this.updateTokenChip();
     this.updateChecklist();
+    this.scheduleAutosize();
   }
 
   private readDomIntoBed(bed: BedRecord): void {
@@ -1638,6 +1670,7 @@ export class EvolucionView extends ItemView {
     this.updateBarShorten();
     this.updateActiveChipLabel();
     this.updateEmptyState();
+    this.scheduleAutosize();
   }
 
   private updateBarShorten(): void {
@@ -1962,6 +1995,7 @@ export class EvolucionView extends ItemView {
       this.markCopied(key, false);
       this.updateCounter(key);
     }
+    this.scheduleAutosize();
   }
 
   private showSaved(file: TFile): void {

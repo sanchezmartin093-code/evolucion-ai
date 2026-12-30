@@ -246,6 +246,30 @@
   }
   function stripAccents(v) { return v.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 
+  function autosizeField(el) {
+    if (!el) return;
+    if (window.innerWidth > 760) {
+      el.style.height = "";
+      el.style.overflowY = "";
+      return;
+    }
+    if (el.getClientRects().length === 0) return;
+    el.style.height = "auto";
+    el.style.height = Math.max(el.scrollHeight, 24) + "px";
+    el.style.overflowY = "hidden";
+  }
+
+  function autosizeFields() {
+    autosizeField(inputEl);
+    autosizeField(plainEl);
+    KEYS.forEach(function (key) { autosizeField(areaOf(key)); });
+  }
+
+  function scheduleAutosize() {
+    requestAnimationFrame(autosizeFields);
+  }
+  window.addEventListener("resize", function () { scheduleAutosize(); });
+
   function showToast(text) {
     toastEl.textContent = text;
     toastEl.classList.add("show");
@@ -279,12 +303,14 @@
     shell.setAttribute("data-stage", next);
     syncNav();
     updateEmptyState();
+    scheduleAutosize();
   }
 
   function setResultTab(tab) {
     resultTab = tab;
     shell.setAttribute("data-result-tab", tab);
     syncNav();
+    scheduleAutosize();
   }
 
   function setTabStatus(tab, status) {
@@ -365,6 +391,7 @@
     } finally {
       plainEditing = false;
     }
+    scheduleAutosize();
   }
 
   function updateCounter(key) {
@@ -539,6 +566,7 @@
     areaOf(key).value = text;
     markCopied(key, false);
     updateCounter(key);
+    scheduleAutosize();
   }
 
   function markCopied(key, value) {
@@ -765,6 +793,7 @@
     statusEl.textContent = "";
     updateActiveChip();
     updateEmptyState();
+    scheduleAutosize();
   }
 
   function selectBed(index) {
@@ -1916,6 +1945,7 @@
     tokenChipEl.textContent = "≈ " + fmt(approx) + " tokens de entrada (estimado) · " + pct + " % de 1.048.576";
   }
   if (inputForChip) inputForChip.addEventListener("input", updateTokenChip);
+  if (inputEl) inputEl.addEventListener("input", function () { autosizeField(inputEl); });
   if (thumbsForChip && window.MutationObserver) new MutationObserver(updateTokenChip).observe(thumbsForChip, { childList: true });
   updateTokenChip();
 
@@ -2210,6 +2240,7 @@
     area.addEventListener("input", function () {
       markCopied(key, false);
       updateCounter(key);
+      autosizeField(area);
     });
   });
 
@@ -2221,6 +2252,7 @@
   inputEl.addEventListener("input", updateActiveChip);
 
   plainEl.addEventListener("input", function () {
+    autosizeField(plainEl);
     if (plainEditTimer) clearTimeout(plainEditTimer);
     plainEditTimer = setTimeout(function () {
       plainEditTimer = null;
@@ -2365,4 +2397,5 @@
   setStage("cargar");
   setResultTab("evolucion");
   setQueueVisible(false);
+  scheduleAutosize();
 })();
