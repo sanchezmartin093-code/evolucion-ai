@@ -1,0 +1,1838 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Evolución AI — vista del plugin en Obsidian</title>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .obsidian-window {
+    position: relative;
+    overflow: hidden;
+    color-scheme: dark;
+    border-radius: 12px;
+    border: 1px solid #343434;
+    background: #1e1e1e;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+    color: #dadada;
+
+    --background-primary: #1e1e1e;
+    --background-primary-alt: #191919;
+    --background-secondary: #262626;
+    --background-modifier-border: #363636;
+    --text-normal: #dadada;
+    --text-muted: #9b9b9b;
+    --text-faint: #707070;
+    --text-error: #fb464c;
+    --text-warning: #e0ac00;
+    --text-accent: #a68af9;
+    --interactive-accent: #7f6df2;
+    --text-on-accent: #ffffff;
+    --font-ui-small: 12px;
+    --font-ui-medium: 13px;
+    --font-ui-smaller: 10.5px;
+    --font-text-size: 12.5px;
+    --font-text: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-monospace: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --font-semibold: 600;
+    --radius-s: 4px;
+    --radius-m: 8px;
+  }
+
+  /* ---------- Chrome de Obsidian (mockup) ---------- */
+
+  .win-body { display: flex; align-items: stretch; }
+
+  .ribbon {
+    width: 38px;
+    flex: 0 0 38px;
+    background: #191919;
+    border-right: 1px solid #2c2c2c;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 10px 0;
+  }
+
+  .ribbon .r-icon {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #8a8a8a;
+    border-radius: 6px;
+  }
+
+  .ribbon .r-icon.active {
+    color: var(--text-accent);
+    background: rgba(127, 109, 242, 0.16);
+  }
+
+  .ribbon svg { width: 17px; height: 17px; }
+  .ribbon .r-spacer { flex: 1; }
+
+  .win-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+  .tabbar {
+    display: flex;
+    align-items: stretch;
+    background: #191919;
+    border-bottom: 1px solid #2c2c2c;
+    height: 36px;
+    padding-left: 6px;
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    font-size: 12px;
+    color: #c8c8c8;
+    border-left: 1px solid #2c2c2c;
+    border-right: 1px solid #2c2c2c;
+    border-top: 2px solid var(--interactive-accent);
+    background: #1e1e1e;
+  }
+
+  .tab svg { width: 13px; height: 13px; color: var(--text-accent); }
+  .tab .tab-x { color: #7a7a7a; margin-left: 2px; font-size: 14px; line-height: 1; }
+  .tabbar .tabbar-fill { flex: 1; }
+
+  /* ---------- Camas (pestañas) ---------- */
+
+  .evolucion-beds { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .evolucion-beds-tabs { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto; padding-bottom: 2px; }
+  .evolucion-beds-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+  .evolucion-bed {
+    flex: 0 0 auto;
+    height: 30px;
+    padding: 0 12px;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .evolucion-bed:hover { color: var(--text-normal); background: #333333; }
+  .evolucion-bed.is-active { color: var(--text-on-accent); background: var(--interactive-accent); border-color: var(--interactive-accent); }
+  .evolucion-bed-add { color: var(--text-accent); border-style: dashed; background: transparent; }
+
+  .evolucion-bed-tool {
+    height: 30px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .evolucion-bed-tool:hover { color: var(--text-normal); background: #333333; }
+  .evolucion-bed-tool.is-armed { color: #ffffff; background: var(--text-error); border-color: var(--text-error); }
+
+  /* ---------- Exportar todas las camas (overlay) ---------- */
+
+  .export-all { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .export-all[hidden] { display: none; }
+  .export-all-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.66); }
+  .export-all-card {
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
+    width: min(900px, 94vw);
+    max-height: 680px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: #262626;
+    border: 1px solid #474747;
+    border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    padding: 10px 12px 12px;
+    color: var(--text-normal);
+  }
+  .export-all-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .export-all-title { font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .export-all-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .export-all-sub { font-size: 10.5px; color: var(--text-muted); }
+  .export-all-text {
+    width: 100%;
+    box-sizing: border-box;
+    height: 430px;
+    resize: none;
+    font-family: var(--font-monospace);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    color: var(--text-normal);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    padding: 10px 12px;
+  }
+  .export-all-text:focus { border-color: var(--interactive-accent); outline: none; }
+  .export-all-status { font-size: 10.5px; color: var(--text-muted); min-height: 1em; }
+
+  /* ---------- Plugin: entrada ---------- */
+
+  .evolucion-root {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 14px 16px;
+  }
+
+  .evolucion-input-wrap { display: flex; flex-direction: column; gap: 8px; }
+
+  .evolucion-intro { display: flex; flex-direction: column; gap: 2px; }
+
+  .evolucion-heading {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-normal);
+  }
+
+  .evolucion-sub {
+    font-size: 10.5px;
+    color: var(--text-muted);
+  }
+
+  textarea { color-scheme: dark; }
+
+  .evolucion-input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 84px;
+    resize: none;
+    font-family: var(--font-text);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-normal);
+    background: var(--background-primary-alt);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    padding: 8px 10px;
+  }
+
+  .evolucion-input:focus { border-color: var(--interactive-accent); outline: none; }
+
+  .evolucion-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .evolucion-toolbar button,
+  .evolucion-copy {
+    font-family: inherit;
+    font-size: 11.5px;
+    height: 28px;
+    line-height: 1;
+    color: var(--text-normal);
+    background: #363636;
+    border: 1px solid #4a4a4a;
+    border-radius: 5px;
+    padding: 0 10px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .evolucion-toolbar button:hover,
+  .evolucion-copy:hover { background: #404040; }
+
+  .evolucion-toolbar button.mod-cta {
+    background: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+    font-weight: 600;
+  }
+
+  .evolucion-toolbar button.mod-cta:hover { background: #8a79f5; }
+  .evolucion-toolbar button:disabled { opacity: 0.6; cursor: default; }
+  .evolucion-toolbar button.is-active {
+    border-color: var(--interactive-accent);
+    color: var(--text-accent);
+    background: rgba(127, 109, 242, 0.16);
+  }
+
+  /* ---------- Módulo de límites de texto ---------- */
+
+  .evolucion-limits {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+    padding: 10px;
+  }
+
+  .evolucion-limits.is-open { display: flex; }
+
+  .evolucion-limits-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .evolucion-limits-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--text-normal);
+  }
+
+  .evolucion-limits-reset {
+    font-family: inherit;
+    font-size: 10.5px;
+    height: 24px;
+    padding: 0 8px;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid #454545;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .evolucion-limits-reset:hover { color: var(--text-normal); background: #333333; }
+
+  .evolucion-limits-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 10px;
+  }
+
+  .evolucion-limit-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+  .evolucion-limit-name {
+    flex: 0 0 68px;
+    font-size: 11px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .evolucion-limit-input {
+    width: 68px;
+    height: 26px;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-normal);
+    background: var(--background-primary-alt);
+    border: 1px solid #3c3c3c;
+    border-radius: 5px;
+    padding: 2px 6px;
+  }
+
+  .evolucion-limit-unit {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 10.5px;
+    color: var(--text-normal);
+    background: var(--background-primary-alt);
+    border: 1px solid #3c3c3c;
+    border-radius: 5px;
+    padding: 0 4px;
+  }
+
+  .evolucion-limits-hint { font-size: 10px; color: var(--text-faint); }
+
+  /* ---------- Lightbox de la foto ---------- */
+
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .lightbox[hidden] { display: none; }
+
+  .lightbox-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.62); }
+
+  .lightbox-card {
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
+    width: min(560px, 92vw);
+    max-height: 640px;
+    overflow: auto;
+    background: #262626;
+    border: 1px solid #474747;
+    border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    padding: 10px 12px 12px;
+    color: var(--text-normal);
+  }
+
+  .lightbox-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .lightbox-name {
+    font-size: 11.5px;
+    color: #cfcfcf;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lightbox-close {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 6px;
+    font-size: 16px;
+    line-height: 1;
+    color: #dadada;
+    background: #363636;
+    border: 1px solid #4a4a4a;
+    cursor: pointer;
+  }
+
+  .lightbox-body { display: flex; justify-content: center; }
+
+  .lightbox-hint {
+    text-align: center;
+    font-size: 10px;
+    color: #8a8a8a;
+    margin-top: 8px;
+  }
+
+  .paper-big {
+    width: 100%;
+    height: auto;
+    min-height: 300px;
+    transform: none;
+    padding: 14px 16px;
+    gap: 5px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    cursor: zoom-in;
+  }
+
+  .paper-big .paper-title {
+    font-size: 13.5px;
+    letter-spacing: 0.08em;
+    padding-bottom: 5px;
+    margin-bottom: 4px;
+    border-bottom-width: 1px;
+  }
+
+  .paper-big .paper-row { font-size: 12.5px; line-height: 1.8; }
+  .paper-big.is-zoomed { zoom: 1.7; cursor: zoom-out; }
+
+  .evolucion-status {
+    font-size: 11px;
+    color: var(--text-muted);
+    min-height: 0;
+    white-space: pre-wrap;
+  }
+
+  .evolucion-status:empty { display: none; }
+  .evolucion-status.is-error { color: var(--text-error); }
+
+  .evolucion-saved { font-size: 11px; }
+  .evolucion-saved a { color: var(--text-accent); cursor: pointer; text-decoration: none; }
+  .evolucion-saved a:hover { text-decoration: underline; }
+
+  /* ---------- Miniaturas de fotos ---------- */
+
+  .evolucion-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .evolucion-thumb {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 148px;
+    padding: 6px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+  }
+
+  .thumb-photo {
+    height: 72px;
+    border-radius: 4px;
+    overflow: hidden;
+    cursor: zoom-in;
+    background: linear-gradient(160deg, #3d3d3d 0%, #2b2b2b 55%, #222222 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .paper {
+    box-sizing: border-box;
+    width: 88%;
+    height: 84%;
+    background: #f3f1ea;
+    color: #2a2a2a;
+    border-radius: 2px;
+    padding: 3px 5px;
+    transform: rotate(-1.6deg);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+    font-family: var(--font-monospace);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .paper.alt { transform: rotate(1.3deg); }
+
+  .paper-title {
+    display: flex;
+    justify-content: space-between;
+    font-size: 5.6px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    border-bottom: 0.5px solid #b9b5a8;
+    padding-bottom: 1px;
+    margin-bottom: 1px;
+  }
+
+  .paper-row { display: flex; justify-content: space-between; gap: 4px; font-size: 5.3px; line-height: 1.4; }
+  .paper-row b { font-weight: 700; }
+  .paper-row.hl b { color: #b3261e; }
+
+  .evolucion-thumb-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(30, 30, 30, 0.9);
+    border: 1px solid #4a4a4a;
+    color: #dadada;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .evolucion-thumb-name {
+    font-size: 10px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .evolucion-thumb-label {
+    font-size: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-faint);
+    margin-top: 1px;
+  }
+
+  .evolucion-thumb input[type="date"] {
+    width: 100%;
+    box-sizing: border-box;
+    height: 22px;
+    font-family: inherit;
+    font-size: 10px;
+    padding: 1px 4px;
+    color: var(--text-normal);
+    background: var(--background-primary-alt);
+    border: 1px solid #3c3c3c;
+    border-radius: 4px;
+  }
+
+  /* ---------- Las tres columnas ---------- */
+
+  .evolucion-results {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .evolucion-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+    padding: 8px;
+  }
+
+  .evolucion-col-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .evolucion-col-titles { min-width: 0; }
+
+  .evolucion-col-title {
+    font-weight: 600;
+    font-size: 12.5px;
+    color: var(--text-normal);
+    line-height: 1.2;
+  }
+
+  .evolucion-counter {
+    font-size: 9.5px;
+    line-height: 1.3;
+    color: var(--text-muted);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .evolucion-counter.is-ok { color: var(--text-muted); }
+  .evolucion-counter.is-warn { color: var(--text-warning); }
+  .evolucion-counter.is-over { color: var(--text-error); font-weight: 600; }
+
+  .evolucion-copy { flex: 0 0 auto; height: 25px; font-size: 10.5px; padding: 0 8px; }
+  .evolucion-copy.is-copied { background: var(--interactive-accent); border-color: var(--interactive-accent); color: var(--text-on-accent); }
+
+  /* ---------- Texto plano para enviar ---------- */
+
+  .evolucion-plain {
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+    padding: 8px;
+  }
+
+  .evolucion-plain-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .evolucion-plain-title {
+    font-weight: 600;
+    font-size: 12.5px;
+    color: var(--text-normal);
+    line-height: 1.2;
+  }
+
+  .evolucion-plain-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .evolucion-plain-text {
+    width: 100%;
+    box-sizing: border-box;
+    height: 190px;
+    resize: none;
+    font-family: var(--font-monospace);
+    font-size: 10.5px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    color: var(--text-normal);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    padding: 7px 8px;
+  }
+
+  .evolucion-plain-text:focus { border-color: var(--interactive-accent); outline: none; }
+  .evolucion-plain-text::-webkit-scrollbar { width: 7px; }
+  .evolucion-plain-text::-webkit-scrollbar-thumb { background: #3f3f3f; border-radius: 4px; }
+  .evolucion-plain-text::-webkit-scrollbar-track { background: transparent; }
+
+  .evolucion-plain-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+  .evolucion-patient { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .evolucion-patient-label { flex: 0 0 auto; font-size: 9.5px; letter-spacing: 0.04em; color: var(--text-muted); }
+  .evolucion-patient-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 26px;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 11px;
+    color: var(--text-normal);
+    background: var(--background-primary-alt);
+    border: 1px solid #3c3c3c;
+    border-radius: 5px;
+    padding: 2px 8px;
+  }
+  .evolucion-patient-input::placeholder { color: #6f6f6f; }
+  .evolucion-patient-input:focus { border-color: var(--interactive-accent); outline: none; }
+
+  .evolucion-checklist {
+    border: 1px solid var(--background-modifier-border);
+    border-left: 3px solid var(--interactive-accent);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+    padding: 8px 10px;
+  }
+  .evolucion-checklist.is-warn { border-left-color: var(--text-warning); }
+  .evolucion-checklist.is-ok { border-left-color: #4caf7d; }
+  .evolucion-checklist.evolucion-hidden { display: none; }
+  .evolucion-checklist-title { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; color: var(--text-normal); }
+  .evolucion-checklist.is-warn .evolucion-checklist-title { color: var(--text-warning); }
+  .evolucion-checklist-list { margin: 6px 0 0; padding-left: 18px; font-size: 11px; color: var(--text-normal); }
+  .evolucion-checklist-list li { margin: 2px 0; }
+  .evolucion-checklist-ok { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+
+  .plain-expand {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .plain-expand[hidden] { display: none; }
+  .plain-expand-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.66); }
+  .plain-expand-card {
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
+    width: min(900px, 94vw);
+    max-height: 660px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: #262626;
+    border: 1px solid #474747;
+    border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    padding: 10px 12px 12px;
+    color: var(--text-normal);
+  }
+  .plain-expand-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .plain-expand-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-normal);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .plain-expand-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .plain-expand-text {
+    width: 100%;
+    box-sizing: border-box;
+    height: 520px;
+    resize: none;
+    font-family: var(--font-monospace);
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    color: var(--text-normal);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    padding: 10px 12px;
+  }
+  .plain-expand-text:focus { border-color: var(--interactive-accent); outline: none; }
+  .plain-expand-hint { text-align: center; font-size: 10px; color: #8a8a8a; }
+
+  .evolucion-col-text {
+    flex: 1 1 auto;
+    width: 100%;
+    box-sizing: border-box;
+    height: 330px;
+    min-height: 330px;
+    resize: none;
+    font-family: var(--font-monospace);
+    font-size: 10.5px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    color: var(--text-normal);
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    padding: 7px 8px;
+  }
+
+  .evolucion-col-text:focus { border-color: var(--interactive-accent); outline: none; }
+
+  .evolucion-col-text::-webkit-scrollbar { width: 7px; }
+  .evolucion-col-text::-webkit-scrollbar-thumb { background: #3f3f3f; border-radius: 4px; }
+  .evolucion-col-text::-webkit-scrollbar-track { background: transparent; }
+
+  /* ---------- Toast ---------- */
+
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translate(-50%, 10px);
+    background: #2f2f2f;
+    color: #f0f0f0;
+    border: 1px solid #474747;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 11.5px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+    max-width: 82%;
+    text-align: center;
+    z-index: 5;
+  }
+
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .mock-caption {
+    margin: 8px 4px 0;
+    font-size: 11px;
+    text-align: center;
+    color: var(--foreground);
+    opacity: 0.7;
+  }
+
+  @media (max-width: 560px) {
+    .ribbon { display: none; }
+    .evolucion-root { padding: 10px 10px 24px; gap: 12px; }
+    .evolucion-results { grid-template-columns: 1fr; gap: 10px; }
+    .evolucion-col-text { height: 200px; min-height: 200px; font-size: 14px; }
+    .evolucion-input { height: 96px; font-size: 15px; }
+    .evolucion-toolbar { gap: 8px; }
+    .evolucion-toolbar button,
+    .evolucion-copy { height: 40px; padding: 0 14px; font-size: 12.5px; }
+    .evolucion-limits-grid { grid-template-columns: 1fr; }
+    .evolucion-limits-reset { height: 40px; padding: 0 14px; }
+    .evolucion-limit-name { flex: 0 0 84px; font-size: 12px; }
+    .evolucion-limit-input { width: 84px; height: 40px; font-size: 15px; }
+    .evolucion-limit-unit { height: 40px; font-size: 12px; }
+    .evolucion-thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .evolucion-thumb { width: auto; }
+    .thumb-photo { height: 104px; }
+    .evolucion-thumb input[type="date"] { height: 38px; font-size: 14px; }
+    .evolucion-thumb-remove { width: 36px; height: 36px; font-size: 18px; top: 4px; right: 4px; }
+    .evolucion-thumb-name { font-size: 12px; }
+    .evolucion-plain-head { flex-wrap: wrap; }
+    .evolucion-plain-actions { width: 100%; }
+    .evolucion-plain-actions .evolucion-copy { flex: 1 1 0; }
+    .evolucion-patient { flex-direction: column; align-items: stretch; gap: 4px; }
+    .evolucion-patient-label { font-size: 10.5px; }
+    .evolucion-patient-input { height: 40px; font-size: 15px; }
+    .evolucion-plain-text { height: 170px; font-size: 14px; }
+    .plain-expand-text { height: 420px; font-size: 14px; }
+    .evolucion-checklist-list { font-size: 12px; }
+    .evolucion-beds { flex-direction: column; align-items: stretch; gap: 6px; }
+    .evolucion-beds-actions { justify-content: flex-end; }
+    .evolucion-bed { height: 40px; padding: 0 14px; font-size: 12.5px; }
+    .evolucion-bed-tool { height: 38px; padding: 0 12px; }
+    .export-all-text { height: 380px; font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="obsidian-window">
+  <div class="win-body">
+    <aside class="ribbon" aria-hidden="true">
+      <div class="r-icon active" title="Evolución AI">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v6a4 4 0 0 0 8 0V4"/><path d="M9 14v2a4 4 0 0 0 8 0v-2"/><circle cx="18" cy="12" r="2"/></svg>
+      </div>
+      <div class="r-icon" title="Archivos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>
+      </div>
+      <div class="r-icon" title="Buscar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2"/></svg>
+      </div>
+      <div class="r-spacer"></div>
+      <div class="r-icon" title="Ajustes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>
+      </div>
+    </aside>
+
+    <div class="win-main">
+      <div class="tabbar">
+        <div class="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v6a4 4 0 0 0 8 0V4"/><path d="M9 14v2a4 4 0 0 0 8 0v-2"/><circle cx="18" cy="12" r="2"/></svg>
+          <span>Evolución AI</span>
+          <span class="tab-x">×</span>
+        </div>
+        <div class="tabbar-fill"></div>
+      </div>
+
+      <div class="evolucion-root">
+        <div class="evolucion-beds">
+          <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
+          <div class="evolucion-beds-actions">
+            <button type="button" class="evolucion-bed-tool" id="renameBedBtn" title="Renombrar la cama activa">Renombrar</button>
+            <button type="button" class="evolucion-bed-tool" id="deleteBedBtn" title="Borrar la cama activa">Borrar</button>
+          </div>
+        </div>
+
+        <div class="evolucion-input-wrap">
+          <div class="evolucion-intro">
+            <div class="evolucion-heading">PEGAR TODAS LAS EVOLUCIONES</div>
+            <div class="evolucion-sub">Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien.</div>
+          </div>
+          <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas"></textarea>
+
+          <div class="evolucion-toolbar">
+            <button type="button" id="processBtn" class="mod-cta">Procesar</button>
+            <button type="button" id="shortenBtn">Acortar</button>
+            <button type="button" id="attachBtn" title="En el plugin real abre la galería / archivos (no la cámara)">Adjuntar fotos</button>
+            <button type="button" id="limitsBtn" aria-expanded="false" aria-controls="limitsPanel">Límites de texto</button>
+            <button type="button" id="exportAllBtn" title="Ver, copiar o guardar como .md todas las camas">Exportar todo</button>
+            <button type="button" id="clearBtn">Limpiar</button>
+          </div>
+
+          <div class="evolucion-limits" id="limitsPanel" aria-label="Límites de texto por columna">
+            <div class="evolucion-limits-head">
+              <div class="evolucion-limits-title">LÍMITES DE TEXTO POR COLUMNA</div>
+              <button type="button" class="evolucion-limits-reset" id="limitsReset">Restaurar</button>
+            </div>
+            <div class="evolucion-limits-grid">
+              <div class="evolucion-limit-row" data-key="diagnostico">
+                <span class="evolucion-limit-name">Diagnóstico</span>
+                <input class="evolucion-limit-input" type="number" min="0" step="1" value="500" aria-label="Límite de Diagnóstico" />
+                <select class="evolucion-limit-unit" aria-label="Unidad del límite de Diagnóstico">
+                  <option value="chars">caracteres</option>
+                  <option value="words">palabras</option>
+                </select>
+              </div>
+              <div class="evolucion-limit-row" data-key="evolucion">
+                <span class="evolucion-limit-name">Evolución</span>
+                <input class="evolucion-limit-input" type="number" min="0" step="1" value="2500" aria-label="Límite de Evolución" />
+                <select class="evolucion-limit-unit" aria-label="Unidad del límite de Evolución">
+                  <option value="chars">caracteres</option>
+                  <option value="words">palabras</option>
+                </select>
+              </div>
+              <div class="evolucion-limit-row" data-key="plan">
+                <span class="evolucion-limit-name">Plan</span>
+                <input class="evolucion-limit-input" type="number" min="0" step="1" value="1000" aria-label="Límite de Plan" />
+                <select class="evolucion-limit-unit" aria-label="Unidad del límite de Plan">
+                  <option value="chars">caracteres</option>
+                  <option value="words">palabras</option>
+                </select>
+              </div>
+            </div>
+            <div class="evolucion-limits-hint">0 = sin límite. Se aplica al instante; si una columna queda por encima, usá Acortar. En el plugin real, estos valores equivalen a los de Ajustes.</div>
+          </div>
+
+          <div class="evolucion-thumbs" id="thumbs">
+            <div class="evolucion-thumb">
+              <div class="thumb-photo">
+                <div class="paper">
+                  <div class="paper-title"><span>HEMOGRAMA</span><span>15/12</span></div>
+                  <div class="paper-row hl"><span>LEUCOCITOS</span><b>12.400</b></div>
+                  <div class="paper-row"><span>HEMOGLOBINA</span><b>12,8</b></div>
+                  <div class="paper-row"><span>PLAQUETAS</span><b>210.000</b></div>
+                  <div class="paper-row"><span>NEUTROF.</span><b>78%</b></div>
+                  <div class="paper-row"><span>HTO</span><b>38%</b></div>
+                </div>
+              </div>
+              <button type="button" class="evolucion-thumb-remove" aria-label="Quitar imagen" data-remove-thumb>×</button>
+              <div class="evolucion-thumb-name">laboratorio 15-12.jpg</div>
+              <div class="evolucion-thumb-label">Fecha del estudio</div>
+              <input type="date" aria-label="Fecha de realización del estudio" value="2026-12-15" />
+            </div>
+
+            <div class="evolucion-thumb">
+              <div class="thumb-photo">
+                <div class="paper alt">
+                  <div class="paper-title"><span>TAC TÓRAX</span><span>16/12</span></div>
+                  <div class="paper-row"><span>INFORME</span><b>CONTROL</b></div>
+                  <div class="paper-row hl"><span>INFILTRADO LID</span><b>MEJORÍA</b></div>
+                  <div class="paper-row"><span>VS 12/12</span><b>↓</b></div>
+                  <div class="paper-row"><span>DERRAME</span><b>NO</b></div>
+                </div>
+              </div>
+              <button type="button" class="evolucion-thumb-remove" aria-label="Quitar imagen" data-remove-thumb>×</button>
+              <div class="evolucion-thumb-name">tac control 16-12.jpg</div>
+              <div class="evolucion-thumb-label">Fecha del estudio</div>
+              <input type="date" aria-label="Fecha de realización del estudio" value="2026-12-16" />
+            </div>
+          </div>
+
+          <div class="evolucion-status" id="status"></div>
+          <div class="evolucion-saved" id="saved">
+            <a href="#" id="savedLink">Nota guardada: Evoluciones/Evolución 2026-12-30 10-15.md</a>
+          </div>
+        </div>
+
+        <div class="evolucion-results">
+          <div class="evolucion-col" data-column="diagnostico">
+            <div class="evolucion-col-head">
+              <div class="evolucion-col-titles">
+                <div class="evolucion-col-title">Diagnóstico</div>
+                <div class="evolucion-counter"></div>
+              </div>
+              <button type="button" class="evolucion-copy">Copiar</button>
+            </div>
+            <textarea class="evolucion-col-text" spellcheck="false" aria-label="Diagnóstico"></textarea>
+          </div>
+
+          <div class="evolucion-col" data-column="evolucion">
+            <div class="evolucion-col-head">
+              <div class="evolucion-col-titles">
+                <div class="evolucion-col-title">Evolución</div>
+                <div class="evolucion-counter"></div>
+              </div>
+              <button type="button" class="evolucion-copy">Copiar</button>
+            </div>
+            <textarea class="evolucion-col-text" spellcheck="false" aria-label="Evolución"></textarea>
+          </div>
+
+          <div class="evolucion-col" data-column="plan">
+            <div class="evolucion-col-head">
+              <div class="evolucion-col-titles">
+                <div class="evolucion-col-title">Plan</div>
+                <div class="evolucion-counter"></div>
+              </div>
+              <button type="button" class="evolucion-copy">Copiar</button>
+            </div>
+            <textarea class="evolucion-col-text" spellcheck="false" aria-label="Plan"></textarea>
+          </div>
+        </div>
+
+        <div class="evolucion-checklist evolucion-hidden" id="checklist" aria-live="polite"></div>
+
+        <div class="evolucion-plain">
+          <div class="evolucion-plain-head">
+            <div class="evolucion-col-titles">
+              <div class="evolucion-plain-title">TEXTO PLANO PARA ENVIAR</div>
+              <div class="evolucion-plain-sub">Las tres columnas, una debajo de la otra, listas para copiar y pegar en el correo o WhatsApp.</div>
+            </div>
+            <div class="evolucion-plain-actions">
+              <button type="button" class="evolucion-copy" id="copyPlain">Copiar todo</button>
+              <button type="button" class="evolucion-copy" id="expandPlain" title="Ver el texto plano completo">Expandir</button>
+            </div>
+          </div>
+          <div class="evolucion-patient">
+            <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
+            <input id="patientInput" class="evolucion-patient-input" type="text" spellcheck="false" placeholder="Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" aria-label="Paciente, cama o servicio" />
+          </div>
+          <textarea id="plainText" class="evolucion-plain-text" readonly spellcheck="false" aria-label="Texto plano para enviar"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <div class="lightbox-backdrop" data-close-lightbox></div>
+    <div class="lightbox-card" role="dialog" aria-modal="true" aria-label="Foto del estudio ampliada">
+      <div class="lightbox-bar">
+        <div class="lightbox-name" id="lightboxName"></div>
+        <button type="button" class="lightbox-close" data-close-lightbox aria-label="Cerrar">×</button>
+      </div>
+      <div class="lightbox-body" id="lightboxBody"></div>
+      <div class="lightbox-hint">Clic en la imagen para ampliar o reducir · Esc para cerrar</div>
+    </div>
+  </div>
+
+  <div class="plain-expand" id="plainExpand" hidden>
+    <div class="plain-expand-backdrop" data-close-plain></div>
+    <div class="plain-expand-card" role="dialog" aria-modal="true" aria-label="Texto plano completo">
+      <div class="plain-expand-bar">
+        <div class="plain-expand-title">TEXTO PLANO PARA ENVIAR — VISTA COMPLETA</div>
+        <div class="plain-expand-actions">
+          <button type="button" class="evolucion-copy" id="plainExpandCopy">Copiar todo</button>
+          <button type="button" class="lightbox-close" data-close-plain aria-label="Cerrar">×</button>
+        </div>
+      </div>
+      <textarea id="plainExpandText" class="plain-expand-text" readonly spellcheck="false" aria-label="Texto plano completo"></textarea>
+      <div class="plain-expand-hint">Editable en las columnas · Esc o clic afuera para cerrar</div>
+    </div>
+  </div>
+
+  <div class="export-all" id="exportAll" hidden>
+    <div class="export-all-backdrop" data-close-export></div>
+    <div class="export-all-card" role="dialog" aria-modal="true" aria-label="Exportar todas las camas">
+      <div class="export-all-bar">
+        <div class="export-all-title">EXPORTAR TODAS LAS CAMAS</div>
+        <div class="export-all-actions">
+          <button type="button" class="evolucion-copy" id="exportAllCopy">Copiar todo</button>
+          <button type="button" class="evolucion-copy" id="exportAllSave">Guardar .md</button>
+          <button type="button" class="lightbox-close" data-close-export aria-label="Cerrar">×</button>
+        </div>
+      </div>
+      <div class="export-all-sub">Todas las camas con evolución procesada, una debajo de la otra. En Obsidian, "Guardar .md" crea la nota en Evoluciones/Exportadas/.</div>
+      <textarea id="exportAllText" class="export-all-text" readonly spellcheck="false" aria-label="Todas las camas"></textarea>
+      <div class="export-all-status" id="exportAllStatus"></div>
+    </div>
+  </div>
+</div>
+
+<p class="mock-caption">Mockup interactivo · Cambiá de <b>cama</b>, agregá una con <b>+ Cama</b>, y usá <b>Exportar todo</b> para ver todas las camas una debajo de la otra.</p>
+
+<script>
+(function () {
+  var LIMITS = {
+    diagnostico: { limit: 500, unit: "chars" },
+    evolucion: { limit: 2500, unit: "chars" },
+    plan: { limit: 1000, unit: "chars" }
+  };
+
+  var INPUT = "16/12: TAC control muestra mejoría del infiltrado. Continúa cefalosporina de 3ra + macrólido. Pasa a sala.\n" +
+    "11/12 guardia: ingreso x dolor torácico opresivo. Se interna en observación.\n" +
+    "15/12: lúcido, Glasgow 15/15, eupneico en aire ambiente. TA 118/65 FC 72. Diuresis 1.2 ml/kg/h. Eco: FEVI 45%, hipoquinesia anteroseptal. Lab: troponina I 0.8 (13/12) y 0.2 ng/ml (15/12); Hb 12.8; plaquetas 210k; leucocitos 12.400; PCR 85. Cr 1.1, urea 38, ionograma normal. Se suspende heparina → enoxaparina. Hemocultivos x2 sin desarrollo.\n" +
+    "12/12 guardia: ECG supradesnivel ST V1-V4. Troponina I 2.3 ng/ml. Código infarto. TAC tórax: infiltrado LID. Carga de antiagregados, heparina, atorvastatina 80 mg.\n" +
+    "14/12 UTI: afebril, TA 120/70, FC 78, sin vasoactivos. K 4.2, Cr 1.1.\n" +
+    "12/12 23:10 hemodinamia: lesión crítica DA, stent, sin complicaciones.\n" +
+    "13/12: mejoría del dolor, sin disnea. Crepitantes en base derecha. Abdomen blando. Herida femoral sin hematoma. Clopidogrel 75 mg.";
+
+  var DX = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR, REVASCULARIZADO CON STENT EN DESCENDENTE ANTERIOR (12/12)\n" +
+    "- NEUMONÍA EN LÓBULO INFERIOR DERECHO";
+
+  var LONG_EVO = [
+    "- DÍA 6 DE INTERNACIÓN / DÍA 5 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. G15/15, LÚCIDO, SIN FOCALIDAD MOTORA NI SENSITIVA EN CADA CONTROL (12/12, 13/12, 14/12, 15/12, 16/12). SIN CEFALEA NI NÁUSEAS. LENGUAJE CONSERVADO. PUPILAS SIMÉTRICAS REACTIVAS. FUERZA Y SENSIBILIDAD CONSERVADAS EN LOS CUATRO MIEMBROS. SIN SIGNOS MENÍNGEOS.",
+    "- HEMODINÁMICO: TROPONINA EN DESCENSO (0,2 NG/ML, 15/12); ESTABLE, SIN VASOACTIVOS, NORMOTENSO (TA 120/70, FC 78, 14/12; TA 118/65, FC 72, 15/12). RITMO SINUSAL SIN ARRITMIAS AL MONITOREO. DIURESIS 1,2 ML/KG/H. EXTREMIDADES SIN EDEMA. PULSOS PERIFÉRICOS PRESENTES Y SIMÉTRICOS. LLENADO CAPILAR < 2 SEGUNDOS.",
+    "  * CATETERISMO 12/12: LESIÓN CRÍTICA DE DESCENDENTE ANTERIOR; STENT; SIN COMPLICACIONES.",
+    "  * ECOCARDIOGRAMA 15/12: FEVI 45%, HIPOQUINESIA ANTEROSEPTAL, SIN DERRAME.",
+    "  * TROPONINA I: 2,3 (12/12) → 0,8 (13/12) → 0,2 NG/ML (15/12).",
+    "  * ECG 12/12: SUPRADESNIVEL ST V1-V4. ECG 13/12: DESAPARICIÓN DEL SUPRADESNIVEL, SIN ARRITMIAS.",
+    "- RESPIRATORIO: MEJORÍA DEL INFILTRADO EN TAC CONTROL 16/12; EUPNEICO EN AIRE AMBIENTE, SIN DISNEA (13/12, 15/12); MV CONSERVADO CON CREPITANTES EN BASE DERECHA (13/12) QUE DISMINUYEN (15/12); SAT O2 96% AL AIRE AMBIENTE (15/12). NO REQUIERE OXIGENOTERAPIA. TOS ESCASA, EXPECTORACIÓN MUCOIDE ESCASA. NO SE AUSCULTAN SIBILANCIAS.",
+    "  * TAC TÓRAX 12/12: INFILTRADO EN LÓBULO INFERIOR DERECHO.",
+    "  * TAC TÓRAX CONTROL 16/12: MEJORÍA DEL INFILTRADO.",
+    "  * RADIOGRAFÍA DE TÓRAX 14/12: OPACIDAD EN BASE DERECHA.",
+    "- INFECCIOSO: SIN CAMBIOS. AFEBRIL (14/12, 15/12, 16/12); HEMOCULTIVOS X2 SIN DESARROLLO A LAS 48 H; PCR 85 (15/12); UROCULTIVO PENDIENTE. SIN ESCALOFRÍOS. SIN FIEBRE DURANTE LA INTERNACIÓN. CULTIVO DE EXPECTORACIÓN PENDIENTE. SIN DRENAJE DE COLECCIONES.",
+    "- RENAL: SIN CAMBIOS. CR 1,1 (15/12); UREA 38 (15/12); IONOGRAMA NORMAL (15/12). DIURESIS CONSERVADA 1,2 ML/KG/H. SIN ALTERACIÓN DEL SEDIMENTO. SIN EDEMAS. BALANCE HÍDRICO EQUILIBRADO.",
+    "- HEMATOLÓGICO: SIN CAMBIOS. HB 12,8 (15/12); PLAQUETAS 210.000 (15/12); LEUCOCITOS 12.400 (15/12); HEMATOCRITO 38% (15/12). SIN SANGRADO ACTIVO NI EQUIMOSIS. SIN TRANSFUSIONES DURANTE LA INTERNACIÓN.",
+    "  * HEMOGRAMA 12/12: HB 13,1; PLAQUETAS 220.000; LEUCOCITOS 9.800.",
+    "  * HEMOGRAMA 15/12: HB 12,8; PLAQUETAS 210.000; LEUCOCITOS 12.400; HTO 38%.",
+    "  * COAGULACIÓN 12/12: TP 12,5 S; KPTT 32 S; INR 1,0.",
+    "- METABÓLICO: SIN CAMBIOS. GLUCEMIA 110 MG/DL (15/12); K 4,2 (14/12). RESTO DEL IONOGRAMA NORMAL. SIN REQUERIMIENTO DE INSULINA.",
+    "  * PERFIL LIPÍDICO 15/12: COLESTEROL TOTAL 190 MG/DL, LDL 120 MG/DL, HDL 40 MG/DL.",
+    "  * FUNCIÓN TIROIDEA 15/12: TSH 2,1 UI/ML (NORMAL).",
+    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO, SIN DEFENSA (13/12, 15/12). RHA PRESENTES. SIN HEPATOESPLENOMEGALIA. TRÁNSITO INTESTINAL CONSERVADO.",
+    "- QUIRÚRGICO: SIN CAMBIOS. HERIDA FEMORAL POR CATETERISMO SIN HEMATOMA NI SANGRADO (13/12). PUNCIONES ARTERIALES SIN COMPLICACIONES. SE REALIZA CURACIÓN DE HERIDA SIN NOVEDAD."
+  ].join("\n");
+
+  var SHORT_EVO = [
+    "- DÍA 6 DE INTERNACIÓN / DÍA 5 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. G15/15, LÚCIDO, SIN FOCALIDAD. LENGUAJE CONSERVADO.",
+    "- HEMODINÁMICO: TROPONINA EN DESCENSO (0,2 NG/ML, 15/12); ESTABLE, SIN VASOACTIVOS, NORMOTENSO (TA 118/65, FC 72, 15/12); DIURESIS 1,2 ML/KG/H.",
+    "  * CATETERISMO 12/12: LESIÓN CRÍTICA DE DA; STENT; SIN COMPLICACIONES.",
+    "  * ECOCARDIOGRAMA 15/12: FEVI 45%, HIPOQUINESIA ANTEROSEPTAL, SIN DERRAME.",
+    "  * TROPONINA I: 2,3 (12/12) → 0,8 (13/12) → 0,2 NG/ML (15/12).",
+    "- RESPIRATORIO: MEJORÍA DEL INFILTRADO (TAC 16/12); EUPNEICO AL AIRE AMBIENTE; CREPITANTES EN BASE DERECHA; SAT O2 96%.",
+    "  * TAC TÓRAX 12/12: INFILTRADO EN LÓBULO INFERIOR DERECHO. CONTROL 16/12: MEJORÍA.",
+    "- INFECCIOSO: SIN CAMBIOS. AFEBRIL; HEMOCULTIVOS X2 SIN DESARROLLO; PCR 85; UROCULTIVO PENDIENTE.",
+    "- RENAL: SIN CAMBIOS. CR 1,1; UREA 38; IONOGRAMA NORMAL.",
+    "- HEMATOLÓGICO: SIN CAMBIOS. HB 12,8; PLAQUETAS 210.000; LEUCOCITOS 12.400.",
+    "  * HEMOGRAMA 12/12: HB 13,1; LEUCOCITOS 9.800. COAGULACIÓN 12/12: TP 12,5 S; KPTT 32 S; INR 1,0.",
+    "- METABÓLICO: SIN CAMBIOS. GLUCEMIA 110 MG/DL; K 4,2.",
+    "  * PERFIL LIPÍDICO 15/12: LDL 120; HDL 40. TSH 2,1 (NORMAL).",
+    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO.",
+    "- QUIRÚRGICO: SIN CAMBIOS. HERIDA FEMORAL POR CATETERISMO SIN HEMATOMA."
+  ].join("\n");
+
+  var PLAN = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR: STENT EN DESCENDENTE ANTERIOR (12/12); ANTIAGREGACIÓN DUAL (CARGA + CLOPIDOGREL 75 MG); ATORVASTATINA 80 MG; HEPARINA SUSPENDIDA Y CAMBIO A ENOXAPARINA (15/12).\n" +
+    "- NEUMONÍA EN LÓBULO INFERIOR DERECHO: CEFALOSPORINA DE 3RA GENERACIÓN + MACRÓLIDO; TAC CONTROL 16/12 CON MEJORÍA; PASA A SALA (16/12).";
+
+  var CAMA2_INPUT = "16/12: afebril 48 h, se suspende noradrenalina. TA 110/65. Se retira drenaje abdominal, débito seroso escaso. Leucocitos 11.200. Continúa piperacilina-tazobactam.\n" +
+    "14/12 postop: colectomía por peritonitis. Ingreso a UTI. Noradrenalina 0,05 mcg/kg/min. TA 95/60.\n" +
+    "15/12: eco FEVI 55%. PCR 60. Cr 1,3. Diuresis 0,8 ml/kg/h. Hemo 16/12: Hb 10,9, leucocitos 11.200, plaquetas 180.000.";
+  var CAMA2_DX = "- SEPSIS DE ORIGEN ABDOMINAL\n- POSTOPERATORIO DE COLECTOMÍA (14/12)";
+  var CAMA2_EVO = [
+    "- DÍA 4 DE INTERNACIÓN / DÍA 4 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. LÚCIDO, G15/15, SIN FOCALIDAD.",
+    "- HEMODINÁMICO: VASOACTIVO SUSPENDIDO (16/12); TA 110/65, FC 88. DIURESIS 0,8 ML/KG/H.",
+    "  * ECOCARDIOGRAMA 15/12: FEVI 55%, SIN DERRAME.",
+    "- RESPIRATORIO: EUPNEICO AL AIRE AMBIENTE; SAT O2 95%.",
+    "  * RX TÓRAX 16/12: SIN INFILTRADOS.",
+    "- INFECCIOSO: AFEBRIL 48 H; LEUCOCITOS EN DESCENSO (11.200, 16/12); PCR 60 (15/12); HEMOCULTIVOS PENDIENTES.",
+    "- RENAL: CR 1,3; UREA 52.",
+    "- HEMATOLÓGICO: SIN CAMBIOS. HB 10,9; PLAQUETAS 180.000.",
+    "  * HEMOGRAMA 16/12: HB 10,9; LEUCOCITOS 11.200; PLAQUETAS 180.000.",
+    "- METABÓLICO: GLUCEMIA 145 MG/DL; K 3,8.",
+    "- ABDOMEN: DOLOR EN DESCENSO; HERIDA QUIRÚRGICA SIN SECRECIÓN (16/12).",
+    "- QUIRÚRGICO: DRENAJE ABDOMINAL SEROSO ESCASO; SE RETIRA (16/12)."
+  ].join("\n");
+  var CAMA2_PLAN = "- SEPSIS DE ORIGEN ABDOMINAL: PIPERACILINA-TAZOBACTAM; VASOACTIVO SUSPENDIDO (16/12); CONTROL DE FOCO.\n" +
+    "- POSTOPERATORIO DE COLECTOMÍA: CUIDADO DE HERIDA; RETIRO DE DRENAJE (16/12); TOLERA DIETA LÍQUIDA.";
+
+  var CAMA3_INPUT = "16/12: menos disnea. Sat 93% con O2 2 lpm. Sibilancias esparsas. Afebril.\n" +
+    "15/12 ingreso: EPOC reagudizado. Rx hiperinsuflación sin condensación. Leucocitos 9.800, PCR 25. Se inicia ceftriaxona + claritromicina y prednisona 40 mg.\n" +
+    "Antecedente: EPOC severo. Hb 13,5, plaquetas 250k, Cr 0,9. Sin cirugías previas.";
+  var CAMA3_DX = "- EPOC REAGUDIZADO (AGUDIZACIÓN INFECCIOSA)";
+  var CAMA3_EVO = [
+    "- DÍA 2 DE INTERNACIÓN / DÍA 2 DE ANTIBIÓTICO.",
+    "- NEUROLÓGICO: SIN CAMBIOS. LÚCIDO, G15/15.",
+    "- HEMODINÁMICO: TA 130/75, FC 90. SIN VASOACTIVOS.",
+    "- RESPIRATORIO: DISMINUCIÓN DE DISNEA (16/12); SIBILANCIAS ESPARSAS; SAT O2 93% CON O2 2 L/PM.",
+    "  * RX TÓRAX 15/12: HIPERINSUFLACIÓN, SIN CONDENSACIÓN.",
+    "- INFECCIOSO: AFEBRIL; LEUCOCITOS 9.800; PCR 25.",
+    "- RENAL: SIN CAMBIOS. CR 0,9; IONOGRAMA NORMAL.",
+    "- HEMATOLÓGICO: HB 13,5; PLAQUETAS 250.000.",
+    "- METABÓLICO: GLUCEMIA 105 MG/DL.",
+    "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO.",
+    "- QUIRÚRGICO: SIN CIRUGÍAS PREVIAS."
+  ].join("\n");
+  var CAMA3_PLAN = "- EPOC REAGUDIZADO: CEFTRIAXONA + CLARITROMICINA; PREDNISONA 40 MG; SALBUTAMOL + IPRATROPIO A DEMANDA; O2 2 L/PM.\n" +
+    "- EPOC DE BASE: VACUNA ANTIGRIPAL PENDIENTE; CONSULTA NEUMONOLOGÍA AL ALTA.";
+
+  var BEDS = [
+    {
+      name: "CAMA 1",
+      patient: "PÉREZ, JUAN — CLÍNICA MÉDICA",
+      input: INPUT,
+      fresh: { diagnostico: DX, evolucion: LONG_EVO, plan: PLAN },
+      evoShort: SHORT_EVO,
+      saved: "Evoluciones/CAMA 1 - Evolución 2026-12-30 10-15.md"
+    },
+    {
+      name: "CAMA 2",
+      patient: "GÓMEZ, ANA — AISLAMIENTO",
+      input: CAMA2_INPUT,
+      fresh: { diagnostico: CAMA2_DX, evolucion: CAMA2_EVO, plan: CAMA2_PLAN },
+      saved: "Evoluciones/CAMA 2 - Evolución 2026-12-30 10-15.md"
+    },
+    {
+      name: "CAMA 3",
+      patient: "RODRÍGUEZ, LUIS — SALA COMÚN",
+      input: CAMA3_INPUT,
+      fresh: { diagnostico: CAMA3_DX, evolucion: CAMA3_EVO, plan: CAMA3_PLAN },
+      saved: "Evoluciones/CAMA 3 - Evolución 2026-12-30 10-15.md"
+    }
+  ];
+
+  var beds = BEDS.map(function (b) {
+    return {
+      name: b.name,
+      patient: b.patient,
+      input: b.input,
+      fresh: b.fresh,
+      evoShort: b.evoShort,
+      saved: b.saved,
+      result: {
+        diagnostico: b.fresh.diagnostico,
+        evolucion: b.fresh.evolucion,
+        plan: b.fresh.plan
+      }
+    };
+  });
+  var activeBed = 0;
+  var deleteArmed = false;
+  var deleteTimer = null;
+
+  var inputEl = document.getElementById("input");
+  var plainEl = document.getElementById("plainText");
+  var patientEl = document.getElementById("patientInput");
+  var checklistEl = document.getElementById("checklist");
+  var statusEl = document.getElementById("status");
+  var savedEl = document.getElementById("saved");
+  var savedLinkEl = document.getElementById("savedLink");
+  var toastEl = document.getElementById("toast");
+  var processBtn = document.getElementById("processBtn");
+  var shortenBtn = document.getElementById("shortenBtn");
+  var clearBtn = document.getElementById("clearBtn");
+  var attachBtn = document.getElementById("attachBtn");
+  var bedsTabsEl = document.getElementById("bedsTabs");
+  var renameBedBtn = document.getElementById("renameBedBtn");
+  var deleteBedBtn = document.getElementById("deleteBedBtn");
+  var exportAllBtn = document.getElementById("exportAllBtn");
+  var exportAllEl = document.getElementById("exportAll");
+  var exportAllTextEl = document.getElementById("exportAllText");
+  var exportAllStatusEl = document.getElementById("exportAllStatus");
+  var toastTimer = null;
+  var busy = false;
+
+  function col(key) { return document.querySelector('.evolucion-col[data-column="' + key + '"]'); }
+  function areaOf(key) { return col(key).querySelector(".evolucion-col-text"); }
+  function counterOf(key) { return col(key).querySelector(".evolucion-counter"); }
+
+  function fmt(n) { return n.toLocaleString("es-AR"); }
+
+  function countUnits(text, unit) {
+    if (unit === "chars") return text.length;
+    var t = text.trim();
+    return t ? t.split(/\s+/).length : 0;
+  }
+
+  function updateCounter(key) {
+    var cfg = LIMITS[key];
+    var text = areaOf(key).value;
+    var count = countUnits(text, cfg.unit);
+    var label = cfg.unit === "words" ? "palabras" : "caracteres";
+    var header = counterOf(key);
+    header.classList.remove("is-ok", "is-warn", "is-over");
+    if (!cfg.limit || cfg.limit <= 0) {
+      header.textContent = fmt(count) + " " + label + " · sin límite";
+      header.classList.add("is-ok");
+    } else if (count > cfg.limit) {
+      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · SOBRAN " + fmt(count - cfg.limit);
+      header.classList.add("is-over");
+    } else {
+      var remaining = cfg.limit - count;
+      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · FALTAN " + fmt(remaining);
+      header.classList.add(remaining <= cfg.limit * 0.1 ? "is-warn" : "is-ok");
+    }
+    updatePlainText();
+    updateChecklist();
+  }
+
+  function updatePlainText() {
+    if (!plainEl) return;
+    var parts = [];
+    ["diagnostico", "evolucion", "plan"].forEach(function (key) {
+      var text = areaOf(key).value.trim();
+      if (!text) return;
+      var title = col(key).querySelector(".evolucion-col-title").textContent.toUpperCase();
+      parts.push(title + "\n" + text);
+    });
+    if (!parts.length) { plainEl.value = ""; return; }
+    var body = parts.join("\n\n");
+    var patient = patientEl && patientEl.value.trim() ? patientEl.value.trim().toUpperCase() : "";
+    plainEl.value = patient ? "PACIENTE: " + patient + "\n\n" + body : body;
+  }
+
+  function computeChecklist() {
+    var warnings = [];
+    var evo = areaOf("evolucion").value.toUpperCase();
+    var dx = areaOf("diagnostico").value.toUpperCase();
+    var plan = areaOf("plan").value.toUpperCase();
+    var systems = ["NEUROLÓGICO", "HEMODINÁMICO", "RESPIRATORIO", "INFECCIOSO", "RENAL", "HEMATOLÓGICO", "METABÓLICO", "ABDOMEN", "QUIRÚRGICO"];
+    var evoLines = evo.split("\n").map(function (l) { return l.trim(); });
+
+    var missing = systems.filter(function (s) {
+      return !evoLines.some(function (l) { return l.indexOf("- " + s) === 0; });
+    });
+    if (missing.length) warnings.push("Falta(n) en EVOLUCIÓN: " + missing.join(", ") + ".");
+
+    var sinDatos = systems.filter(function (s) {
+      var line = evoLines.filter(function (l) { return l.indexOf("- " + s) === 0; })[0];
+      return line && line.indexOf("SIN DATOS REGISTRADOS") !== -1;
+    });
+    if (sinDatos.length) warnings.push("Sistemas sin datos: " + sinDatos.join(", ") + ".");
+
+    var dxItems = dx.split("\n").map(function (l) { return l.trim(); })
+      .filter(function (l) { return l.indexOf("- ") === 0; })
+      .map(function (l) { return l.slice(2).trim(); })
+      .filter(Boolean);
+    dxItems.forEach(function (item) {
+      var words = item.replace(/[()\[\].,;:]/g, " ").split(/\s+/)
+        .filter(function (w) { return w.length > 3 && ["CON", "DEL", "ENTRE", "SOBRE", "PARA", "SIN", "POR", "LOS", "LAS"].indexOf(w) === -1; })
+        .slice(0, 2);
+      if (!words.length) return;
+      var covered = words.every(function (w) { return plan.indexOf(w) !== -1; });
+      if (!covered) {
+        var label = item.length > 64 ? item.slice(0, 61).trim() + "…" : item;
+        warnings.push("Diagnóstico sin ítem en el PLAN: " + label + ".");
+      }
+    });
+
+    if (!dxItems.length || dx.indexOf("SIN DIAGNÓSTICOS REGISTRADOS") !== -1) warnings.push("DIAGNÓSTICO vacío o sin diagnósticos registrados.");
+    var planItems = plan.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.indexOf("- ") === 0; });
+    if (!planItems.length || plan.indexOf("SIN INDICACIONES REGISTRADAS") !== -1) warnings.push("PLAN vacío o sin indicaciones registradas.");
+
+    var illegible = (evo.match(/FECHA NO LEGIBLE/g) || []).length;
+    if (illegible) warnings.push("Hay " + illegible + " estudio(s) con FECHA NO LEGIBLE: revisalos antes de enviar.");
+
+    var pending = (evo.match(/PENDIENTE/g) || []).length;
+    if (pending) warnings.push("Hay " + pending + " ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.");
+
+    return warnings;
+  }
+
+  function updateChecklist() {
+    if (!checklistEl) return;
+    var hasContent = areaOf("diagnostico").value.trim() || areaOf("evolucion").value.trim() || areaOf("plan").value.trim();
+    checklistEl.className = "evolucion-checklist";
+    checklistEl.innerHTML = "";
+    if (!hasContent) { checklistEl.classList.add("evolucion-hidden"); return; }
+    var warnings = computeChecklist();
+    var title = document.createElement("div");
+    title.className = "evolucion-checklist-title";
+    if (!warnings.length) {
+      checklistEl.classList.add("is-ok");
+      title.textContent = "PARA REVISAR ANTES DE ENVIAR";
+      checklistEl.appendChild(title);
+      var ok = document.createElement("div");
+      ok.className = "evolucion-checklist-ok";
+      ok.textContent = "Sin observaciones automáticas.";
+      checklistEl.appendChild(ok);
+      return;
+    }
+    checklistEl.classList.add("is-warn");
+    title.textContent = "PARA REVISAR ANTES DE ENVIAR (" + warnings.length + ")";
+    checklistEl.appendChild(title);
+    var ul = document.createElement("ul");
+    ul.className = "evolucion-checklist-list";
+    warnings.forEach(function (w) {
+      var li = document.createElement("li");
+      li.textContent = w;
+      ul.appendChild(li);
+    });
+    checklistEl.appendChild(ul);
+  }
+
+  function setColumn(key, text) {
+    var area = areaOf(key);
+    area.value = text;
+    updateCounter(key);
+  }
+
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2400);
+  }
+
+  function setBusy(value) {
+    busy = value;
+    processBtn.disabled = value;
+    shortenBtn.disabled = value;
+    clearBtn.disabled = value;
+    attachBtn.disabled = value;
+    processBtn.textContent = value ? "Procesando…" : "Procesar";
+  }
+
+  /* ---------- Camas ---------- */
+
+  function renderBeds() {
+    bedsTabsEl.innerHTML = "";
+    beds.forEach(function (bed, index) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "evolucion-bed" + (index === activeBed ? " is-active" : "");
+      chip.textContent = bed.name;
+      chip.setAttribute("role", "tab");
+      chip.setAttribute("aria-selected", index === activeBed ? "true" : "false");
+      chip.addEventListener("click", function () { selectBed(index); });
+      bedsTabsEl.appendChild(chip);
+    });
+    var add = document.createElement("button");
+    add.type = "button";
+    add.className = "evolucion-bed evolucion-bed-add";
+    add.textContent = "+ Cama";
+    add.title = "Agregar una cama nueva";
+    add.addEventListener("click", addBed);
+    bedsTabsEl.appendChild(add);
+  }
+
+  function snapshotActiveBed() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    bed.input = inputEl.value;
+    bed.patient = patientEl.value;
+    bed.result = {
+      diagnostico: areaOf("diagnostico").value,
+      evolucion: areaOf("evolucion").value,
+      plan: areaOf("plan").value
+    };
+  }
+
+  function loadBedToDom() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    inputEl.value = bed.input;
+    patientEl.value = bed.patient;
+    setColumn("diagnostico", bed.result.diagnostico);
+    setColumn("evolucion", bed.result.evolucion);
+    setColumn("plan", bed.result.plan);
+    savedEl.style.display = bed.saved ? "" : "none";
+    if (bed.saved) savedLinkEl.textContent = "Nota guardada: " + bed.saved;
+    statusEl.textContent = "";
+  }
+
+  function selectBed(index) {
+    if (busy || index === activeBed) return;
+    snapshotActiveBed();
+    activeBed = index;
+    disarmDelete();
+    renderBeds();
+    loadBedToDom();
+  }
+
+  function addBed() {
+    if (busy) return;
+    snapshotActiveBed();
+    var name = "CAMA " + (beds.length + 1);
+    beds.push({
+      name: name,
+      patient: "",
+      input: "",
+      fresh: { diagnostico: "", evolucion: "", plan: "" },
+      saved: "",
+      result: { diagnostico: "", evolucion: "", plan: "" }
+    });
+    activeBed = beds.length - 1;
+    disarmDelete();
+    renderBeds();
+    loadBedToDom();
+    showToast("Cama agregada: " + name);
+  }
+
+  function renameBed() {
+    if (busy) return;
+    var bed = beds[activeBed];
+    var value = window.prompt("Nombre de la cama:", bed.name);
+    if (value === null) return;
+    value = value.trim();
+    if (!value) { showToast("Escribí un nombre para la cama."); return; }
+    bed.name = value;
+    if (bed.saved) {
+      bed.saved = "Evoluciones/" + value.toUpperCase() + " - Evolución 2026-12-30 10-15.md";
+      savedLinkEl.textContent = "Nota guardada: " + bed.saved;
+    }
+    renderBeds();
+    showToast("Cama renombrada: " + value);
+  }
+
+  function disarmDelete() {
+    deleteArmed = false;
+    if (deleteTimer) clearTimeout(deleteTimer);
+    deleteTimer = null;
+    deleteBedBtn.textContent = "Borrar";
+    deleteBedBtn.classList.remove("is-armed");
+  }
+
+  function requestDeleteBed() {
+    if (busy) return;
+    if (beds.length <= 1) { showToast("Tiene que quedar al menos una cama."); return; }
+    if (!deleteArmed) {
+      deleteArmed = true;
+      deleteBedBtn.textContent = "¿Borrar cama?";
+      deleteBedBtn.classList.add("is-armed");
+      deleteTimer = setTimeout(disarmDelete, 3000);
+      return;
+    }
+    disarmDelete();
+    var removed = beds.splice(activeBed, 1)[0];
+    activeBed = Math.min(activeBed, beds.length - 1);
+    renderBeds();
+    loadBedToDom();
+    showToast("Cama borrada: " + removed.name);
+  }
+
+  renameBedBtn.addEventListener("click", renameBed);
+  deleteBedBtn.addEventListener("click", requestDeleteBed);
+
+  /* ---------- Exportar todas las camas ---------- */
+
+  function buildAllBedsTextMock() {
+    snapshotActiveBed();
+    var blocks = [];
+    beds.forEach(function (bed) {
+      var parts = [];
+      ["diagnostico", "evolucion", "plan"].forEach(function (key) {
+        var title = col(key).querySelector(".evolucion-col-title").textContent.toUpperCase();
+        var text = (bed.result[key] || "").trim();
+        if (text) parts.push(title + "\n" + text);
+      });
+      if (!parts.length) return;
+      var head = ["=== " + bed.name.trim().toUpperCase() + " ==="];
+      var patient = (bed.patient || "").trim().toUpperCase();
+      if (patient) head.push("PACIENTE: " + patient);
+      blocks.push(head.join("\n") + "\n\n" + parts.join("\n\n"));
+    });
+    return blocks.join("\n\n");
+  }
+
+  function openExportAll() {
+    var text = buildAllBedsTextMock();
+    if (!text.trim()) { showToast("No hay evoluciones procesadas para exportar."); return; }
+    exportAllTextEl.value = text;
+    exportAllStatusEl.textContent = "";
+    exportAllEl.hidden = false;
+  }
+
+  function closeExportAll() { exportAllEl.hidden = true; }
+
+  exportAllBtn.addEventListener("click", openExportAll);
+  exportAllEl.querySelectorAll("[data-close-export]").forEach(function (el) {
+    el.addEventListener("click", closeExportAll);
+  });
+  attachCopy(document.getElementById("exportAllCopy"), function () { return exportAllTextEl.value; });
+  document.getElementById("exportAllSave").addEventListener("click", function () {
+    exportAllStatusEl.textContent = "En Obsidian guardaría: Evoluciones/Exportadas/Evolución todas las camas 2026-12-30 10-15.md";
+    showToast("Guardado como .md (demo).");
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !exportAllEl.hidden) closeExportAll();
+  });
+
+  processBtn.addEventListener("click", function () {
+    if (busy) return;
+    var hasText = inputEl.value.trim().length > 0;
+    var hasPhotos = document.querySelectorAll(".evolucion-thumb").length > 0;
+    if (!hasText && !hasPhotos) {
+      showToast("Pega el texto o adjunta al menos una foto de estudio.");
+      return;
+    }
+    setBusy(true);
+    statusEl.textContent = "Procesando con gemini-2.5-flash (texto + 2 imágenes)…";
+    setTimeout(function () {
+      var bed = beds[activeBed];
+      bed.result = {
+        diagnostico: bed.fresh.diagnostico,
+        evolucion: bed.fresh.evolucion,
+        plan: bed.fresh.plan
+      };
+      setColumn("diagnostico", bed.result.diagnostico);
+      setColumn("evolucion", bed.result.evolucion);
+      setColumn("plan", bed.result.plan);
+      statusEl.textContent = "";
+      if (bed.saved) {
+        savedEl.style.display = "";
+        savedLinkEl.textContent = "Nota guardada: " + bed.saved;
+      }
+      setBusy(false);
+      showToast("Evolución lista.");
+    }, 1200);
+  });
+
+  shortenBtn.addEventListener("click", function () {
+    if (busy) return;
+    var evoArea = areaOf("evolucion");
+    if (countUnits(evoArea.value, "chars") <= LIMITS.evolucion.limit) {
+      showToast("Ninguna columna supera su límite.");
+      return;
+    }
+    setBusy(true);
+    statusEl.textContent = "Acortando Evolución…";
+    setTimeout(function () {
+      var bed = beds[activeBed];
+      evoArea.value = bed.evoShort || bed.result.evolucion;
+      updateCounter("evolucion");
+      snapshotActiveBed();
+      statusEl.textContent = "";
+      setBusy(false);
+      showToast("Acortado. Revisá el resultado antes de copiar.");
+    }, 1000);
+  });
+
+  clearBtn.addEventListener("click", function () {
+    if (busy) return;
+    inputEl.value = "";
+    patientEl.value = "";
+    setColumn("diagnostico", "");
+    setColumn("evolucion", "");
+    setColumn("plan", "");
+    statusEl.textContent = "";
+    savedEl.style.display = "none";
+    var bed = beds[activeBed];
+    bed.input = "";
+    bed.patient = "";
+    bed.saved = "";
+    bed.result = { diagnostico: "", evolucion: "", plan: "" };
+    showToast("Cama limpia (borrador de " + bed.name + ").");
+  });
+
+  attachBtn.addEventListener("click", function () {
+    showToast("En el plugin real abre la galería / archivos (no la cámara).");
+  });
+
+  document.querySelectorAll('[data-column] .evolucion-col-text').forEach(function (area) {
+    var key = area.closest(".evolucion-col").getAttribute("data-column");
+    area.addEventListener("input", function () { updateCounter(key); });
+  });
+
+  function attachCopy(btn, getText) {
+    btn.addEventListener("click", function () {
+      var text = getText();
+      if (!text.trim()) { showToast("No hay texto para copiar todavía."); return; }
+
+      function done(ok) {
+        if (!ok) {
+          showToast("Esta vista previa bloqueó el portapapeles; en Obsidian copia directo.");
+          return;
+        }
+        var original = btn.getAttribute("data-label") || btn.textContent;
+        btn.setAttribute("data-label", original);
+        btn.textContent = "¡Copiado!";
+        btn.classList.add("is-copied");
+        showToast("Copiado.");
+        setTimeout(function () {
+          btn.textContent = original;
+          btn.classList.remove("is-copied");
+        }, 1500);
+      }
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+      } else {
+        done(false);
+      }
+    });
+  }
+
+  document.querySelectorAll(".evolucion-col .evolucion-copy").forEach(function (btn) {
+    var key = btn.closest(".evolucion-col").getAttribute("data-column");
+    attachCopy(btn, function () { return areaOf(key).value; });
+  });
+
+  attachCopy(document.getElementById("copyPlain"), function () { return plainEl ? plainEl.value : ""; });
+
+  patientEl.addEventListener("input", updatePlainText);
+
+  /* ---------- Expandir texto plano (vista completa) ---------- */
+
+  var plainExpandEl = document.getElementById("plainExpand");
+  var plainExpandTextEl = document.getElementById("plainExpandText");
+
+  function openPlainExpand() {
+    if (!plainEl) return;
+    plainExpandTextEl.value = plainEl.value;
+    plainExpandEl.hidden = false;
+  }
+
+  function closePlainExpand() { plainExpandEl.hidden = true; }
+
+  document.getElementById("expandPlain").addEventListener("click", openPlainExpand);
+  plainExpandEl.querySelectorAll("[data-close-plain]").forEach(function (el) {
+    el.addEventListener("click", closePlainExpand);
+  });
+  attachCopy(document.getElementById("plainExpandCopy"), function () { return plainExpandTextEl.value; });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !plainExpandEl.hidden) closePlainExpand();
+  });
+
+  document.querySelectorAll("[data-remove-thumb]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var card = btn.closest(".evolucion-thumb");
+      if (card) card.remove();
+      showToast("Imagen quitada.");
+    });
+  });
+
+  document.getElementById("savedLink").addEventListener("click", function (event) {
+    event.preventDefault();
+    showToast("En Obsidian abriría la nota guardada en una pestaña nueva.");
+  });
+
+  /* ---------- Límites de texto ---------- */
+
+  var limitsBtn = document.getElementById("limitsBtn");
+  var limitsPanel = document.getElementById("limitsPanel");
+  var limitsReset = document.getElementById("limitsReset");
+  var DEFAULT_LIMITS = {
+    diagnostico: { limit: 500, unit: "chars" },
+    evolucion: { limit: 2500, unit: "chars" },
+    plan: { limit: 1000, unit: "chars" }
+  };
+
+  function syncLimitControls() {
+    document.querySelectorAll(".evolucion-limit-row").forEach(function (row) {
+      var key = row.getAttribute("data-key");
+      row.querySelector(".evolucion-limit-input").value = LIMITS[key].limit;
+      row.querySelector(".evolucion-limit-unit").value = LIMITS[key].unit;
+    });
+  }
+
+  limitsBtn.addEventListener("click", function () {
+    var open = limitsPanel.classList.toggle("is-open");
+    limitsBtn.classList.toggle("is-active", open);
+    limitsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+
+  document.querySelectorAll(".evolucion-limit-row").forEach(function (row) {
+    var key = row.getAttribute("data-key");
+    var input = row.querySelector(".evolucion-limit-input");
+    var unit = row.querySelector(".evolucion-limit-unit");
+    function apply() {
+      var parsed = parseInt(input.value, 10);
+      LIMITS[key].limit = isFinite(parsed) && parsed > 0 ? parsed : 0;
+      LIMITS[key].unit = unit.value === "words" ? "words" : "chars";
+      updateCounter(key);
+    }
+    input.addEventListener("input", apply);
+    unit.addEventListener("change", apply);
+  });
+
+  limitsReset.addEventListener("click", function () {
+    Object.keys(DEFAULT_LIMITS).forEach(function (key) {
+      LIMITS[key].limit = DEFAULT_LIMITS[key].limit;
+      LIMITS[key].unit = DEFAULT_LIMITS[key].unit;
+      updateCounter(key);
+    });
+    syncLimitControls();
+    showToast("Límites restaurados: 500 / 2.500 / 1.000 caracteres.");
+  });
+
+  /* ---------- Ampliar foto (lightbox) ---------- */
+
+  var lightboxEl = document.getElementById("lightbox");
+  var lightboxNameEl = document.getElementById("lightboxName");
+  var lightboxBodyEl = document.getElementById("lightboxBody");
+
+  function openLightbox(photoEl) {
+    var paper = photoEl.querySelector(".paper");
+    if (!paper) return;
+    var card = photoEl.closest(".evolucion-thumb");
+    var nameEl = card ? card.querySelector(".evolucion-thumb-name") : null;
+    lightboxNameEl.textContent = nameEl ? nameEl.textContent : "Foto del estudio";
+    lightboxBodyEl.innerHTML = "";
+    var clone = paper.cloneNode(true);
+    clone.classList.add("paper-big");
+    clone.addEventListener("click", function () { clone.classList.toggle("is-zoomed"); });
+    lightboxBodyEl.appendChild(clone);
+    lightboxEl.hidden = false;
+  }
+
+  function closeLightbox() { lightboxEl.hidden = true; }
+
+  document.querySelectorAll(".evolucion-thumb .thumb-photo").forEach(function (photo) {
+    photo.setAttribute("title", "Clic para ampliar la foto");
+    photo.addEventListener("click", function () { openLightbox(photo); });
+  });
+
+  lightboxEl.querySelectorAll("[data-close-lightbox]").forEach(function (el) {
+    el.addEventListener("click", closeLightbox);
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !lightboxEl.hidden) closeLightbox();
+  });
+
+  syncLimitControls();
+  renderBeds();
+  loadBedToDom();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,181 @@
+import { App, TFile, normalizePath } from "obsidian";
+import type { ColumnSpec, Columns } from "./core";
+import { dataUrlExtension, dataUrlToArrayBuffer } from "./images";
+
+export interface SaveImageInput {
+  name: string;
+  dataUrl: string;
+  date: string;
+}
+
+export interface SaveNoteOptions {
+  notesFolder: string;
+  createdAt: Date;
+  model: string;
+  columns: Columns;
+  specs: ColumnSpec[];
+  sourceText: string;
+  images: SaveImageInput[];
+  patientLabel?: string;
+  bedName?: string;
+}
+
+export interface SaveNoteResult {
+  file: TFile;
+  attachments: TFile[];
+}
+
+export interface SaveExportOptions {
+  notesFolder: string;
+  createdAt: Date;
+  text: string;
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+export function formatStamp(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}-${pad(date.getMinutes())}`;
+}
+
+export function sanitizeFileName(value: string): string {
+  return value
+    .replace(/[\\/:*?"<>|#[\]^]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export async function ensureFolder(app: App, folder: string): Promise<string> {
+  const path = normalizePath(folder.trim() || "Evoluciones");
+  if (path === "/" || path === ".") return "";
+  if (app.vault.getAbstractFileByPath(path)) return path;
+  try {
+    await app.vault.createFolder(path);
+  } catch (error) {
+    if (!app.vault.getAbstractFileByPath(path)) throw error;
+  }
+  return path;
+}
+
+export function uniquePath(app: App, folder: string, base: string, ext: string): string {
+  const prefix = folder ? `${folder}/` : "";
+  let candidate = normalizePath(`${prefix}${base}.${ext}`);
+  let counter = 2;
+  while (app.vault.getAbstractFileByPath(candidate)) {
+    candidate = normalizePath(`${prefix}${base} (${counter}).${ext}`);
+    counter++;
+  }
+  return candidate;
+}
+
+export function buildNoteMarkdown(opts: {
+  createdAt: Date;
+  model: string;
+  columns: Columns;
+  specs: ColumnSpec[];
+  sourceText: string;
+  attachmentPaths: string[];
+  patientLabel?: string;
+  bedName?: string;
+}): string {
+  const patientLabel = opts.patientLabel?.trim() ?? "";
+  const bedName = opts.bedName?.trim() ?? "";
+  const lines: string[] = [];
+  lines.push("---");
+  lines.push(`created: ${JSON.stringify(opts.createdAt.toISOString())}`);
+  lines.push(`modelo: ${JSON.stringify(opts.model)}`);
+  if (bedName) lines.push(`cama: ${JSON.stringify(bedName)}`);
+  if (patientLabel) lines.push(`paciente: ${JSON.stringify(patientLabel)}`);
+  lines.push("---", "");
+  lines.push(
+    bedName
+      ? `# ${bedName} — Evolución — ${formatStamp(opts.createdAt)}`
+      : `# Evolución — ${formatStamp(opts.createdAt)}`,
+    "",
+  );
+  if (patientLabel) lines.push(`**Paciente / cama / servicio:** ${patientLabel}`, "");
+
+  for (const spec of opts.specs) {
+    lines.push(`## ${spec.title}`, "");
+    lines.push(opts.columns[spec.key]?.trim() || "(vacío)", "");
+  }
+
+  lines.push("---", "");
+  lines.push("> [!quote]- Texto original pegado");
+  const source = opts.sourceText.trim();
+  if (source) {
+    for (const line of source.split(/\r?\n/)) lines.push(`> ${line}`);
+  } else {
+    lines.push("> (sin texto pegado; solo imágenes)");
+  }
+  lines.push("");
+
+  if (opts.attachmentPaths.length) {
+    lines.push("## Adjuntos", "");
+    for (const path of opts.attachmentPaths) lines.push(`![[${path}]]`, "");
+  }
+
+  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
+}
+
+export async function saveEvolucionNote(app: App, opts: SaveNoteOptions): Promise<SaveNoteResult> {
+  const folder = await ensureFolder(app, opts.notesFolder);
+  const stamp = formatStamp(opts.createdAt);
+
+  const attachments: TFile[] = [];
+  if (opts.images.length) {
+    const attachmentsFolder = await ensureFolder(app, folder ? `${folder}/adjuntos` : "adjuntos");
+    for (let i = 0; i < opts.images.length; i++) {
+      const image = opts.images[i];
+      const ext = dataUrlExtension(image.dataUrl);
+      const path = uniquePath(app, attachmentsFolder, `Estudio ${stamp} ${i + 1}`, ext);
+      const file = await app.vault.createBinary(path, dataUrlToArrayBuffer(image.dataUrl));
+      attachments.push(file);
+    }
+  }
+
+  const markdown = buildNoteMarkdown({
+    createdAt: opts.createdAt,
+    model: opts.model,
+    columns: opts.columns,
+    specs: opts.specs,
+    sourceText: opts.sourceText,
+    attachmentPaths: attachments.map((file) => file.path),
+    patientLabel: opts.patientLabel,
+    bedName: opts.bedName,
+  });
+
+  const bedSlug = opts.bedName ? sanitizeFileName(opts.bedName) : "";
+  const base = bedSlug ? `${bedSlug} - Evolución ${stamp}` : `Evolución ${stamp}`;
+  const notePath = uniquePath(app, folder, base, "md");
+  const file = await app.vault.create(notePath, markdown);
+
+  return { file, attachments };
+}
+
+export function buildExportMarkdown(createdAt: Date, text: string): string {
+  return [
+    "---",
+    `created: ${JSON.stringify(createdAt.toISOString())}`,
+    "tipo: exportacion",
+    "---",
+    "",
+    `# Evolución — todas las camas — ${formatStamp(createdAt)}`,
+    "",
+    text.trim(),
+    "",
+  ].join("\n");
+}
+
+export async function saveExportNote(
+  app: App,
+  opts: SaveExportOptions,
+): Promise<SaveNoteResult> {
+  const baseFolder = await ensureFolder(app, opts.notesFolder);
+  const folder = await ensureFolder(app, baseFolder ? `${baseFolder}/Exportadas` : "Exportadas");
+  const stamp = formatStamp(opts.createdAt);
+  const path = uniquePath(app, folder, `Evolución todas las camas ${stamp}`, "md");
+  const file = await app.vault.create(path, buildExportMarkdown(opts.createdAt, opts.text));
+  return { file, attachments: [] };
+}

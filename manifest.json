@@ -1,0 +1,9 @@
+{
+  "id": "evolucion-ai",
+  "name": "Evolución AI",
+  "version": "0.2.0",
+  "minAppVersion": "1.5.0",
+  "description": "Turn pasted clinical progress notes and photos of lab results into three copy-ready columns: diagnosis, evolution, and plan.",
+  "author": "Martin Sanchez",
+  "isDesktopOnly": false
+}

@@ -1,0 +1,197 @@
+import { Notice, Plugin, TFile } from "obsidian";
+import type { ChatMessage, ColumnKey, ColumnSpec, Columns } from "./core";
+import { EvolucionSettingTab, mergeSettings, type EvolucionSettings } from "./settings";
+import { EvolucionView, VIEW_TYPE_EVOLUCION } from "./view";
+import { chat, type ChatConfig } from "./ai";
+import { saveEvolucionNote } from "./notes";
+import type { PendingImage } from "./images";
+import {
+  runPipelineSteps,
+  shortenColumnStep,
+  specFor,
+  type ChatFn,
+  type PipelineConfig,
+} from "./pipeline";
+
+export interface PipelineResult {
+  columns: Columns;
+  savedFile: TFile | null;
+  shortened: ColumnKey[];
+  remainingOver: ColumnKey[];
+}
+
+export default class EvolucionPlugin extends Plugin {
+  declare settings: EvolucionSettings;
+  private views = new Set<EvolucionView>();
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+
+    this.registerView(
+      VIEW_TYPE_EVOLUCION,
+      (leaf) => new EvolucionView(leaf, this),
+    );
+
+    this.addRibbonIcon("stethoscope", "Evolución AI", () => {
+      void this.activateView();
+    });
+
+    this.addCommand({
+      id: "open",
+      name: "Abrir Evolución AI",
+      callback: () => {
+        void this.activateView();
+      },
+    });
+
+    this.addCommand({
+      id: "process-clipboard",
+      name: "Procesar texto del portapapeles",
+      callback: () => {
+        void this.processClipboard();
+      },
+    });
+
+    this.addSettingTab(new EvolucionSettingTab(this.app, this));
+  }
+
+  onunload(): void {
+    this.app.workspace.detachLeavesOfType(VIEW_TYPE_EVOLUCION);
+  }
+
+  async loadSettings(): Promise<void> {
+    const loaded = (await this.loadData()) as Partial<EvolucionSettings> | null;
+    this.settings = mergeSettings(loaded);
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+    for (const view of this.views) view.refreshFromSettings();
+  }
+
+  addViewInstance(view: EvolucionView): void {
+    this.views.add(view);
+  }
+
+  removeViewInstance(view: EvolucionView): void {
+    this.views.delete(view);
+  }
+
+  columnSpec(key: ColumnKey): ColumnSpec {
+    return specFor(this.settings.columns, key);
+  }
+
+  private chatConfig(): ChatConfig {
+    return {
+      baseUrl: this.settings.baseUrl,
+      apiKey: this.settings.apiKey,
+      model: this.settings.model,
+      temperature: this.settings.temperature,
+    };
+  }
+
+  private chatFn(): ChatFn {
+    return (messages: ChatMessage[], opts?: { json?: boolean }) =>
+      chat(this.chatConfig(), messages, opts ?? {});
+  }
+
+  private pipelineConfig(): PipelineConfig {
+    return {
+      columns: this.settings.columns,
+      extraInstructions: this.settings.extraInstructions,
+      promptOptions: {
+        leadWithChanges: this.settings.leadWithChanges,
+        showClinicalDays: this.settings.showClinicalDays,
+      },
+      autoShorten: this.settings.autoShorten,
+    };
+  }
+
+  async shortenText(key: ColumnKey, current: string): Promise<string> {
+    return shortenColumnStep(this.chatFn(), this.pipelineConfig(), key, current);
+  }
+
+  async runPipeline(
+    input: string,
+    images: PendingImage[],
+    patientLabel = "",
+    bedName = "",
+  ): Promise<PipelineResult> {
+    const result = await runPipelineSteps({
+      input,
+      images: images.map((image) => ({
+        name: image.name,
+        dataUrl: image.dataUrl,
+        date: image.date,
+      })),
+      config: this.pipelineConfig(),
+      chat: this.chatFn(),
+    });
+
+    let savedFile: TFile | null = null;
+    if (this.settings.saveNote) {
+      try {
+        const saved = await saveEvolucionNote(this.app, {
+          notesFolder: this.settings.notesFolder,
+          createdAt: new Date(),
+          model: this.settings.model,
+          columns: result.columns,
+          specs: this.settings.columns,
+          sourceText: input,
+          images: images.map((image) => ({
+            name: image.name,
+            dataUrl: image.dataUrl,
+            date: image.date,
+          })),
+          patientLabel,
+          bedName,
+        });
+        savedFile = saved.file;
+      } catch (error) {
+        new Notice(
+          `No se pudo guardar la nota: ${error instanceof Error ? error.message : String(error)}`,
+          6000,
+        );
+      }
+    }
+
+    return {
+      columns: result.columns,
+      savedFile,
+      shortened: result.shortened,
+      remainingOver: result.remainingOver,
+    };
+  }
+
+  async activateView(): Promise<EvolucionView | null> {
+    const { workspace } = this.app;
+    const existing = workspace.getLeavesOfType(VIEW_TYPE_EVOLUCION)[0];
+    const leaf = existing ?? workspace.getLeaf(true);
+    if (!existing) {
+      await leaf.setViewState({ type: VIEW_TYPE_EVOLUCION, active: true });
+    }
+    await workspace.revealLeaf(leaf);
+    return leaf.view instanceof EvolucionView ? leaf.view : null;
+  }
+
+  private async processClipboard(): Promise<void> {
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      new Notice(
+        "No se pudo leer el portapapeles. Copia el texto y pégalo en el panel de Evolución AI.",
+        6000,
+      );
+      return;
+    }
+    if (!text.trim()) {
+      new Notice("El portapapeles está vacío.");
+      return;
+    }
+    const view = await this.activateView();
+    if (!view) return;
+    view.setInput(text);
+    await view.process();
+  }
+}
