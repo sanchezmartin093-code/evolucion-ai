@@ -247,3 +247,21 @@ export async function saveBackupFile(
   const path = uniquePath(app, folder, `Backup camas ${stamp}`, "json");
   return app.vault.create(path, opts.json);
 }
+
+/** Saves (or updates today's) handoff note: "YY-MM-DD Entrega de guardia.md". */
+export async function saveHandoffNote(
+  app: App,
+  opts: { notesFolder: string; createdAt: Date; markdown: string },
+): Promise<TFile> {
+  const folder = await ensureFolder(app, opts.notesFolder);
+  const base = `${formatShortDate(opts.createdAt)} Entrega de guardia`;
+  const prefix = folder ? `${folder}/` : "";
+  const candidate = normalizePath(`${prefix}${base}.md`);
+  const existing = app.vault.getAbstractFileByPath(candidate);
+  if (existing instanceof TFile) {
+    await app.vault.modify(existing, opts.markdown);
+    return existing;
+  }
+  const path = uniquePath(app, folder, base, "md");
+  return app.vault.create(path, opts.markdown);
+}

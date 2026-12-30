@@ -1,4 +1,5 @@
 import type { Columns } from "./core";
+import type { HandoffData } from "./handoff";
 
 export interface DraftImage {
   id: string;
@@ -28,6 +29,8 @@ export interface BedRecord {
   processedSig?: string;
   /** Plantilla clínica propia de esta cama (si no, usa la global de Ajustes). */
   templateId?: string;
+  /** Fila de la entrega de guardia (4 columnas editables). */
+  handoff?: HandoffData;
 }
 
 interface StoredImage extends DraftImage {
@@ -396,6 +399,24 @@ export function parseBackupJson(text: string): BackupPayload {
     };
     if (typeof bed.processedSig === "string" && bed.processedSig) {
       record.processedSig = bed.processedSig;
+    }
+    if (typeof bed.templateId === "string" && bed.templateId) {
+      record.templateId = bed.templateId;
+    }
+    if (bed.handoff && typeof bed.handoff === "object") {
+      const handoff = bed.handoff as Record<string, unknown>;
+      record.handoff = {
+        afiliacion: str(handoff.afiliacion),
+        diagnosticos: str(handoff.diagnosticos),
+        tratamiento: str(handoff.tratamiento),
+        planes: str(handoff.planes),
+        updatedAt:
+          typeof handoff.updatedAt === "number" ? handoff.updatedAt : Date.now(),
+        sourceSig:
+          typeof handoff.sourceSig === "string" && handoff.sourceSig
+            ? handoff.sourceSig
+            : undefined,
+      };
     }
     if (bed.note && typeof bed.note === "object") {
       const note = bed.note as Record<string, unknown>;

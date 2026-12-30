@@ -38,6 +38,7 @@ Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): u
 - **Compartir nativo**: en móvil, **Compartir** (en el texto plano, en la barra inferior y en Exportar todo) abre la hoja del sistema con el texto completo (sin límites de URL ni cortes de `mailto:`/`wa.me`). En escritorio quedan **WhatsApp** y **Correo** como fallback (`wa.me` / `mailto:`), que abren la app con el mensaje listo pero no envían solos.
 - **Copiado ✓ persistente**: al copiar una columna, su botón queda en `Copiado ✓` hasta que edites o reproceses esa columna, para saber de un vistazo qué ya pegaste en el sistema del hospital.
 - **Backup y restauración** (Ajustes → Backup de camas): **Exportar JSON** vuelca antes los cambios pendientes del panel y guarda todas las camas con borradores, columnas y fotos en `Evoluciones/Exportadas/Backup camas <fecha>.json`; **Importar JSON** pide confirmación ("¿Reemplazar camas?") y reemplaza las camas actuales con las del archivo.
+- **Entrega de guardia** (vista aparte, ícono `clipboard-list` en la cinta, comando **Abrir entrega de guardia** o menú de ronda → **Entrega de guardia**): tabla con **una fila por cama** y **una columna por variable**: **Datos de afiliación** (BOX, nombre y apellido con edad, CI, FI con DI = hoy − FI, VVP/VVC/SVD/SNG con fecha y días desde la instalación), **Diagnósticos**, **Tratamiento** (ATB con días, vasoactivos, oxígeno, furosemida, etc.) y **Planes**. Con **Generar** (IA: solo filas faltantes o desactualizadas) o **Regenerar** (todas las camas con datos) se extraen las cuatro celdas desde el texto pegado + columnas de cada cama, con reglas de no inventar y `SIN DATOS` para lo ausente. Todo es **editable** celda por celda (se guarda por cama en IndexedDB); las filas sin generar o desactualizadas se marcan con un chip (`A GENERAR` / `DESACTUALIZADA`). **Actualizar** relee las camas; **Copiar**, **WhatsApp** (con guiones `–`) y **Nota** guardan la entrega como texto o como `Evoluciones/YY-MM-DD Entrega de guardia.md`.
 - **Exportar todo**: reúne todas las camas con evolución procesada, una debajo de la otra (`=== C1 ===`, paciente, diagnóstico, evolución, plan), con **Copiar todo**, **WhatsApp** (icono original, texto con guiones `–`, abre `wa.me`) y **Compartir** (móvil). Ya no hace falta «Guardar .md»: cada cama guarda y actualiza sola su nota en `Evoluciones/`.
 - **Guardar en el vault**: nota `Evoluciones/YY-MM-DD <cama o paciente>.md` (p. ej. `26-12-30 PÉREZ, JUAN` o `26-12-30 C1`; si no hay ninguno, `26-12-30 Evolución`) con las tres columnas, el texto original, la plantilla usada y las fotos en `Evoluciones/adjuntos/`. Si después acortás o editás las columnas, la nota se **actualiza sola** (se reescribe el `.md` con los cambios). Las carpetas anidadas se crean por tramos.
 - **Borrador persistente**: cada cama guarda su texto, paciente, fotos y columnas en el dispositivo (IndexedDB) mientras trabajás; si Obsidian se reinicia o Android cierra la app al ir a la galería, el panel restaura la cama activa (y las demás al cambiar de pestaña). **Limpiar cama** (en el menú ⋯, con confirmación) borra el borrador de la cama activa.
@@ -189,12 +190,15 @@ src/
   notes.ts      Guardado, actualización y adjuntos de notas en el vault
   templates.ts  Plantillas clínicas incluidas, parseo/serialización y reglas de estudios
   templateStore.ts  Lectura/escritura de plantillas como notas .md en el vault
+  handoff.ts    Entrega de guardia: extracción/parseo, afiliación con días, texto y markdown
+  handoffView.ts  Vista "Entrega de guardia" (tabla editable, generar con IA, copiar/compartir/guardar)
   settings.ts   Ajustes del plugin (proveedor, modelos, tokens, plantillas, columnas, backup)
 styles.css      Estilos del panel (base primero, reglas móviles al final)
 mockup/         Mockup interactivo para validar la UI sin Obsidian (panel.html + app.js)
 tests/ai.test.ts
 tests/core.test.ts
 tests/guardians.test.ts
+tests/handoff.test.ts
 tests/notes.test.ts
 tests/pipeline.test.ts
 tests/templates.test.ts
@@ -203,7 +207,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.6.6` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.7.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia

@@ -1,0 +1,490 @@
+import { ItemView, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import type EvolucionPlugin from "./main";
+import type { BedRecord } from "./draft";
+import { listBeds, saveBed } from "./draft";
+import {
+  buildHandoffMarkdown,
+  buildHandoffPlainText,
+  fallbackHandoff,
+  handoffSignature,
+  type HandoffData,
+  type HandoffRowText,
+} from "./handoff";
+import { formatDayLabel, whatsAppDashes } from "./core";
+import { saveHandoffNote } from "./notes";
+
+export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
+
+type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "planes";
+
+const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
+  { key: "afiliacion", label: "Datos de afiliación", title: "Datos de afiliación" },
+  { key: "diagnosticos", label: "Diagnósticos", title: "Diagnósticos" },
+  { key: "tratamiento", label: "Tratamiento", title: "Tratamiento" },
+  { key: "planes", label: "Planes", title: "Planes" },
+];
+
+interface RowRefs {
+  rowEl: HTMLTableRowElement;
+  badgeEl: HTMLElement;
+  cells: Record<HandoffCellKey, HTMLTextAreaElement>;
+}
+
+function copyText(text: string): Promise<boolean> {
+  const fallback = (): boolean => {
+    try {
+      const helper = document.createElement("textarea");
+      helper.value = text;
+      helper.style.position = "fixed";
+      helper.style.opacity = "0";
+      document.body.appendChild(helper);
+      helper.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(helper);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+  if (navigator.clipboard?.writeText) {
+    return navigator.clipboard
+      .writeText(text)
+      .then(() => true)
+      .catch(() => fallback());
+  }
+  return Promise.resolve(fallback());
+}
+
+const WHATSAPP_PATH =
+  "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
+
+function whatsappIconSvg(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", WHATSAPP_PATH);
+  svg.appendChild(path);
+  return svg;
+}
+
+function hasContent(bed: BedRecord): boolean {
+  return Boolean(
+    bed.input.trim() ||
+      bed.columns.diagnostico.trim() ||
+      bed.columns.evolucion.trim() ||
+      bed.columns.plan.trim(),
+  );
+}
+
+function isOutdated(bed: BedRecord): boolean {
+  return Boolean(
+    bed.handoff?.sourceSig && bed.handoff.sourceSig !== handoffSignature(bed),
+  );
+}
+
+function rowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | "sourceSig"> {
+  if (bed.handoff) return bed.handoff;
+  return fallbackHandoff({
+    box: bed.name,
+    patient: bed.patient,
+    columns: bed.columns,
+  });
+}
+
+function makeButton(
+  parent: HTMLElement,
+  opts: { text: string; icon?: string; cls?: string; title?: string },
+): HTMLButtonElement {
+  const button = parent.createEl("button", {
+    cls: opts.cls ?? "evolucion-handoff-btn",
+    attr: { type: "button", title: opts.title ?? opts.text },
+  });
+  if (opts.icon) setIcon(button, opts.icon);
+  if (opts.text) button.createSpan({ text: opts.text });
+  return button;
+}
+
+export class HandoffView extends ItemView {
+  private plugin: EvolucionPlugin;
+  private dateEl!: HTMLElement;
+  private statusEl!: HTMLElement;
+  private tbodyEl!: HTMLElement;
+  private generateBtn!: HTMLButtonElement;
+  private regenBtn!: HTMLButtonElement;
+  private refreshBtn!: HTMLButtonElement;
+  private copyBtn!: HTMLButtonElement;
+  private waBtn!: HTMLButtonElement;
+  private noteBtn!: HTMLButtonElement;
+  private beds: BedRecord[] = [];
+  private rows = new Map<string, RowRefs>();
+  private saveTimer: number | null = null;
+  private pendingBed: BedRecord | null = null;
+  private busy = false;
+  private ready: Promise<void> = Promise.resolve();
+
+  constructor(leaf: WorkspaceLeaf, plugin: EvolucionPlugin) {
+    super(leaf);
+    this.plugin = plugin;
+  }
+
+  getViewType(): string {
+    return VIEW_TYPE_ENTREGA;
+  }
+
+  getDisplayText(): string {
+    return "Entrega de guardia";
+  }
+
+  getIcon(): string {
+    return "clipboard-list";
+  }
+
+  async onOpen(): Promise<void> {
+    this.plugin.addHandoffView(this);
+    this.build();
+    this.ready = this.reload();
+    await this.ready;
+  }
+
+  async onClose(): Promise<void> {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (this.pendingBed) {
+      const bed = this.pendingBed;
+      this.pendingBed = null;
+      await saveBed(bed);
+    }
+    this.plugin.removeHandoffView(this);
+  }
+
+  private build(): void {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass("evolucion-root", "evolucion-handoff-root");
+    const shell = root.createDiv({ cls: "evolucion-handoff-shell" });
+
+    const bar = shell.createDiv({ cls: "evolucion-handoff-bar" });
+    const titles = bar.createDiv({ cls: "evolucion-handoff-titles" });
+    titles.createDiv({ cls: "evolucion-handoff-title", text: "ENTREGA DE GUARDIA" });
+    this.dateEl = titles.createDiv({ cls: "evolucion-handoff-date" });
+
+    const actions = bar.createDiv({ cls: "evolucion-handoff-actions" });
+    this.generateBtn = makeButton(actions, {
+      text: "Generar",
+      icon: "sparkles",
+      cls: "mod-cta evolucion-handoff-btn",
+      title: "Generar con IA las filas faltantes o desactualizadas",
+    });
+    this.regenBtn = makeButton(actions, {
+      text: "Regenerar",
+      icon: "refresh-cw",
+      title: "Regenerar con IA todas las camas con datos",
+    });
+    this.refreshBtn = makeButton(actions, {
+      text: "Actualizar",
+      icon: "rotate-cw",
+      title: "Volver a leer las camas",
+    });
+    this.copyBtn = makeButton(actions, {
+      text: "Copiar",
+      icon: "copy",
+      title: "Copiar la entrega como texto",
+    });
+    this.waBtn = makeButton(actions, {
+      text: "WhatsApp",
+      title: "Compartir la entrega por WhatsApp (con guiones)",
+    });
+    this.waBtn.prepend(whatsappIconSvg());
+    this.noteBtn = makeButton(actions, {
+      text: "Nota",
+      icon: "file-text",
+      title: "Guardar la entrega como nota en la carpeta de evoluciones",
+    });
+
+    this.statusEl = shell.createDiv({ cls: "evolucion-handoff-status" });
+
+    const scroll = shell.createDiv({ cls: "evolucion-handoff-scroll" });
+    const table = scroll.createEl("table", { cls: "evolucion-handoff-table" });
+    const thead = table.createEl("thead");
+    const tr = thead.createEl("tr");
+    tr.createEl("th", { text: "Cama", attr: { scope: "col" } });
+    for (const column of COLUMNS) {
+      tr.createEl("th", { text: column.label, attr: { scope: "col" } });
+    }
+    this.tbodyEl = table.createEl("tbody");
+
+    this.registerDomEvent(this.generateBtn, "click", () => {
+      void this.generate(false);
+    });
+    this.registerDomEvent(this.regenBtn, "click", () => {
+      void this.generate(true);
+    });
+    this.registerDomEvent(this.refreshBtn, "click", () => {
+      void this.reload();
+    });
+    this.registerDomEvent(this.copyBtn, "click", () => {
+      void this.copy();
+    });
+    this.registerDomEvent(this.waBtn, "click", () => {
+      this.openWhatsApp();
+    });
+    this.registerDomEvent(this.noteBtn, "click", () => {
+      void this.saveNote();
+    });
+  }
+
+  private setStatus(message: string, isError = false): void {
+    if (!this.statusEl) return;
+    this.statusEl.setText(message);
+    this.statusEl.classList.toggle("is-error", Boolean(message) && isError);
+  }
+
+  private setBusy(busy: boolean): void {
+    this.busy = busy;
+    for (const btn of [
+      this.generateBtn,
+      this.regenBtn,
+      this.refreshBtn,
+      this.copyBtn,
+      this.waBtn,
+      this.noteBtn,
+    ]) {
+      if (btn) btn.disabled = busy;
+    }
+  }
+
+  async reload(): Promise<void> {
+    if (this.busy) return;
+    try {
+      await this.plugin.flushAllViews();
+    } catch {
+      // best effort
+    }
+    this.beds = await listBeds();
+    this.renderRows();
+    if (this.dateEl) this.dateEl.setText(`HOY ${formatDayLabel(new Date())}`);
+  }
+
+  private renderRows(): void {
+    this.tbodyEl.empty();
+    this.rows.clear();
+    for (const bed of this.beds) {
+      const data = rowData(bed);
+      const tr = this.tbodyEl.createEl("tr", {
+        cls: hasContent(bed) ? "" : "is-empty",
+        attr: { "data-bed-id": bed.id },
+      });
+      const bedCell = tr.createEl("td", { cls: "evolucion-handoff-bedcell" });
+      bedCell.createDiv({ cls: "evolucion-handoff-bed-name", text: bed.name });
+      const patient = bed.patient.trim();
+      if (patient) {
+        bedCell.createDiv({ cls: "evolucion-handoff-bed-meta", text: patient });
+      }
+      const badgeEl = bedCell.createDiv({ cls: "evolucion-handoff-badge" });
+      if (hasContent(bed)) {
+        if (!bed.handoff) {
+          badgeEl.setText("A GENERAR");
+          badgeEl.addClass("is-pending");
+        } else if (isOutdated(bed)) {
+          badgeEl.setText("DESACTUALIZADA");
+          badgeEl.addClass("is-outdated");
+        }
+      }
+
+      const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
+      for (const column of COLUMNS) {
+        const td = tr.createEl("td");
+        const area = td.createEl("textarea", {
+          cls: "evolucion-handoff-cell",
+          attr: {
+            spellcheck: "false",
+            rows: "7",
+            "aria-label": `${column.title} de ${bed.name}`,
+          },
+        });
+        area.value = data[column.key] ?? "";
+        cells[column.key] = area;
+        area.addEventListener("input", () => this.onCellInput(bed));
+      }
+      this.rows.set(bed.id, { rowEl: tr, badgeEl, cells });
+    }
+    if (!this.beds.length) {
+      this.tbodyEl.createEl("tr").createEl("td", {
+        cls: "evolucion-handoff-empty",
+        text: "No hay camas todavía. Agregá camas en Evolución AI.",
+        attr: { colspan: "5" },
+      });
+    }
+  }
+
+  private onCellInput(bed: BedRecord): void {
+    const refs = this.rows.get(bed.id);
+    if (!refs) return;
+    const previous = bed.handoff;
+    const next: HandoffData = {
+      afiliacion: refs.cells.afiliacion.value,
+      diagnosticos: refs.cells.diagnosticos.value,
+      tratamiento: refs.cells.tratamiento.value,
+      planes: refs.cells.planes.value,
+      updatedAt: Date.now(),
+      sourceSig: previous?.sourceSig ?? handoffSignature(bed),
+    };
+    bed.handoff = next;
+    this.pendingBed = bed;
+    if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = null;
+      const target = this.pendingBed;
+      this.pendingBed = null;
+      if (target) void saveBed(target);
+    }, 400);
+    if (refs.badgeEl) {
+      refs.badgeEl.empty();
+      refs.badgeEl.removeClass("is-pending", "is-outdated");
+      refs.badgeEl.setText("");
+    }
+  }
+
+  private collectRows(): HandoffRowText[] {
+    const rows: HandoffRowText[] = [];
+    for (const bed of this.beds) {
+      const refs = this.rows.get(bed.id);
+      if (!refs) continue;
+      rows.push({
+        bedName: bed.name,
+        patient: bed.patient,
+        data: {
+          afiliacion: refs.cells.afiliacion.value,
+          diagnosticos: refs.cells.diagnosticos.value,
+          tratamiento: refs.cells.tratamiento.value,
+          planes: refs.cells.planes.value,
+        },
+      });
+    }
+    return rows;
+  }
+
+  private async flushPending(): Promise<void> {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    const bed = this.pendingBed;
+    this.pendingBed = null;
+    if (bed) await saveBed(bed);
+  }
+
+  private async generate(force: boolean): Promise<void> {
+    if (this.busy) return;
+    await this.flushPending();
+    this.setBusy(true);
+    try {
+      await this.plugin.flushAllViews();
+      const beds = await listBeds();
+      const targets = beds
+        .filter(hasContent)
+        .filter(
+          (bed) =>
+            force ||
+            !bed.handoff ||
+            (bed.handoff.sourceSig && bed.handoff.sourceSig !== handoffSignature(bed)),
+        );
+      if (!targets.length) {
+        this.setStatus(
+          force
+            ? "No hay camas con datos para generar."
+            : "La entrega ya está al día. Usá «Regenerar» para rehacerla con IA.",
+        );
+        new Notice(
+          force
+            ? "No hay camas con datos para generar."
+            : "La entrega ya está al día.",
+          4000,
+        );
+        return;
+      }
+      const errors: string[] = [];
+      for (let index = 0; index < targets.length; index++) {
+        const bed = targets[index];
+        this.setStatus(`Generando ${bed.name} (${index + 1}/${targets.length})…`);
+        try {
+          const data = await this.plugin.generateHandoff(bed);
+          bed.handoff = data;
+          await saveBed(bed);
+        } catch (error) {
+          errors.push(`${bed.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      await this.reload();
+      const ok = targets.length - errors.length;
+      if (errors.length) {
+        this.setStatus(
+          `Entrega generada: ${ok}/${targets.length}. Errores: ${errors.join(" | ")}`,
+          true,
+        );
+        new Notice(`Entrega generada con errores: ${errors.length}.`, 8000);
+      } else {
+        this.setStatus(`Entrega generada: ${ok}/${targets.length} camas.`);
+        new Notice(`Entrega generada: ${ok} cama(s).`, 5000);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.setStatus(message, true);
+      new Notice(message, 8000);
+    } finally {
+      this.setBusy(false);
+    }
+  }
+
+  private async copy(): Promise<void> {
+    await this.flushPending();
+    const text = buildHandoffPlainText(this.collectRows(), new Date());
+    const ok = await copyText(text);
+    if (!ok) {
+      new Notice("No se pudo copiar. Seleccioná el texto y copialo a mano.", 5000);
+      return;
+    }
+    new Notice("Entrega copiada.", 3000);
+  }
+
+  private openWhatsApp(): void {
+    void (async () => {
+      await this.flushPending();
+      const text = whatsAppDashes(buildHandoffPlainText(this.collectRows(), new Date()));
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    })();
+  }
+
+  private async saveNote(): Promise<void> {
+    await this.flushPending();
+    try {
+      const markdown = buildHandoffMarkdown(this.collectRows(), new Date());
+      const file = await saveHandoffNote(this.app, {
+        notesFolder: this.plugin.settings.notesFolder,
+        createdAt: new Date(),
+        markdown,
+      });
+      this.statusEl.empty();
+      const link = this.statusEl.createEl("a", {
+        text: `Nota guardada: ${file.path}`,
+        href: "#",
+      });
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        void this.app.workspace.getLeaf(true).openFile(file as TFile);
+      });
+      new Notice(`Entrega guardada: ${file.path}`, 5000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.setStatus(`No se pudo guardar la nota: ${message}`, true);
+      new Notice(message, 6000);
+    }
+  }
+}

@@ -414,6 +414,7 @@ export class EvolucionView extends ItemView {
   private navBtns = new Map<NavTab, HTMLButtonElement>();
   private quickModelBtn!: HTMLButtonElement;
   private quickTemplateBtn!: HTMLButtonElement;
+  private quickHandoffBtn!: HTMLButtonElement;
   private quickMetaEl!: HTMLElement;
   private tokenChipEl!: HTMLElement;
   private reviewChipEl!: HTMLButtonElement;
@@ -851,11 +852,22 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-quick-btn",
       attr: { type: "button", title: "Cambiar plantilla clínica" },
     });
+    this.quickHandoffBtn = bar.createEl("button", {
+      cls: "evolucion-quick-btn",
+      text: "Entrega de guardia ↗",
+      attr: {
+        type: "button",
+        title: "Abrir la entrega de guardia (resumen de todas las camas)",
+      },
+    });
     this.quickMetaEl = bar.createSpan({ cls: "evolucion-quick-meta" });
     this.registerDomEvent(this.quickModelBtn, "click", (event) => this.openModelMenu(event));
     this.registerDomEvent(this.quickTemplateBtn, "click", (event) =>
       this.openTemplateMenu(event, true),
     );
+    this.registerDomEvent(this.quickHandoffBtn, "click", () => {
+      void this.plugin.activateHandoffView();
+    });
   }
 
   private buildMobileBar(parent: HTMLElement): void {
@@ -1001,6 +1013,14 @@ export class EvolucionView extends ItemView {
 
   private openRoundMenu(event: MouseEvent): void {
     this.showMenu(event, (menu) => {
+      menu.addItem((item) =>
+        item
+          .setTitle("Entrega de guardia")
+          .setIcon("clipboard-list")
+          .onClick(() => {
+            void this.plugin.activateHandoffView();
+          }),
+      );
       menu.addItem((item) =>
         item
           .setTitle("Plantilla clínica…")

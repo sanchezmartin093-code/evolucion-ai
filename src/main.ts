@@ -8,6 +8,7 @@ import {
   type EvolucionSettings,
 } from "./settings";
 import { EvolucionView, VIEW_TYPE_EVOLUCION } from "./view";
+import { HandoffView, VIEW_TYPE_ENTREGA } from "./handoffView";
 import { chatWithMeta, type ChatConfig, type ChatMeta } from "./ai";
 import { builtinTemplates, findTemplate, type ClinicalTemplate } from "./templates";
 import { listAllTemplates } from "./templateStore";
@@ -15,6 +16,13 @@ import { saveEvolucionNote, updateEvolucionNote } from "./notes";
 import type { PendingImage } from "./images";
 import type { BedRecord } from "./draft";
 import type { GuardianReport } from "./guardians";
+import {
+  buildHandoffSystemPrompt,
+  buildHandoffUserPrompt,
+  handoffSignature,
+  parseHandoffResponse,
+  type HandoffData,
+} from "./handoff";
 import {
   runPipelineSteps,
   shortenColumnStep,
@@ -36,6 +44,7 @@ export default class EvolucionPlugin extends Plugin {
   declare settings: EvolucionSettings;
   templates: ClinicalTemplate[] = builtinTemplates();
   private views = new Set<EvolucionView>();
+  private handoffViews = new Set<HandoffView>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -45,9 +54,17 @@ export default class EvolucionPlugin extends Plugin {
       VIEW_TYPE_EVOLUCION,
       (leaf) => new EvolucionView(leaf, this),
     );
+    this.registerView(
+      VIEW_TYPE_ENTREGA,
+      (leaf) => new HandoffView(leaf, this),
+    );
 
     this.addRibbonIcon("stethoscope", "Evolución AI", () => {
       void this.activateView();
+    });
+
+    this.addRibbonIcon("clipboard-list", "Entrega de guardia", () => {
+      void this.activateHandoffView();
     });
 
     this.addCommand({
@@ -55,6 +72,14 @@ export default class EvolucionPlugin extends Plugin {
       name: "Abrir Evolución AI",
       callback: () => {
         void this.activateView();
+      },
+    });
+
+    this.addCommand({
+      id: "open-handoff",
+      name: "Abrir entrega de guardia",
+      callback: () => {
+        void this.activateHandoffView();
       },
     });
 
@@ -105,6 +130,18 @@ export default class EvolucionPlugin extends Plugin {
 
   removeViewInstance(view: EvolucionView): void {
     this.views.delete(view);
+  }
+
+  addHandoffView(view: HandoffView): void {
+    this.handoffViews.add(view);
+  }
+
+  removeHandoffView(view: HandoffView): void {
+    this.handoffViews.delete(view);
+  }
+
+  reloadHandoffViews(): void {
+    for (const view of this.handoffViews) void view.reload();
   }
 
   reloadViewBeds(): void {
@@ -278,6 +315,51 @@ export default class EvolucionPlugin extends Plugin {
       remainingOver: result.remainingOver,
       guardians: result.guardians,
     };
+  }
+
+  /** Extracts the 4 guardia-handoff columns for one bed using the configured AI model. */
+  async generateHandoff(bed: BedRecord): Promise<HandoffData> {
+    const today = new Date();
+    const template = this.templateFor(bed.templateId);
+    const raw = await this.chatFn()(
+      [
+        { role: "system", content: buildHandoffSystemPrompt() },
+        {
+          role: "user",
+          content: buildHandoffUserPrompt({
+            bedName: bed.name,
+            patient: bed.patient,
+            sourceText: bed.input,
+            columns: bed.columns,
+            templateName: template.name,
+            today,
+          }),
+        },
+      ],
+      { json: true },
+    );
+    const parsed = parseHandoffResponse(raw, {
+      box: bed.name,
+      today,
+      patient: bed.patient,
+      columns: bed.columns,
+    });
+    return {
+      ...parsed,
+      updatedAt: Date.now(),
+      sourceSig: handoffSignature(bed),
+    };
+  }
+
+  async activateHandoffView(): Promise<HandoffView | null> {
+    const { workspace } = this.app;
+    const existing = workspace.getLeavesOfType(VIEW_TYPE_ENTREGA)[0];
+    const leaf = existing ?? workspace.getLeaf(true);
+    if (!existing) {
+      await leaf.setViewState({ type: VIEW_TYPE_ENTREGA, active: true });
+    }
+    await workspace.revealLeaf(leaf);
+    return leaf.view instanceof HandoffView ? leaf.view : null;
   }
 
   async activateView(): Promise<EvolucionView | null> {
