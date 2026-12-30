@@ -473,6 +473,28 @@ export class EvolucionView extends ItemView {
     this.applyShareVisibility();
     this.updateTokenChip();
 
+    // Collapse the sticky beds+tabs block while scrolling down to give more room to text/data.
+    let lastTopbarScroll = 0;
+    this.registerDomEvent(
+      document,
+      "scroll",
+      (event) => {
+        const target = event.target;
+        const host =
+          target instanceof HTMLElement
+            ? target
+            : (this.contentEl.closest(".view-content") as HTMLElement | null) ?? this.contentEl;
+        if (!host || !this.shellEl || !host.contains(this.shellEl)) return;
+        const top = host.scrollTop;
+        const delta = top - lastTopbarScroll;
+        if (top <= 16) this.shellEl.classList.remove("is-topbar-collapsed");
+        else if (delta > 6 && top > 32) this.shellEl.classList.add("is-topbar-collapsed");
+        else if (delta < -6) this.shellEl.classList.remove("is-topbar-collapsed");
+        lastTopbarScroll = top;
+      },
+      { capture: true, passive: true },
+    );
+
     this.ready = this.initBeds();
     await this.ready;
   }

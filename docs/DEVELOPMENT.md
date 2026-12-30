@@ -82,6 +82,7 @@ The plugin bundle has **zero runtime dependencies**; the only external import is
 
 ## CSS / UI conventions
 
+- Scroll-collapse behaviors: the main panel listens to scroll on the Obsidian `.view-content` host and toggles `.is-topbar-collapsed` on the shell (slides the sticky topbar up); the handoff view listens to `.evolucion-handoff-scroll` and toggles `.is-collapsed` on the shell (hides bar/status). Mockup equivalents live in `mockup/app.js` (`window` scroll → `.is-topbar-collapsed`; handoff scroll → `.is-collapsed` on `#handoffMock`). E2E covers both.
 - `styles.css` is organized: base/desktop (`@container` mobile block at the end). Mobile rules should target the container width (`@container (max-width: 760px)`) where possible; `body.is-mobile` rules handle Obsidian navbar geometry (`--navbar-height` / `--navbar-bottom-offset`) and such variables must be declared outside `@container` on `.evolucion-root` (an element cannot query its own container).
 - Touch targets ≥ 36 px in rotated fullscreen and ≥ 40 px in standard mobile mode; test at Pixel 9 360×732.
 - `src/i18n.ts` strings must stay in sync with mockup translations for coherent demos.

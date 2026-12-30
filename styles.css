@@ -1146,6 +1146,14 @@ body.is-phone .evolucion-root,
     background: var(--background-primary);
     border-bottom: 1px solid var(--background-modifier-border);
     box-shadow: 0 4px 12px color-mix(in srgb, var(--background-primary) 55%, transparent);
+    transition: transform 0.18s ease, opacity 0.18s ease;
+    will-change: transform;
+  }
+
+  .evolucion-shell.is-topbar-collapsed .evolucion-topbar {
+    transform: translateY(calc(-100% - 12px));
+    opacity: 0;
+    pointer-events: none;
   }
 
   /* --- Cabecera: solo camas + menús --- */
@@ -1906,6 +1914,11 @@ body.is-phone .evolucion-root,
 .evolucion-handoff-status a {
   color: var(--text-accent);
   cursor: pointer;
+}
+
+.evolucion-handoff-shell.is-collapsed .evolucion-handoff-bar,
+.evolucion-handoff-shell.is-collapsed .evolucion-handoff-status {
+  display: none;
 }
 
 .evolucion-handoff-scroll {

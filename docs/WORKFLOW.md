@@ -4,7 +4,7 @@
 
 **Desktop and mobile share the same data model.** On mobile the layout is optimized for a 360–412 px viewport:
 
-- **Sticky top block**: bed chips + **Menú ▾ / Menu ▾** + five tabs (**Datos/Data · DX · EVO · PLAN · Enviar/Send**).
+- **Sticky top block**: bed chips + **Menú ▾ / Menu ▾** + five tabs (**Datos/Data · DX · EVO · PLAN · Enviar/Send**). It **auto-collapses** when scrolling down (slide-up transition) to give more room to the text/data and returns when scrolling up or back near the top.
 - **Bottom action bar** (mobile): stage-specific actions plus **Entrega / Handoff**, positioned above Obsidian's floating navbar using its real geometry (`--navbar-height`, `--navbar-bottom-offset`).
 - **Focus mode** (default): daily actions only; less frequent actions appear after enabling **Modo avanzado / Advanced mode** in the menu.
 - **Settings** hold the model, active template, UI language, limits, and integrations.
@@ -78,7 +78,7 @@ Sends the active bed's text, patient label, images, and template instructions to
 ## Mobile specifics
 
 - Large touch targets: bed chips/menus 38 px, tabs 40 px, bottom bar 42 px, handoff actions 40–44 px (36 px in rotated fullscreen), bed name and **Ir → / Open →** 40 px.
-- Sticky top block: bed chips + tabs in a single sticky container; no competing sticky headers.
+- Sticky top block: bed chips + tabs in a single sticky container that collapses on scroll down and reappears on scroll up; no competing sticky headers. The handoff header/actions collapse on table scroll as well (see HANDOFF.md).
 - Bottom bar sits above Obsidian's floating navbar using `--navbar-height` + `--navbar-bottom-offset`; content has matching bottom padding so nothing is hidden under the navbar.
 - Empty result tabs show a guided empty state: **Procesar ahora / Process now** and **Ir a Datos / Go to Data**.
 - Pixel 9 E2E project uses a 360×732 viewport (DPR 3, touch, mobile UA). See [DEVELOPMENT.md](DEVELOPMENT.md).

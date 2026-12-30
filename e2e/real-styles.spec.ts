@@ -12,6 +12,10 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       const navbar = (await page.locator("#navbar").boundingBox())!;
       const bar = page.locator("#mobileBar");
       await expect(bar).toBeVisible();
+      await page.locator("#shell").evaluate((el) => el.classList.add("is-topbar-collapsed"));
+      await expect(page.locator("#topbar")).toHaveCSS("opacity", "0");
+      await page.locator("#shell").evaluate((el) => el.classList.remove("is-topbar-collapsed"));
+      await expect(page.locator("#topbar")).toHaveCSS("opacity", "1");
       await page.locator("#view").evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await page.waitForTimeout(80);
       const topbar = (await page.locator("#topbar").boundingBox())!;
@@ -102,6 +106,12 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     const th = page.locator(".evolucion-handoff-th").first();
     await expect(th).toHaveCSS("font-size", "11px");
     await expect(page.locator("#root")).toHaveCSS("container-type", "inline-size");
+    await page.locator("#shell").evaluate((el) => el.classList.add("is-collapsed"));
+    await expect(page.locator(".evolucion-handoff-bar")).toBeHidden();
+    const scrollCollapsed = (await page.locator("#scroll").boundingBox())!;
+    expect(scrollCollapsed.height).toBeGreaterThan(scrollBox.height + 40);
+    await page.locator("#shell").evaluate((el) => el.classList.remove("is-collapsed"));
+    await expect(page.locator(".evolucion-handoff-bar")).toBeVisible();
 
     // Ampliar + Girar: el root deja de ser container y la hoja ocupa el viewport girado.
     await page.evaluate(() => {

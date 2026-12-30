@@ -775,13 +775,11 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     test.skip(!isMobile(page), "solo aplica a móvil");
     const viewport = page.viewportSize()!;
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(100);
-    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
-    expect(topbar.y).toBeGreaterThanOrEqual(-1);
-    expect(topbar.y).toBeLessThanOrEqual(1);
-    const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
-    expect(navBox.y).toBeGreaterThan(topbar.y);
-    expect(navBox.y + navBox.height).toBeLessThanOrEqual(topbar.y + topbar.height + 1);
+    await page.waitForTimeout(260);
+    // Al scrollear hacia abajo el bloque superior se colapsa; la barra al pie sigue visible.
+    await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
+    const collapsedTopbar = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(collapsedTopbar.y + collapsedTopbar.height).toBeLessThanOrEqual(0);
     const bar = (await page.locator("#mobileBar").boundingBox())!;
     const navbar = (await page.locator(".mock-mobile-navbar").boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(navbar.y + 1);
@@ -799,6 +797,16 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       );
       expect(hit, `${sel} clicable tras scroll`).toBe(true);
     }
+    // Al subir un poco, el bloque superior reaparece fijo arriba con sus pestañas.
+    await page.evaluate(() => window.scrollBy(0, -40));
+    await page.waitForTimeout(260);
+    await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
+    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(topbar.y).toBeGreaterThanOrEqual(-1);
+    expect(topbar.y).toBeLessThanOrEqual(1);
+    const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
+    expect(navBox.y).toBeGreaterThan(topbar.y);
+    expect(navBox.y + navBox.height).toBeLessThanOrEqual(topbar.y + topbar.height + 1);
     for (const tab of ["DX", "EVO", "PLAN", "Enviar"]) {
       const box = (await page.locator(`.evolucion-nav-btn[data-nav="${tab === "DX" ? "diagnostico" : tab === "EVO" ? "evolucion" : tab === "PLAN" ? "plan" : "todo"}"]`).boundingBox())!;
       const hit = await page.evaluate(
@@ -928,6 +936,63 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#limitsPanel")).toHaveClass(/is-open/);
     await audit("Límites");
     await hit("#limitsReset");
+  });
+
+  test("móvil: el bloque superior se colapsa al scrollear hacia abajo y vuelve al subir", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    const scrollable = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    expect(scrollable).toBeGreaterThan(40);
+    const initial = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(initial.y).toBeLessThan(80);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(260);
+    await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
+    const collapsed = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(collapsed.y + collapsed.height).toBeLessThanOrEqual(0);
+    await expect(page.locator("#barHandoff")).toBeVisible();
+    await page.evaluate(() => window.scrollBy(0, -40));
+    await page.waitForTimeout(260);
+    await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
+    const restored = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(restored.y).toBeGreaterThanOrEqual(-1);
+    expect(restored.height).toBeGreaterThan(40);
+  });
+
+  test("Entrega de guardia: cabecera y acciones se colapsan al scrollear la tabla y vuelven al subir", async ({ page }) => {
+    if (!isMobile(page)) {
+      // Make the 3-row demo table scrollable on desktop as well.
+      await page.setViewportSize({ width: 1440, height: 400 });
+    }
+    await openHandoff(page);
+    const before = await page.evaluate(() => {
+      const sc = document.querySelector(".handoff-mock-scroll") as HTMLElement;
+      return { height: sc.clientHeight, scrollHeight: sc.scrollHeight };
+    });
+    expect(before.scrollHeight).toBeGreaterThan(before.height + 15);
+    await page.evaluate(() => {
+      (document.querySelector(".handoff-mock-scroll") as HTMLElement).scrollTop = 140;
+    });
+    await page.waitForTimeout(180);
+    await expect(page.locator("#handoffMock")).toHaveClass(/is-collapsed/);
+    await expect(page.locator(".handoff-mock-head")).toBeHidden();
+    await expect(page.locator(".handoff-mock-actions")).toBeHidden();
+    const after = await page.evaluate(
+      () => (document.querySelector(".handoff-mock-scroll") as HTMLElement).clientHeight,
+    );
+    expect(after).toBeGreaterThan(before.height + 40);
+    await expect(page.locator(".hm-row").first()).toBeVisible();
+    await page.evaluate(() => {
+      (document.querySelector(".handoff-mock-scroll") as HTMLElement).scrollTop = 0;
+    });
+    await page.waitForTimeout(180);
+    await expect(page.locator("#handoffMock")).not.toHaveClass(/is-collapsed/);
+    await expect(page.locator(".handoff-mock-head")).toBeVisible();
+    await expect(page.locator(".handoff-mock-actions")).toBeVisible();
+    const restored = await page.evaluate(
+      () => (document.querySelector(".handoff-mock-scroll") as HTMLElement).clientHeight,
+    );
+    expect(Math.abs(restored - before.height)).toBeLessThanOrEqual(2);
+    await expectColumnsAligned(page);
   });
 
   test("Pixel 9: Entrega de guardia táctil, sin superposiciones y tabla usable (vertical y girada)", async ({ page }) => {
@@ -1086,6 +1151,15 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     });
     expect(stickyTop.scrollTop).toBeGreaterThan(100);
     expect(Math.abs(stickyTop.thTop - stickyTop.scTop)).toBeLessThanOrEqual(2);
+    // Al subir, la cabecera y acciones vuelven antes de abrir el menú.
+    await page.evaluate(() => {
+      const sc = document.querySelector(".handoff-mock-scroll") as HTMLElement;
+      sc.scrollLeft = 0;
+      sc.scrollTop = 0;
+    });
+    await page.waitForTimeout(160);
+    await expect(page.locator("#handoffMock")).not.toHaveClass(/is-collapsed/);
+    await expect(page.locator("#handoffMockMore")).toBeVisible();
 
     // Menú ⋯ táctil y dentro de pantalla.
     await page.locator("#handoffMockMore").click();

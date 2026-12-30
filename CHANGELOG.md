@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — 2026-12-30
+
+### Added
+- **Auto-collapse on scroll (mobile & handoff)**: the main sticky top block (beds + tabs) slides up when scrolling down and returns on scroll up / near top, freeing space for the text and data. In **Entrega de guardia**, scrolling the table down hides the header (title/chips/actions) to maximize the table; scrolling up restores it. Implemented in the real plugin (`src/view.ts`, `src/handoffView.ts`), styles (`styles.css`), and mockup; covered by Playwright tests and real-CSS fixtures.
+
+### Fixed / Docs
+- Updated English and Spanish documentation and changelog for the collapse behavior; E2E/real-styles tests extended (25 plugin tests + 3 real-style tests per project combo).
+
 ## 1.1.0 — 2026-12-30
 
 ### Added

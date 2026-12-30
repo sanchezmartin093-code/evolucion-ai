@@ -153,6 +153,7 @@ La barra de herramientas mantiene los accesos directos (**Procesar**, **Adjuntar
 Diseñado para usarse con una mano en un Pixel 9 (en Playwright, 360×732 CSS px; también verificado a ~412 px), con container queries (el layout reacciona al ancho del panel, no solo al de la pantalla) y todas las reglas móviles al final de la hoja de estilos:
 
 - **Modo enfocado por defecto**: un único **Menú ▾** reemplaza Cama ▾ y Ronda ▾; las acciones poco frecuentes (plantilla por cama, mover, exportar todo, límites, limpiar/borrar, procesar todas de nuevo) se muestran tras activar **Modo avanzado** en el menú. **Modelo** y **Plantilla activa** están en Ajustes del plugin, sin chips ni barra rápida duplicada en el panel.
+- **Bloque superior fijo único que se colapsa al scrollear hacia abajo** (vuelve al subir o al llegar arriba) para dejar más espacio al texto/tabla; en la Entrega de guardia también se colapsan cabecera y barra de acciones al scrollear la tabla.
 - **Bloque superior fijo único**: camas + pestañas `Datos · DX · EVO · PLAN · Enviar` (40 px de alto, táctil), sin dos `sticky` peleando: antes la barra de acciones y la navegación compartían `top: 0` y se tapaban entre sí. El título de la vista en Entrega de guardia se oculta en móvil (ya está la cabecera de Obsidian).
 - **Barra de acciones al pie, sobre la navbar de Obsidian**: en móvil la barra (**Fotos · N** · Procesar · Entrega; columnas → Acortar · Copiar · Compartir · Entrega) es `sticky bottom` y reserva la geometría real de la navbar flotante y el botón `+` (`--navbar-height` + `--navbar-bottom-offset` + `safe-area`), tanto para la barra como para el `padding-bottom` del panel y de la Entrega; el botón **Entrega** queda siempre visible. Los íconos nativos duplicados de la cabecera de Obsidian se ocultan con `.evolucion-native-action`.
 - **Táctil y legibilidad**: camas y menús 38 px, pestañas 40 px, barra al pie 42 px, botones de Entrega 40–44 px (36 px girada), filtro 40 px, celdas de cama 76 px con nombre e **Ir →** de 40 px; texto de columnas/texto plano y filtro de Entrega a 16 px (evita zoom automático en iOS); en Entrega vertical las columnas tienen ~116 px con scroll horizontal y **Cama fija**, encabezados 11 px y celdas mínimo 12 px.
@@ -206,7 +207,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `1.1.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` valida el tag contra `manifest.json` y arma el release borrador al pushear el tag.
+2. Creá un release con tag `1.2.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` valida el tag contra `manifest.json` y arma el release borrador al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Privacidad, datos y seguridad

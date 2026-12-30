@@ -18,7 +18,7 @@ Designed mobile-first for busy clinical rounds: one panel per bed, queue process
 - **Copy-ready outputs**: per-column copy, editable plain text, expandable editor, and Export all.
 - **Auto-saved notes**: every processed bed can be saved as `Evoluciones/YY-MM-DD <bed/patient>.md` and kept in sync when you edit or shorten columns.
 - **Local drafts**: pending text/photos live in IndexedDB on the device; notes and exports live in your vault.
-- **Mobile-first UI**: sticky top block with beds + tabs, bottom action bar above Obsidian's floating navbar, large touch targets, Pixel 9-size layout, fullscreen/rotated handoff sheet.
+- **Mobile-first UI**: sticky top block with beds + tabs that auto-collapses while scrolling down (returns on scroll up), bottom action bar above Obsidian's floating navbar, large touch targets, Pixel 9-size layout, fullscreen/rotated handoff sheet. The handoff header and action bar also collapse on scroll to maximize table space.
 - **Focus mode**: a single **Menú ▾** with daily actions; less frequent actions live under **Advanced mode**. Model and active template live in **Settings → Evolución AI**.
 - **Demo case**: load a fictional example (`Cargar ejemplo`) to try the workflow without real patient data.
 - **Bilingual interface**: UI in **Spanish or English** (Settings → Evolución AI → Idioma / Language; Automatic follows Obsidian, plus explicit Español/English). Clinical output language follows the active template/source text (built-in templates produce Spanish clinical notes). Mockup demo supports `?lang=en`.
@@ -70,7 +70,7 @@ Requires **Obsidian 1.11.4 or newer** (desktop and mobile) because API keys are 
 - **Word `.docx`**: a real Office Open XML archive (not renamed HTML), A4 landscape, 8 mm margins, table header repeated, auto-fitting font size (8.5 pt down to 5 pt) to stay on one sheet. Opens in Word, LibreOffice, Google Docs, Pages, and WPS. In the mockup, Word opens a preview with **Descargar .docx**, **Abrir en pestaña**, and **Copiar HTML** for environments that block downloads.
 - **Nota**: saves `Evoluciones/YY-MM-DD Entrega de guardia.md` (frontmatter + Markdown table).
 - **Copiar / WhatsApp / Email**: plain text with `–` bullets; text over ~2,000 characters is copied/shared with a warning instead of truncating a `wa.me` URL.
-- **Mobile**: two-row header on narrow screens (date/status; Back, Refresh, Fullscreen), readable ~116 px columns with horizontal scroll and sticky Bed column; **Ampliar/Girar** uses the real viewport and disables the container query while fullscreen.
+- **Mobile**: two-row header on narrow screens (date/status; Back, Refresh, Fullscreen), readable ~116 px columns with horizontal scroll and sticky Bed column; **Ampliar/Girar** uses the real viewport and disables the container query while fullscreen. Scrolling the table down collapses the handoff header and action bar so more rows are visible; scrolling up (or returning to the top) restores them.
 
 ## Data, backup and deletion
 

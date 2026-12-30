@@ -379,6 +379,15 @@ export class HandoffView extends ItemView {
     this.registerDomEvent(this.refreshBtn, "click", () => {
       void this.reload();
     });
+    let lastHandoffScroll = 0;
+    this.registerDomEvent(scroll, "scroll", () => {
+      const top = scroll.scrollTop;
+      const delta = top - lastHandoffScroll;
+      if (top <= 16) this.setCollapsed(false);
+      else if (delta > 6 && top > 24) this.setCollapsed(true);
+      else if (delta < -6) this.setCollapsed(false);
+      lastHandoffScroll = top;
+    });
     this.registerDomEvent(this.fontSelect, "change", () => {
       const size = Number(this.fontSelect.value);
       const next = Number.isFinite(size) ? size : FONT_SIZE_DEFAULT;
@@ -508,6 +517,12 @@ export class HandoffView extends ItemView {
     });
   }
 
+  private setCollapsed(collapsed: boolean): void {
+    if (!this.shellEl) return;
+    this.shellEl.classList.toggle("is-collapsed", collapsed);
+    if (collapsed) this.closeMoreMenu();
+  }
+
   private setStatus(message: string, isError = false): void {
     if (!this.statusEl) return;
     this.statusEl.setText(message);
@@ -533,6 +548,7 @@ export class HandoffView extends ItemView {
   }
 
   private async enterFullscreen(): Promise<void> {
+    this.setCollapsed(false);
     this.fullscreen = true;
     this.shellEl.classList.add("is-fullscreen");
     this.contentEl.addClass("is-handoff-expanded");
@@ -554,6 +570,7 @@ export class HandoffView extends ItemView {
   }
 
   private exitFullscreen(): void {
+    this.setCollapsed(false);
     this.fullscreen = false;
     this.rotated = false;
     this.shellEl.classList.remove("is-fullscreen", "is-rotated");
@@ -618,6 +635,7 @@ export class HandoffView extends ItemView {
       // best effort
     }
     this.beds = await listBeds();
+    this.setCollapsed(false);
     this.renderRows();
     if (this.dateEl) this.dateEl.setText(tf("HOY {date}", { date: formatDayLabel(new Date()) }));
     this.applyFilter();

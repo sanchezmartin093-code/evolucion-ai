@@ -1791,7 +1791,11 @@
       });
       tbody.appendChild(row);
     });
+    handoffMockEl.classList.remove("is-collapsed");
+    handoffLastScroll = 0;
     handoffMockEl.classList.remove("is-rotated");
+    var hmScroll = handoffMockEl.querySelector(".handoff-mock-scroll");
+    if (hmScroll) hmScroll.scrollTop = 0;
     var fullBtn = $("handoffMockFull");
     if (fullBtn) fullBtn.textContent = T("Ampliar");
     if (handoffMockFilter) handoffMockFilter.value = "";
@@ -1803,7 +1807,24 @@
   }
 
   function closeHandoffMock() {
-    if (handoffMockEl) handoffMockEl.hidden = true;
+    if (!handoffMockEl) return;
+    handoffMockEl.hidden = true;
+    handoffMockEl.classList.remove("is-collapsed");
+  }
+
+  var handoffLastScroll = 0;
+  var handoffScrollNode = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
+  if (handoffScrollNode) {
+    handoffScrollNode.addEventListener("scroll", function () {
+      var top = handoffScrollNode.scrollTop;
+      var delta = top - handoffLastScroll;
+      if (top <= 16) handoffMockEl.classList.remove("is-collapsed");
+      else if (delta > 6 && top > 24) {
+        handoffMockEl.classList.add("is-collapsed");
+        closeHandoffMore();
+      } else if (delta < -6) handoffMockEl.classList.remove("is-collapsed");
+      handoffLastScroll = top;
+    }, { passive: true });
   }
 
   /* ---------- Lightbox y expandir ---------- */
@@ -2310,6 +2331,16 @@
   var emptyDataBtn = $("emptyData");
   if (emptyProcessBtn) emptyProcessBtn.addEventListener("click", processActive);
   if (emptyDataBtn) emptyDataBtn.addEventListener("click", function () { setStage("cargar"); });
+
+  var lastTopbarScroll = 0;
+  window.addEventListener("scroll", function () {
+    var y = window.scrollY || document.documentElement.scrollTop || 0;
+    var delta = y - lastTopbarScroll;
+    if (y <= 16) shell.classList.remove("is-topbar-collapsed");
+    else if (delta > 6 && y > 32) shell.classList.add("is-topbar-collapsed");
+    else if (delta < -6) shell.classList.remove("is-topbar-collapsed");
+    lastTopbarScroll = y;
+  }, { passive: true });
 
   /* ---------- Inicio ---------- */
 
