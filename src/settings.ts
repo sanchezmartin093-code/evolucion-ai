@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: EvolucionSettings = {
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
   apiKey: "",
   model: "gemini-2.5-flash",
-  temperature: 0.2,
+  temperature: 0,
   columns: DEFAULT_COLUMNS,
   extraInstructions: "",
   autoShorten: true,

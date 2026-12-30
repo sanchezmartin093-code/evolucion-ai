@@ -6,6 +6,7 @@ import { chat, type ChatConfig } from "./ai";
 import { saveEvolucionNote, updateEvolucionNote } from "./notes";
 import type { PendingImage } from "./images";
 import type { BedRecord } from "./draft";
+import type { GuardianReport } from "./guardians";
 import {
   runPipelineSteps,
   shortenColumnStep,
@@ -20,6 +21,7 @@ export interface PipelineResult {
   savedAttachments: TFile[];
   shortened: ColumnKey[];
   remainingOver: ColumnKey[];
+  guardians: GuardianReport;
 }
 
 export default class EvolucionPlugin extends Plugin {
@@ -208,6 +210,7 @@ export default class EvolucionPlugin extends Plugin {
       savedAttachments,
       shortened: result.shortened,
       remainingOver: result.remainingOver,
+      guardians: result.guardians,
     };
   }
 

@@ -253,6 +253,9 @@ describe("prompts", () => {
     expect(prompt).toContain("RENAL: creatinina, urea, ionograma");
     expect(prompt).toContain("ABDOMEN: hepatograma");
     expect(prompt).toContain("FECHA ACTUAL (HOY)");
+    expect(prompt).toContain("VERACIDAD ESTRICTA (DATOS SOLO DEL TEXTO)");
+    expect(prompt).toContain("No deduzcas diagnósticos a partir del tratamiento");
+    expect(prompt).toContain("No agregues la línea");
   });
 
   it("can disable per-system changes and the clinical days", () => {

@@ -33,6 +33,7 @@ import {
   type DraftImage,
 } from "./draft";
 import { saveExportNote } from "./notes";
+import { groundingViolations, guardianWarnings, type GuardianViolation } from "./guardians";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
@@ -77,6 +78,8 @@ class ConfirmModal extends Modal {
   private message: string;
   private confirmLabel: string;
   private onConfirm: () => void;
+  private onCancel?: () => void;
+  private confirmed = false;
 
   constructor(
     app: App,
@@ -84,12 +87,14 @@ class ConfirmModal extends Modal {
     message: string,
     confirmLabel: string,
     onConfirm: () => void,
+    onCancel?: () => void,
   ) {
     super(app);
     this.modalTitle = title;
     this.message = message;
     this.confirmLabel = confirmLabel;
     this.onConfirm = onConfirm;
+    this.onCancel = onCancel;
   }
 
   onOpen(): void {
@@ -100,6 +105,7 @@ class ConfirmModal extends Modal {
     const confirm = row.createEl("button", { cls: "mod-warning", text: this.confirmLabel });
     const cancel = row.createEl("button", { text: "Cancelar" });
     confirm.addEventListener("click", () => {
+      this.confirmed = true;
       this.close();
       this.onConfirm();
     });
@@ -108,7 +114,9 @@ class ConfirmModal extends Modal {
   }
 
   onClose(): void {
+    const cancelled = !this.confirmed;
     this.contentEl.empty();
+    if (cancelled) this.onCancel?.();
   }
 }
 
@@ -1644,6 +1652,12 @@ export class EvolucionView extends ItemView {
       columns.diagnostico.trim() || columns.evolucion.trim() || columns.plan.trim(),
     );
     const warnings = hasContent ? checkCompleteness(columns) : [];
+    if (hasContent) {
+      for (const warning of guardianWarnings(this.ungroundedNow())) {
+        if (warnings.length >= 14) break;
+        warnings.push(warning);
+      }
+    }
 
     this.checklistEl.empty();
     this.checklistEl.removeClass("is-ok", "is-warn", "evolucion-hidden");
@@ -1689,6 +1703,31 @@ export class EvolucionView extends ItemView {
     }
   }
 
+  /** Data in the current columns that cannot be found in the pasted text (text-only runs). */
+  private ungroundedNow(): GuardianViolation[] {
+    if (!this.inputEl || this.images.length > 0) return [];
+    const source = this.inputEl.value;
+    if (!source.trim()) return [];
+    return groundingViolations(this.currentColumns(), source, false);
+  }
+
+  private confirmIfUngrounded(actionLabel: string): Promise<boolean> {
+    const warnings = guardianWarnings(this.ungroundedNow());
+    if (!warnings.length) return Promise.resolve(true);
+    const shown = warnings.slice(0, 4).join(" ");
+    const more = warnings.length > 4 ? ` (y ${warnings.length - 4} más)` : "";
+    return new Promise((resolve) => {
+      new ConfirmModal(
+        this.app,
+        "Datos sin respaldo en el texto",
+        `${shown}${more} ¿Querés ${actionLabel} igual?`,
+        "Sí, continuar",
+        () => resolve(true),
+        () => resolve(false),
+      ).open();
+    });
+  }
+
   private flashCopied(button: HTMLButtonElement, original: string): void {
     button.setText("¡Copiado!");
     button.addClass("is-copied");
@@ -1712,6 +1751,7 @@ export class EvolucionView extends ItemView {
       new Notice("No hay texto para copiar todavía.");
       return;
     }
+    if (!(await this.confirmIfUngrounded("copiar el texto plano"))) return;
     const ok = await copyText(text);
     if (!ok) {
       new Notice(
@@ -1747,6 +1787,7 @@ export class EvolucionView extends ItemView {
       new Notice("No hay texto para compartir todavía.");
       return;
     }
+    if (!(await this.confirmIfUngrounded("compartir"))) return;
     if (await this.tryShare(text, this.shareTitle())) return;
     const ok = await copyText(text);
     new Notice(
@@ -1764,6 +1805,7 @@ export class EvolucionView extends ItemView {
         new Notice("No hay texto para enviar todavía.");
         return;
       }
+      if (!(await this.confirmIfUngrounded("enviar"))) return;
       if (await this.tryShare(text, this.shareTitle())) return;
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     })();
@@ -1776,6 +1818,7 @@ export class EvolucionView extends ItemView {
         new Notice("No hay texto para enviar todavía.");
         return;
       }
+      if (!(await this.confirmIfUngrounded("enviar"))) return;
       if (await this.tryShare(text, this.shareTitle())) return;
       const url = `mailto:?subject=${encodeURIComponent(this.shareTitle())}&body=${encodeURIComponent(text)}`;
       window.open(url, "_blank");
@@ -2040,7 +2083,17 @@ export class EvolucionView extends ItemView {
           `Sigue excediendo el límite: ${result.remainingOver.map((key) => this.spec(key).title).join(", ")}. Probá "Acortar" o editá a mano.`,
         );
       }
-      new Notice(parts.join(" "), 5000);
+      if (result.guardians.removed.length) {
+        const shown = result.guardians.removed.slice(0, 2).join("; ");
+        const more = result.guardians.removed.length > 2 ? ` y ${result.guardians.removed.length - 2} más` : "";
+        parts.push(`Guardianes quitaron datos sin respaldo: ${shown}${more}.`);
+      }
+      if (result.guardians.violations.length) {
+        const shown = guardianWarnings(result.guardians.violations).slice(0, 2).join(" ");
+        parts.push(`Quedan datos sin respaldo en el texto (revisalos antes de copiar): ${shown}`);
+      }
+      const review = result.guardians.violations.length > 0 || result.remainingOver.length > 0;
+      new Notice(parts.join(" "), review ? 9000 : 5000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.setStatus(message, true);
@@ -2079,6 +2132,7 @@ export class EvolucionView extends ItemView {
     this.showRaw(null);
     this.savedEl.empty();
     const errors: string[] = [];
+    const guardianNotes: string[] = [];
     let processed = 0;
     let index = 0;
     this.setProgress(0, targets.length);
@@ -2101,6 +2155,12 @@ export class EvolucionView extends ItemView {
           this.pendingIds.delete(bed.id);
           await saveBed(bed);
           processed++;
+          if (result.guardians.removed.length) {
+            guardianNotes.push(`${bed.name}: se quitó ${result.guardians.removed.length} dato(s) sin respaldo`);
+          }
+          if (result.guardians.violations.length) {
+            guardianNotes.push(`${bed.name}: ${result.guardians.violations.length} dato(s) sin respaldo para revisar`);
+          }
         } catch (error) {
           errors.push(`${bed.name}: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -2119,7 +2179,8 @@ export class EvolucionView extends ItemView {
       summary.push("Detenida por pedido.");
     }
     if (errors.length) summary.push(`Con error: ${errors.join(" · ")}`);
-    new Notice(summary.join(" "), errors.length ? 10000 : 5000);
+    if (guardianNotes.length) summary.push(`Guardianes: ${guardianNotes.join(" · ")}.`);
+    new Notice(summary.join(" "), errors.length || guardianNotes.length ? 10000 : 5000);
   }
 
   async shortenOverLimit(): Promise<void> {
@@ -2185,6 +2246,7 @@ export class EvolucionView extends ItemView {
       new Notice("No hay texto para copiar todavía.");
       return;
     }
+    if (!(await this.confirmIfUngrounded("copiar"))) return;
     const ok = await copyText(text);
     if (!ok) {
       new Notice(

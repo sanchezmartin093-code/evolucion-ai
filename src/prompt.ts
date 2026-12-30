@@ -46,7 +46,7 @@ export function buildSystemPrompt(
     "- Redactar por sistemas, siempre en este orden: NEUROLÓGICO, HEMODINÁMICO, RESPIRATORIO, INFECCIOSO, RENAL, HEMATOLÓGICO, METABÓLICO, ABDOMEN, QUIRÚRGICO.",
     ...(showClinicalDays
       ? [
-          '- Si las fechas del texto lo permiten, agregá como primera línea de la columna (antes de los sistemas) "- DÍA <N> DE INTERNACIÓN / DÍA <M> DE ANTIBIÓTICO." (solo los que correspondan; día 1 = día de ingreso o de inicio del antibiótico; calculalo con la FECHA ACTUAL y no inventes fechas).',
+          '- No agregues la línea "DÍA <N> DE INTERNACIÓN / DÍA <M> DE ANTIBIÓTICO": el programa la calcula con las fechas del texto y la FECHA ACTUAL y la inserta sola al inicio de la evolución (si la escribís, se descarta).',
         ]
       : []),
     '- Cada sistema en una línea "- SISTEMA: ..." con el estado actual consolidado (valores, tendencias, fechas).',
@@ -67,6 +67,11 @@ export function buildSystemPrompt(
     "- Incluir tratamiento, estudios solicitados o pendientes, interconsultas y disposición (EJ.: PASA A SALA), solo si están documentados.",
     '- Si un diagnóstico no tiene plan documentado: "- DIAGNÓSTICO: SIN INDICACIONES REGISTRADAS".',
     "- No agregar indicaciones ni recomendaciones que no estén en el texto o en las imágenes.",
+    "",
+    "VERACIDAD ESTRICTA (DATOS SOLO DEL TEXTO)",
+    "- Usá únicamente datos (diagnósticos, valores, fechas, fármacos, dosis, estudios) que aparezcan explícitamente en el texto o en las imágenes. No deduzcas diagnósticos a partir del tratamiento ni completes nombres de enfermedades que no estén escritos (EJ.: si el texto dice infiltrado y antibióticos, no escribas NEUMONÍA ADQUIRIDA EN LA COMUNIDAD).",
+    "- Copiá los números, fechas, fármacos y dosis EXACTAMENTE como figuran en el texto (misma ortografía y separadores). Si un fármaco está escrito de una forma, mantené esa grafía.",
+    "- Si un dato no está en el texto, no lo escribas: usá SIN DATOS REGISTRADOS / SIN INDICACIONES REGISTRADAS cuando corresponda.",
     "",
     "FECHAS DE ESTUDIOS",
     "- La fecha de un estudio es SIEMPRE la fecha en que se REALIZÓ el estudio (fecha de extracción para laboratorio; fecha del examen para imágenes), nunca la fecha de carga ni la fecha actual.",

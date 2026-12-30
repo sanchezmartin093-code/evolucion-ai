@@ -21,6 +21,12 @@ Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): d
 - **Ampliar fotos**: un clic en la miniatura abre la imagen ampliada; otro clic acerca o aleja.
 - **Fotos de estudios con visión**: adjuntá fotos de laboratorio, ecografía, TAC, etc. (desde la galería o el archivo). La IA extrae valores, unidades y rangos del propio informe, y consigna hallazgos como `LEUCOCITOSIS: LEUCOCITOS 12.400/MM³` en el sistema que corresponda.
 - **Fechas de estudios**: siempre la fecha de realización del estudio. La IA la lee de la imagen; si no se puede leer escribe `FECHA NO LEGIBLE` y no inventa. Podés fijarla a mano con el campo "Fecha del estudio" de cada imagen.
+- **Guardianes deterministas (sin IA)** — `src/guardians.ts`, funciones puras que corren después del modelo (misma entrada → misma salida):
+  - **Días clínicos**: `DÍA N DE INTERNACIÓN / DÍA M DE ANTIBIÓTICO` se calcula en código con la fecha de ingreso o de inicio de antibiótico documentada en el texto y la fecha de hoy. Si no hay fecha documentada, la línea se borra: no se inventa. El modelo ya no escribe esa línea (si la escribe, se descarta).
+  - **Estudios en su sistema**: cada sub-ítem `*` se reubica por palabras clave (hemograma/coagulación → HEMATOLÓGICO, ionograma → RENAL, hepatograma → ABDOMEN, hemodinamia/troponina/ECG/ecocardiograma → HEMODINÁMICO, TAC de tórax → RESPIRATORIO, etc.), se separan los `*` escritos en la misma línea que el sistema y se ordenan los sistemas.
+  - **Fármacos**: corrige la grafía contra el texto (p. ej. `ENTOXAPARINA` → `ENOXAPARINA` si el texto dice enoxaparina).
+  - **Respaldo en el texto (sin fotos)**: verifica que cada número, fecha, fármaco y diagnóstico de la salida figure en el texto pegado (tolerando separadores `12.400`/`12,400`, decimales `0,2`/`0.2`, siglas y palabras equivalentes). Si algo no está, pide **una corrección al modelo** con la lista exacta; si igual queda, elimina determinísticamente los diagnósticos y sus ítems del plan y los estudios `*` sin respaldo, y avisa del resto en la checklist. Los números o fármacos que sigan sin respaldo se marcan en la checklist y piden confirmación antes de copiar o compartir. Con fotos, los valores leídos de la imagen no se pueden verificar contra el texto: el guardián igual recalcula días, reubica estudios y corrige fármacos.
+- **Temperatura 0 por defecto** y prompt con **VERACIDAD ESTRICTA (DATOS SOLO DEL TEXTO)**: no deducir diagnósticos desde el tratamiento, no completar nombres de enfermedades que no estén escritos y copiar números, fechas y fármacos tal como figuran.
 - **Camas (pestañas)**: una pestaña por cama con el formato `C1: PÉREZ, JUAN`, `C2: GÓMEZ, ANA`, … (si la cama no tiene paciente, solo `C1`). Cada chip muestra un **punto de estado**: gris (vacía), ámbar (borrador pendiente o modificado sin reprocesar), verde (procesada) o rojo (excede el límite). Cada cama tiene su propio borrador (texto pegado, paciente, columnas y fotos). Se agregan con **+ Cama** y las acciones de la cama activa viven en el menú **⋯**: Renombrar, Mover a la izquierda / derecha, **Nuevo día**, **Limpiar cama** y **Borrar cama** (ambas con confirmación). Pensado para las 6–10 camas de una terapia.
 - **Menú de ronda (`Ronda ⋯`)**: **Procesar pendientes**, **Procesar todas de nuevo**, **Exportar todo**, **Límites de texto**, **Nuevo día** y **Ajustes del plugin** (más **Configurar API key** si falta).
 - **Procesar pendientes / todas, con Detener**: procesa en cola solo las camas cuyo texto, paciente o fotos cambiaron desde la última vez (o todas si elegís "de nuevo"), con barra de progreso, estado (`Procesando C2: GÓMEZ, ANA (2/3)…`), botón **Detener** (corta al terminar la cama actual) y resumen de procesadas / errores. Si no hay pendientes, avisa.
@@ -87,7 +93,7 @@ Valores iniciales (editables): Diagnóstico 500 caracteres, Evolución 2500, Pla
 
 - **Acortar automáticamente**: si una columna excede su límite, se hace una segunda pasada de IA para comprimirla sin perder lo crítico.
 - **Empezar cada sistema con lo nuevo**: en la Evolución, cada sistema empieza con los cambios del día (si los hay) o con `SIN CAMBIOS`.
-- **Días clínicos**: agrega `DÍA X DE INTERNACIÓN / DÍA X DE ANTIBIÓTICO` cuando las fechas del texto lo permiten.
+- **Días clínicos**: los calcula el guardián determinista con las fechas del texto y la fecha de hoy (`DÍA X DE INTERNACIÓN / DÍA X DE ANTIBIÓTICO`); si no hay fecha documentada, no aparece. Se puede apagar (también borra la línea).
 - **Guardar nota en el vault**: activado por defecto; las fotos se guardan en `adjuntos/` y se embeben en la nota.
 - **Carpeta de notas**: por defecto `Evoluciones`.
 - **Instrucciones adicionales**: se agregan al final del prompt del sistema.
@@ -142,6 +148,7 @@ src/
   view.ts       Panel nativo (ItemView): etapas Cargar/Resultado, pestañas, barra fija, menús, acciones
   pipeline.ts   Flujo IA → parseo → mayúsculas → acortado (testeable, con chat inyectado)
   core.ts       Lógica pura: límites, parseo de JSON, checklist, estados de cama, proveedores
+  guardians.ts  Guardianes deterministas: días clínicos, ubicación de estudios, fármacos, respaldo en el texto
   prompt.ts     Prompts de sistema/usuario para procesar y acortar
   ai.ts         Cliente OpenAI-compatible (requestUrl) con timeout
   draft.ts      Borradores por cama en IndexedDB (texto, fotos, columnas, backup)
@@ -151,13 +158,14 @@ src/
 styles.css      Estilos del panel (base primero, reglas móviles al final)
 mockup/         Mockup interactivo para validar la UI sin Obsidian (panel.html + app.js)
 tests/core.test.ts
+tests/guardians.test.ts
 tests/pipeline.test.ts
 ```
 
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.4.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.5.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia

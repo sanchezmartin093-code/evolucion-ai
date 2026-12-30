@@ -16,6 +16,12 @@ import {
   buildUserContent,
   buildUserText,
 } from "./prompt";
+import {
+  sanitizeColumns,
+  type GuardianReport,
+  type GuardianViolation,
+  type SanitizeContext,
+} from "./guardians";
 
 export interface PipelineConfig {
   columns: ColumnSpec[];
@@ -39,6 +45,8 @@ export interface PipelineOutput {
   columns: Columns;
   shortened: ColumnKey[];
   remainingOver: ColumnKey[];
+  /** Result of the deterministic guardians (days, routing, grounding). */
+  guardians: GuardianReport;
 }
 
 export function specFor(columns: ColumnSpec[], key: ColumnKey): ColumnSpec {
@@ -76,6 +84,30 @@ export async function shortenColumnStep(
 const REPAIR_PROMPT =
   'Tu respuesta anterior no sirvió: devolvé ÚNICAMENTE el objeto JSON válido, sin bloques de código ni texto extra, con las claves "diagnostico", "evolucion" y "plan" y el mismo contenido clínico.';
 
+const COLUMN_LABELS: Record<ColumnKey, string> = {
+  diagnostico: "DIAGNÓSTICO",
+  evolucion: "EVOLUCIÓN",
+  plan: "PLAN",
+};
+
+function guardianFeedback(violations: GuardianViolation[]): string {
+  const list = violations
+    .slice(0, 30)
+    .map(
+      (violation) =>
+        `- [${violation.kind}] ${COLUMN_LABELS[violation.column]}: "${violation.token}" — línea: "${violation.context}"`,
+    )
+    .join("\n");
+  return [
+    "GUARDIÁN DE VERACIDAD: tu respuesta anterior contiene datos que NO figuran en el texto de entrada:",
+    list,
+    "",
+    "Corregí el JSON: eliminá esos datos o reemplazalos por los que sí figuran en el texto. No agregues información nueva.",
+    "Usá solo datos presentes literalmente en el texto (mismos números, fechas, fármacos y diagnósticos).",
+    'Respondé ÚNICAMENTE con el JSON válido {"diagnostico": "...", "evolucion": "...", "plan": "..."} en MAYÚSCULAS.',
+  ].join("\n");
+}
+
 async function requestColumns(
   chat: ChatFn,
   system: string,
@@ -98,6 +130,18 @@ async function requestColumns(
   }
 }
 
+function normalizeColumns(parsed: Columns): Columns {
+  return {
+    diagnostico: normalizeColumn(parsed.diagnostico),
+    evolucion: normalizeColumn(parsed.evolucion),
+    plan: normalizeColumn(parsed.plan),
+  };
+}
+
+function unique(items: string[]): string[] {
+  return Array.from(new Set(items));
+}
+
 export async function runPipelineSteps(args: {
   input: string;
   images: PipelineImage[];
@@ -106,6 +150,8 @@ export async function runPipelineSteps(args: {
   now?: Date;
 }): Promise<PipelineOutput> {
   const { input, images, config, chat } = args;
+  const today = args.now ?? new Date();
+  const hasImages = images.length > 0;
   const system = buildSystemPrompt(
     config.columns,
     config.extraInstructions,
@@ -116,18 +162,49 @@ export async function runPipelineSteps(args: {
     name: image.name,
     date: image.date,
   }));
-  const userText = buildUserText(input, metas, args.now ?? new Date());
+  const userText = buildUserText(input, metas, today);
   const content = buildUserContent(
     userText,
     images.map((image) => image.dataUrl),
   );
+  const sanitizeOpts: SanitizeContext = {
+    source: input,
+    today,
+    showClinicalDays: config.promptOptions.showClinicalDays !== false,
+    hasImages,
+  };
 
   const parsed = await requestColumns(chat, system, content);
-  const columns: Columns = {
-    diagnostico: normalizeColumn(parsed.diagnostico),
-    evolucion: normalizeColumn(parsed.evolucion),
-    plan: normalizeColumn(parsed.plan),
-  };
+  const initialSan = sanitizeColumns({ columns: normalizeColumns(parsed), ...sanitizeOpts });
+  let columns = initialSan.columns;
+  let guardian: GuardianReport = initialSan;
+
+  // One corrective retry when the text-only output still has ungrounded data.
+  if (!hasImages && guardian.violations.length) {
+    const retryMessages: ChatMessage[] = [
+      { role: "system", content: system },
+      { role: "user", content },
+      { role: "assistant", content: JSON.stringify(columns) },
+      { role: "user", content: guardianFeedback(guardian.violations) },
+    ];
+    try {
+      const retryRaw = await chat(retryMessages, { json: true });
+      const retrySanitized = sanitizeColumns({
+        columns: normalizeColumns(parseColumns(retryRaw)),
+        ...sanitizeOpts,
+      });
+      if (retrySanitized.violations.length <= guardian.violations.length) {
+        columns = retrySanitized.columns;
+        guardian = {
+          violations: retrySanitized.violations,
+          removed: unique([...guardian.removed, ...retrySanitized.removed]),
+          corrected: unique([...guardian.corrected, ...retrySanitized.corrected]),
+        };
+      }
+    } catch {
+      // The retry is best-effort: keep the sanitized first answer.
+    }
+  }
 
   const shortened: ColumnKey[] = [];
   let over = overLimitColumns(columns, config.columns);
@@ -151,5 +228,15 @@ export async function runPipelineSteps(args: {
     over = overLimitColumns(columns, config.columns);
   }
 
-  return { columns, shortened, remainingOver: over };
+  // Final deterministic pass (shortening may have dropped the day header or
+  // introduced ungrounded values).
+  const finalGuard = sanitizeColumns({ columns, ...sanitizeOpts });
+  columns = finalGuard.columns;
+  guardian = {
+    violations: finalGuard.violations,
+    removed: unique([...guardian.removed, ...finalGuard.removed]),
+    corrected: unique([...guardian.corrected, ...finalGuard.corrected]),
+  };
+
+  return { columns, shortened, remainingOver: over, guardians: guardian };
 }

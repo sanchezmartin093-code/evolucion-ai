@@ -25,6 +25,9 @@ import {
   sortBeds,
 } from "../src/draft";
 
+const GROUNDED_INPUT =
+  "evolución desordenada: infarto agudo de miocardio; neurológico G15/15; stent.";
+
 const GOOD = {
   diagnostico: "- infarto agudo de miocardio",
   evolucion: "- NEUROLÓGICO: G15/15",
@@ -65,7 +68,7 @@ describe("runPipelineSteps", () => {
   it("runs a happy path in one call and normalizes to uppercase", async () => {
     const { chat, calls } = scriptedChat([JSON.stringify(GOOD)]);
     const result = await runPipelineSteps({
-      input: "evolución desordenada",
+      input: GROUNDED_INPUT,
       images: [],
       config: makeConfig(),
       chat,
@@ -87,7 +90,7 @@ describe("runPipelineSteps", () => {
   it("includes today's date in the user message when given", async () => {
     const { chat, calls } = scriptedChat([JSON.stringify(GOOD)]);
     await runPipelineSteps({
-      input: "x",
+      input: GROUNDED_INPUT,
       images: [],
       config: makeConfig(),
       chat,
@@ -99,7 +102,7 @@ describe("runPipelineSteps", () => {
   it("passes prompt options through to the system prompt", async () => {
     const { chat, calls } = scriptedChat([JSON.stringify(GOOD)]);
     await runPipelineSteps({
-      input: "x",
+      input: GROUNDED_INPUT,
       images: [],
       config: makeConfig({ promptOptions: { leadWithChanges: false, showClinicalDays: false } }),
       chat,
@@ -112,7 +115,7 @@ describe("runPipelineSteps", () => {
   it("repairs invalid JSON with one extra call and shows the raw answer to the model", async () => {
     const { chat, calls } = scriptedChat(["no es json", JSON.stringify(GOOD)]);
     const result = await runPipelineSteps({
-      input: "x",
+      input: GROUNDED_INPUT,
       images: [],
       config: makeConfig(),
       chat,
@@ -128,7 +131,7 @@ describe("runPipelineSteps", () => {
   it("throws OutputError when the repair also fails", async () => {
     const { chat, calls } = scriptedChat(["nada", "tampoco"]);
     await expect(
-      runPipelineSteps({ input: "x", images: [], config: makeConfig(), chat }),
+      runPipelineSteps({ input: GROUNDED_INPUT, images: [], config: makeConfig(), chat }),
     ).rejects.toBeInstanceOf(OutputError);
     expect(calls).toHaveLength(2);
   });
@@ -144,7 +147,7 @@ describe("runPipelineSteps", () => {
       JSON.stringify({ evolucion: shortened }),
     ]);
     const result = await runPipelineSteps({
-      input: "x",
+      input: GROUNDED_INPUT,
       images: [],
       config: makeConfig({ columns, autoShorten: true }),
       chat,
@@ -169,7 +172,7 @@ describe("runPipelineSteps", () => {
       JSON.stringify({ evolucion: stillLong }),
     ]);
     const result = await runPipelineSteps({
-      input: "x",
+      input: GROUNDED_INPUT,
       images: [],
       config: makeConfig({ columns, autoShorten: true }),
       chat,
@@ -190,7 +193,7 @@ describe("runPipelineSteps", () => {
       new Error("network down"),
     ]);
     const result = await runPipelineSteps({
-      input: "x",
+      input: GROUNDED_INPUT,
       images: [],
       config: makeConfig({ columns, autoShorten: true }),
       chat,
@@ -228,6 +231,168 @@ describe("runPipelineSteps", () => {
       expect(text).toContain("SIN TEXTO PEGADO");
       expect(text).toContain("FECHA DEL ESTUDIO: 15/12/2026");
     }
+  });
+});
+
+describe("runPipelineSteps guardians", () => {
+  it("retries once with guardian feedback for ungrounded data and adopts the corrected answer", async () => {
+    const input =
+      "Paciente con infarto agudo de miocardio. Neurológico G15/15. Se indica stent.";
+    const bad = JSON.stringify({
+      diagnostico:
+        "- INFARTO AGUDO DE MIOCARDIO\n- NEUMONÍA ADQUIRIDA EN LA COMUNIDAD",
+      evolucion: "- NEUROLÓGICO: G15/15.",
+      plan:
+        "- INFARTO AGUDO DE MIOCARDIO: STENT; ASPIRINA 100 MG.\n- NEUMONÍA ADQUIRIDA EN LA COMUNIDAD: CEFTRIAXONA 1 G.",
+    });
+    const good = JSON.stringify({
+      diagnostico: "- INFARTO AGUDO DE MIOCARDIO",
+      evolucion: "- NEUROLÓGICO: G15/15.",
+      plan: "- INFARTO AGUDO DE MIOCARDIO: STENT.",
+    });
+    const { chat, calls } = scriptedChat([bad, good]);
+    const result = await runPipelineSteps({
+      input,
+      images: [],
+      config: makeConfig(),
+      chat,
+    });
+    expect(calls).toHaveLength(2);
+    const feedback = calls[1][3].content;
+    expect(typeof feedback === "string" && feedback.includes("GUARDIÁN DE VERACIDAD")).toBe(true);
+    expect(typeof feedback === "string" && feedback.includes("ASPIRINA")).toBe(true);
+    expect(typeof feedback === "string" && feedback.includes("100")).toBe(true);
+    expect(result.columns.diagnostico).toBe("- INFARTO AGUDO DE MIOCARDIO");
+    expect(result.columns.plan).toBe("- INFARTO AGUDO DE MIOCARDIO: STENT.");
+    expect(result.guardians.violations).toEqual([]);
+    expect(result.guardians.removed.some((line) => line.includes("NEUMONÍA ADQUIRIDA EN LA COMUNIDAD"))).toBe(true);
+  });
+
+  it("auto-cleans ungrounded diagnoses and study lines and reports what remains after a failed retry", async () => {
+    const input =
+      "Paciente con infarto agudo de miocardio. Neurológico G15/15. Se indica stent.";
+    const bad = JSON.stringify({
+      diagnostico:
+        "- INFARTO AGUDO DE MIOCARDIO\n- NEUMONÍA ADQUIRIDA EN LA COMUNIDAD",
+      evolucion:
+        "- NEUROLÓGICO: G15/15.\n* TAC TÓRAX 14/12: INFILTRADO.\n- RESPIRATORIO: SAT O2 88%.",
+      plan:
+        "- INFARTO AGUDO DE MIOCARDIO: STENT; ASPIRINA 100 MG.\n- NEUMONÍA ADQUIRIDA EN LA COMUNIDAD: CEFTRIAXONA 1 G.",
+    });
+    const { chat, calls } = scriptedChat([bad, bad]);
+    const result = await runPipelineSteps({
+      input,
+      images: [],
+      config: makeConfig(),
+      chat,
+    });
+    expect(calls).toHaveLength(2);
+    expect(result.columns.diagnostico).toBe("- INFARTO AGUDO DE MIOCARDIO");
+    expect(result.columns.evolucion).not.toContain("TAC TÓRAX 14/12");
+    expect(result.columns.evolucion).toContain("- NEUROLÓGICO: G15/15.");
+    expect(result.columns.plan).not.toContain("NEUMONÍA");
+    expect(result.columns.plan).toContain("ASPIRINA 100 MG");
+    expect(result.guardians.violations.some((v) => v.token === "ASPIRINA")).toBe(true);
+    expect(result.guardians.violations.some((v) => v.token === "88")).toBe(true);
+    expect(result.guardians.removed.some((line) => line.includes("TAC TÓRAX 14/12"))).toBe(true);
+  });
+
+  it("recomputes the clinical-day header deterministically from the text", async () => {
+    const input = [
+      "11/12 guardia: ingreso por dolor torácico opresivo.",
+      "15/12: se inicia ceftriaxona.",
+      "16/12: dolor torácico opresivo. Neurológico G15/15. Se indica stent.",
+    ].join("\n");
+    const raw = JSON.stringify({
+      diagnostico: "- DOLOR TORÁCICO OPRESIVO",
+      evolucion: "- DÍA 99 DE INTERNACIÓN / DÍA 99 DE ANTIBIÓTICO.\n- NEUROLÓGICO: G15/15.",
+      plan: "- DOLOR TORÁCICO OPRESIVO: STENT.",
+    });
+    const { chat, calls } = scriptedChat([raw]);
+    const result = await runPipelineSteps({
+      input,
+      images: [],
+      config: makeConfig(),
+      chat,
+      now: new Date(2026, 11, 30),
+    });
+    expect(calls).toHaveLength(1);
+    expect(result.columns.evolucion).toBe(
+      "- DÍA 20 DE INTERNACIÓN / DÍA 16 DE ANTIBIÓTICO.\n- NEUROLÓGICO: G15/15.",
+    );
+    expect(result.guardians.corrected.some((line) => line.includes("DÍA 20 DE INTERNACIÓN"))).toBe(true);
+  });
+
+  it("routes study sub-items deterministically after the AI answer", async () => {
+    const input =
+      "12/12 hemodinamia: stent. 15/12 hemograma: Hb 12,8. Neurológico G15/15.";
+    const raw = JSON.stringify({
+      diagnostico: "- STENT",
+      evolucion: [
+        "- NEUROLÓGICO: G15/15.",
+        "- QUIRÚRGICO: SIN CAMBIOS.",
+        "* HEMODINAMIA 12/12: STENT.",
+        "- HEMATOLÓGICO: * HEMOGRAMA 15/12: HB 12,8.",
+      ].join("\n"),
+      plan: "- STENT: CONTROL.",
+    });
+    const { chat, calls } = scriptedChat([raw]);
+    const result = await runPipelineSteps({
+      input,
+      images: [],
+      config: makeConfig(),
+      chat,
+    });
+    expect(calls).toHaveLength(1);
+    expect(result.columns.evolucion).toContain("- HEMODINÁMICO:\n* HEMODINAMIA 12/12: STENT.");
+    expect(result.columns.evolucion).toContain("- HEMATOLÓGICO:\n* HEMOGRAMA 15/12: HB 12,8.");
+    expect(result.columns.evolucion).not.toContain("- HEMATOLÓGICO: * ");
+    expect(result.columns.evolucion.indexOf("- HEMODINÁMICO:")).toBeLessThan(
+      result.columns.evolucion.indexOf("- QUIRÚRGICO:"),
+    );
+    expect(result.guardians.violations).toEqual([]);
+  });
+
+  it("updates the day header after auto-shortening (final deterministic pass)", async () => {
+    const columns = DEFAULT_COLUMNS.map((column) =>
+      column.key === "evolucion" ? { ...column, limit: 60 } : { ...column },
+    );
+    const input = "11/12: ingreso por infarto agudo de miocardio. Neurológico G15/15. Stent.";
+    const long = "- NEUROLÓGICO: G15/15. " + "A".repeat(80);
+    const shortened = "- NEUROLÓGICO: G15/15.";
+    const { chat, calls } = scriptedChat([
+      JSON.stringify({ ...GOOD, evolucion: long }),
+      JSON.stringify({ evolucion: shortened }),
+    ]);
+    const result = await runPipelineSteps({
+      input,
+      images: [],
+      config: makeConfig({ columns, autoShorten: true }),
+      chat,
+      now: new Date(2026, 11, 30),
+    });
+    expect(calls).toHaveLength(2);
+    expect(result.columns.evolucion).toBe(
+      "- DÍA 20 DE INTERNACIÓN.\n" + shortened,
+    );
+    expect(result.shortened).toEqual(["evolucion"]);
+  });
+
+  it("with images allows data that is not in the pasted text", async () => {
+    const { chat, calls } = scriptedChat([JSON.stringify(GOOD)]);
+    const result = await runPipelineSteps({
+      input: "",
+      images: [{ name: "lab.jpg", dataUrl: "data:image/jpeg;base64,AAA", date: "2026-12-15" }],
+      config: makeConfig(),
+      chat,
+    });
+    expect(calls).toHaveLength(1);
+    expect(result.columns).toEqual({
+      diagnostico: "- INFARTO AGUDO DE MIOCARDIO",
+      evolucion: "- NEUROLÓGICO: G15/15",
+      plan: "- STENT",
+    });
+    expect(result.guardians.violations).toEqual([]);
   });
 });
 
