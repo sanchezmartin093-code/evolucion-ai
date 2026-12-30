@@ -22,10 +22,8 @@ import {
 } from "./core";
 import {
   AIError,
-  QUICK_MODELS,
   estimateRequestTokens,
   isLocalEndpoint,
-  listModels,
   modelInfoFor,
   type ModelInfo,
 } from "./ai";
@@ -381,8 +379,8 @@ export class EvolucionView extends ItemView {
   private activeBedId = "";
   private bedsTabsEl!: HTMLElement;
   private bedsEl!: HTMLElement;
-  private bedMenuBtn!: HTMLButtonElement;
-  private roundMenuBtn!: HTMLButtonElement;
+  private menuBtn!: HTMLButtonElement;
+  private advancedMode = false;
   private exportAllBtn!: HTMLButtonElement;
   private handoffToolbarBtn!: HTMLButtonElement;
   private processAllBtn!: HTMLButtonElement;
@@ -391,12 +389,6 @@ export class EvolucionView extends ItemView {
   private waBtn!: HTMLButtonElement;
   private mailBtn!: HTMLButtonElement;
   private navBtns = new Map<NavTab, HTMLButtonElement>();
-  private quickModelBtn!: HTMLButtonElement;
-  private quickTemplateBtn!: HTMLButtonElement;
-  private quickHandoffBtn!: HTMLButtonElement;
-  private quickMetaEl!: HTMLElement;
-  private mobileModelBtn!: HTMLButtonElement;
-  private mobileTemplateBtn!: HTMLButtonElement;
   private tokenChipEl!: HTMLElement;
   private reviewChipEl!: HTMLButtonElement;
   private reviewChipTextEl!: HTMLElement;
@@ -453,20 +445,17 @@ export class EvolucionView extends ItemView {
     const shell = root.createDiv({ cls: "evolucion-shell" });
     this.shellEl = shell;
 
-    const nativeActions = [
-      this.addAction("layout-template", "Plantilla de esta cama", (event) =>
-        this.openTemplateMenu(event, true),
-      ),
-      this.addAction("more-horizontal", "Ronda", (event) => this.openRoundMenu(event)),
-      this.addAction("settings", "Ajustes de Evolución AI", () => this.plugin.openSettings()),
-    ];
-    for (const action of nativeActions) action?.addClass("evolucion-native-action");
+    try {
+      this.advancedMode = window.localStorage.getItem("evolucion-advanced-mode") === "1";
+    } catch {
+      this.advancedMode = false;
+    }
+    shell.classList.toggle("is-advanced", this.advancedMode);
 
     this.buildKeyBanner(shell);
     const topbar = shell.createDiv({ cls: "evolucion-topbar" });
     this.buildBedsBar(topbar);
     this.buildNav(topbar);
-    this.buildQuickBar(shell);
     const feedback = shell.createDiv({ cls: "evolucion-feedback" });
     this.statusEl = feedback.createDiv({ cls: "evolucion-status" });
     this.progressEl = feedback.createDiv({ cls: "evolucion-progress evolucion-hidden" });
@@ -511,16 +500,6 @@ export class EvolucionView extends ItemView {
       },
     });
 
-    const mobileContext = inputWrap.createDiv({ cls: "evolucion-mobile-context" });
-    this.mobileModelBtn = mobileContext.createEl("button", {
-      cls: "evolucion-mobile-context-btn",
-      attr: { type: "button", title: "Cambiar modelo de IA" },
-    });
-    this.mobileTemplateBtn = mobileContext.createEl("button", {
-      cls: "evolucion-mobile-context-btn",
-      attr: { type: "button", title: "Cambiar plantilla clínica" },
-    });
-
     this.inputEl = inputWrap.createEl("textarea", {
       cls: "evolucion-input",
       attr: {
@@ -537,16 +516,25 @@ export class EvolucionView extends ItemView {
     });
     this.attachBtn = toolbar.createEl("button", { text: "Adjuntar fotos" });
     this.shortenBtn = toolbar.createEl("button", { text: "Acortar" });
-    this.processAllBtn = toolbar.createEl("button", { text: "Procesar todas" });
+    this.processAllBtn = toolbar.createEl("button", {
+      text: "Procesar todas",
+      cls: "evolucion-advanced-only",
+    });
     this.processAllBtn.setAttribute("title", "Procesar en cola las camas pendientes");
-    this.exportAllBtn = toolbar.createEl("button", { text: "Exportar todo" });
+    this.exportAllBtn = toolbar.createEl("button", {
+      text: "Exportar todo",
+      cls: "evolucion-advanced-only",
+    });
     this.exportAllBtn.setAttribute("title", "Ver, copiar o guardar como .md todas las camas");
     this.handoffToolbarBtn = toolbar.createEl("button", { text: "Entrega de guardia" });
     this.handoffToolbarBtn.setAttribute(
       "title",
       "Abrir la entrega de guardia (resumen de todas las camas)",
     );
-    this.limitsToggleBtn = toolbar.createEl("button", { text: "Límites de texto" });
+    this.limitsToggleBtn = toolbar.createEl("button", {
+      text: "Límites de texto",
+      cls: "evolucion-advanced-only",
+    });
     this.limitsToggleBtn.setAttribute("aria-expanded", "false");
 
     this.fileInputEl = toolbar.createEl("input", {
@@ -748,10 +736,6 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.handoffToolbarBtn, "click", () => {
       void this.plugin.activateHandoffView();
     });
-    this.registerDomEvent(this.mobileModelBtn, "click", (event) => this.openModelMenu(event));
-    this.registerDomEvent(this.mobileTemplateBtn, "click", (event) =>
-      this.openTemplateMenu(event, true),
-    );
     this.registerDomEvent(this.fileInputEl, "change", () => {
       void this.onFilesPicked();
     });
@@ -759,7 +743,6 @@ export class EvolucionView extends ItemView {
     this.setStage("cargar");
     this.setResultTab("evolucion");
     this.applyShareVisibility();
-    this.updateQuickBar();
     this.updateTokenChip();
 
     this.ready = this.initBeds();
@@ -839,26 +822,16 @@ export class EvolucionView extends ItemView {
       attr: { role: "tablist", "aria-label": "Camas" },
     });
     const actions = bar.createDiv({ cls: "evolucion-beds-actions" });
-    this.bedMenuBtn = actions.createEl("button", {
-      cls: "evolucion-icon-btn evolucion-bed-menu-btn",
-      text: "Cama ▾",
+    this.menuBtn = actions.createEl("button", {
+      cls: "evolucion-icon-btn evolucion-menu-btn",
+      text: "Menú ▾",
       attr: {
         type: "button",
-        title: "Menú de la cama: plantilla, renombrar, mover, nuevo día, limpiar, borrar",
-        "aria-label": "Menú de la cama",
+        title: "Menú: cama, ronda, procesar, exportar, ajustes y modo avanzado",
+        "aria-label": "Menú principal",
       },
     });
-    this.roundMenuBtn = actions.createEl("button", {
-      cls: "evolucion-icon-btn evolucion-round-btn",
-      text: "Ronda ▾",
-      attr: {
-        type: "button",
-        title: "Menú de la ronda: plantilla, modelo, procesar pendientes, exportar, límites, ajustes",
-        "aria-label": "Menú de la ronda",
-      },
-    });
-    this.registerDomEvent(this.bedMenuBtn, "click", (event) => this.openBedMenu(event));
-    this.registerDomEvent(this.roundMenuBtn, "click", (event) => this.openRoundMenu(event));
+    this.registerDomEvent(this.menuBtn, "click", (event) => this.openMainMenu(event));
   }
 
   private buildNav(parent: HTMLElement): void {
@@ -883,34 +856,6 @@ export class EvolucionView extends ItemView {
       this.registerDomEvent(btn, "click", () => this.onNavClick(id));
       this.navBtns.set(id, btn);
     }
-  }
-
-  private buildQuickBar(parent: HTMLElement): void {
-    const bar = parent.createDiv({ cls: "evolucion-quickbar" });
-    this.quickModelBtn = bar.createEl("button", {
-      cls: "evolucion-quick-btn",
-      attr: { type: "button", title: "Cambiar modelo de IA" },
-    });
-    this.quickTemplateBtn = bar.createEl("button", {
-      cls: "evolucion-quick-btn",
-      attr: { type: "button", title: "Cambiar plantilla clínica" },
-    });
-    this.quickHandoffBtn = bar.createEl("button", {
-      cls: "evolucion-quick-btn",
-      text: "Entrega de guardia ↗",
-      attr: {
-        type: "button",
-        title: "Abrir la entrega de guardia (resumen de todas las camas)",
-      },
-    });
-    this.quickMetaEl = bar.createSpan({ cls: "evolucion-quick-meta" });
-    this.registerDomEvent(this.quickModelBtn, "click", (event) => this.openModelMenu(event));
-    this.registerDomEvent(this.quickTemplateBtn, "click", (event) =>
-      this.openTemplateMenu(event, true),
-    );
-    this.registerDomEvent(this.quickHandoffBtn, "click", () => {
-      void this.plugin.activateHandoffView();
-    });
   }
 
   private buildMobileBar(parent: HTMLElement): void {
@@ -1001,86 +946,22 @@ export class EvolucionView extends ItemView {
     menu.showAtPosition({ x: rect ? rect.left : 0, y: rect ? rect.bottom + 4 : 0 });
   }
 
-  private openBedMenu(event: MouseEvent): void {
-    const bed = this.activeBed();
-    if (!bed) return;
-    const index = this.beds.findIndex((item) => item.id === bed.id);
-    this.showMenu(event, (menu) => {
-      menu.addItem((item) =>
-        item
-          .setTitle("Renombrar cama")
-          .setIcon("pencil")
-          .setDisabled(this.busy)
-          .onClick(() => this.openRenameBed()),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Plantilla de esta cama…")
-          .setIcon("layout-template")
-          .onClick((evt) => this.openTemplateMenu(evt as MouseEvent, true)),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Mover a la izquierda")
-          .setIcon("arrow-left")
-          .setDisabled(this.busy || index <= 0)
-          .onClick(() => this.moveBed(-1)),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Mover a la derecha")
-          .setIcon("arrow-right")
-          .setDisabled(this.busy || index < 0 || index >= this.beds.length - 1)
-          .onClick(() => this.moveBed(1)),
-      );
-      menu.addSeparator();
-      menu.addItem((item) =>
-        item
-          .setTitle("Nuevo día")
-          .setIcon("sunrise")
-          .setDisabled(this.busy)
-          .onClick(() => this.startNewDay()),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Limpiar cama")
-          .setIcon("eraser")
-          .setDisabled(this.busy)
-          .onClick(() => this.requestClearBed()),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Borrar cama")
-          .setIcon("trash")
-          .setDisabled(this.busy)
-          .onClick(() => this.requestDeleteBed()),
-      );
-    });
+  private toggleAdvancedMode(): void {
+    this.advancedMode = !this.advancedMode;
+    try {
+      window.localStorage.setItem("evolucion-advanced-mode", this.advancedMode ? "1" : "0");
+    } catch {
+      // ignore
+    }
+    this.shellEl?.classList.toggle("is-advanced", this.advancedMode);
+    new Notice(this.advancedMode ? "Modo avanzado activado." : "Modo enfocado activado.", 2500);
   }
 
-  private openRoundMenu(event: MouseEvent): void {
+  private openMainMenu(event: MouseEvent): void {
+    const bed = this.activeBed();
+    const index = this.beds.findIndex((item) => item.id === bed?.id);
+    const advanced = this.advancedMode;
     this.showMenu(event, (menu) => {
-      menu.addItem((item) =>
-        item
-          .setTitle("Entrega de guardia")
-          .setIcon("clipboard-list")
-          .onClick(() => {
-            void this.plugin.activateHandoffView();
-          }),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Plantilla clínica…")
-          .setIcon("layout-template")
-          .onClick((evt) => this.openTemplateMenu(evt as MouseEvent, false)),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Modelo de IA…")
-          .setIcon("cpu")
-          .onClick((evt) => this.openModelMenu(evt as MouseEvent)),
-      );
-      menu.addSeparator();
       menu.addItem((item) =>
         item
           .setTitle("Procesar pendientes")
@@ -1092,36 +973,81 @@ export class EvolucionView extends ItemView {
       );
       menu.addItem((item) =>
         item
-          .setTitle("Procesar todas de nuevo")
-          .setIcon("refresh-cw")
-          .setDisabled(this.busy)
-          .onClick(() => {
-            void this.processAll("all");
-          }),
-      );
-      menu.addSeparator();
-      menu.addItem((item) =>
-        item
-          .setTitle("Exportar todo")
-          .setIcon("file-output")
-          .setDisabled(this.busy)
-          .onClick(() => {
-            void this.openExportAll();
-          }),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Límites de texto")
-          .setIcon("sliders-horizontal")
-          .onClick(() => this.openLimitsFromMenu()),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Nuevo día en esta cama")
+          .setTitle("Nuevo día")
           .setIcon("sunrise")
           .setDisabled(this.busy)
           .onClick(() => this.startNewDay()),
       );
+      menu.addItem((item) =>
+        item
+          .setTitle("Renombrar cama")
+          .setIcon("pencil")
+          .setDisabled(this.busy)
+          .onClick(() => this.openRenameBed()),
+      );
+      if (advanced) {
+        menu.addSeparator();
+        menu.addItem((item) =>
+          item
+            .setTitle("Plantilla de esta cama…")
+            .setIcon("layout-template")
+            .onClick((evt) => this.openTemplateMenu(evt as MouseEvent, true)),
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle("Mover a la izquierda")
+            .setIcon("arrow-left")
+            .setDisabled(this.busy || index <= 0)
+            .onClick(() => this.moveBed(-1)),
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle("Mover a la derecha")
+            .setIcon("arrow-right")
+            .setDisabled(this.busy || index < 0 || index >= this.beds.length - 1)
+            .onClick(() => this.moveBed(1)),
+        );
+        menu.addSeparator();
+        menu.addItem((item) =>
+          item
+            .setTitle("Procesar todas de nuevo")
+            .setIcon("refresh-cw")
+            .setDisabled(this.busy)
+            .onClick(() => {
+              void this.processAll("all");
+            }),
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle("Exportar todo")
+            .setIcon("file-output")
+            .setDisabled(this.busy)
+            .onClick(() => {
+              void this.openExportAll();
+            }),
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle("Límites de texto")
+            .setIcon("sliders-horizontal")
+            .onClick(() => this.openLimitsFromMenu()),
+        );
+        menu.addSeparator();
+        menu.addItem((item) =>
+          item
+            .setTitle("Limpiar cama")
+            .setIcon("eraser")
+            .setDisabled(this.busy)
+            .onClick(() => this.requestClearBed()),
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle("Borrar cama")
+            .setIcon("trash")
+            .setDisabled(this.busy)
+            .onClick(() => this.requestDeleteBed()),
+        );
+      }
       menu.addSeparator();
       if (this.needsKey()) {
         menu.addItem((item) =>
@@ -1133,66 +1059,15 @@ export class EvolucionView extends ItemView {
       }
       menu.addItem((item) =>
         item
-          .setTitle("Ajustes del plugin")
+          .setTitle("Ajustes del plugin (modelo y plantilla)")
           .setIcon("settings")
           .onClick(() => this.plugin.openSettings()),
       );
-    });
-  }
-
-  private openModelMenu(event: MouseEvent): void {
-    const settings = this.plugin.settings;
-    const provider = this.providerId();
-    const cache = settings.modelCache;
-    const fromCache = cache && cache.providerId === provider ? cache.models : [];
-    const quick = QUICK_MODELS[provider] ?? [];
-    const ids: string[] = [];
-    for (const id of [settings.model, ...quick, ...fromCache.map((model) => model.id)]) {
-      if (id && !ids.includes(id)) ids.push(id);
-    }
-    const info = this.currentModelInfo();
-    this.showMenu(event, (menu) => {
       menu.addItem((item) =>
         item
-          .setTitle(
-            `Actual: ${settings.model}${info.contextWindow ? ` · ${formatTokenCount(info.contextWindow)} ctx` : ""}`,
-          )
-          .setDisabled(true),
-      );
-      menu.addSeparator();
-      for (const id of ids.slice(0, 40)) {
-        const model = fromCache.find((entry) => entry.id === id) ?? modelInfoFor(provider, id);
-        const suffix = model.contextWindow
-          ? ` · ${formatTokenCount(model.contextWindow)} ctx${model.vision ? " · 👁" : ""}`
-          : model.vision
-            ? " · 👁"
-            : "";
-        menu.addItem((item) =>
-          item
-            .setTitle(`${id}${suffix}`)
-            .setChecked(id === settings.model)
-            .onClick(async () => {
-              settings.model = id;
-              await this.plugin.saveSettings();
-              this.updateQuickBar();
-              this.updateTokenChip();
-            }),
-        );
-      }
-      menu.addSeparator();
-      menu.addItem((item) =>
-        item
-          .setTitle("Actualizar lista de modelos")
-          .setIcon("refresh-cw")
-          .onClick(() => {
-            void this.refreshModelsQuick();
-          }),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("API, cuota y tokens…")
-          .setIcon("key")
-          .onClick(() => this.plugin.openSettings()),
+          .setTitle(advanced ? "Modo avanzado (activo)" : "Modo avanzado")
+          .setChecked(advanced)
+          .onClick(() => this.toggleAdvancedMode()),
       );
     });
   }
@@ -1219,7 +1094,6 @@ export class EvolucionView extends ItemView {
               if (!bed) return;
               bed.templateId = undefined;
               await saveBed(bed);
-              this.updateQuickBar();
               this.updateChecklist();
               new Notice(`Esta cama usa la plantilla global: ${this.plugin.templateFor().name}`);
             }),
@@ -1239,7 +1113,6 @@ export class EvolucionView extends ItemView {
                 settings.templateId = template.id;
                 await this.plugin.saveSettings();
               }
-              this.updateQuickBar();
               this.updateChecklist();
             }),
         );
@@ -1254,32 +1127,6 @@ export class EvolucionView extends ItemView {
     });
   }
 
-  private async refreshModelsQuick(): Promise<void> {
-    const settings = this.plugin.settings;
-    const provider = this.providerId();
-    const notice = new Notice("Actualizando modelos…", 10_000);
-    try {
-      const models = await listModels({
-        baseUrl: settings.baseUrl,
-        apiKey: providerKeyFor(settings, provider),
-      });
-      settings.modelCache = {
-        providerId: provider,
-        fetchedAt: new Date().toISOString(),
-        models: models.slice(0, 300),
-      };
-      await this.plugin.saveSettings();
-      notice.hide();
-      new Notice(`Modelos actualizados: ${models.length}.`, 4000);
-      if (!models.some((model) => model.id === settings.model) && models.length) {
-        // Keep the current model; the user can pick another from the menu.
-      }
-    } catch (error) {
-      notice.hide();
-      new Notice(error instanceof Error ? error.message : String(error), 8000);
-    }
-  }
-
   private providerId(): string {
     return providerIdFor(this.plugin.settings.baseUrl);
   }
@@ -1287,22 +1134,6 @@ export class EvolucionView extends ItemView {
   private activeTemplate(): ClinicalTemplate {
     const bed = this.activeBed();
     return this.plugin.templateFor(bed?.templateId ?? this.plugin.settings.templateId);
-  }
-
-  private updateQuickBar(): void {
-    if (!this.quickModelBtn) return;
-    const settings = this.plugin.settings;
-    const template = this.activeTemplate();
-    this.quickModelBtn.setText(`Modelo: ${settings.model || "—"} ▾`);
-    this.quickTemplateBtn.setText(`Plantilla: ${template.name} ▾`);
-    this.mobileModelBtn?.setText(`${settings.model || "—"} ▾`);
-    this.mobileModelBtn?.setAttribute("aria-label", `Modelo de IA: ${settings.model || "—"}`);
-    this.mobileTemplateBtn?.setText(`Plantilla: ${template.name} ▾`);
-    this.mobileTemplateBtn?.setAttribute("aria-label", `Plantilla clínica: ${template.name}`);
-    const today = new Date().toISOString().slice(0, 10);
-    const usage = settings.usage[this.providerId()];
-    const used = usage && usage.date === today ? usage.promptTokens + usage.completionTokens : 0;
-    this.quickMetaEl.setText(used ? `Hoy: ${formatTokenCount(used)} tokens` : "");
   }
 
   private updateTokenChip(): void {
@@ -1583,7 +1414,6 @@ export class EvolucionView extends ItemView {
     this.renderThumbs();
     this.updateActiveChipLabel();
     this.updateTokenChip();
-    this.updateQuickBar();
     this.updateChecklist();
   }
 
@@ -1840,7 +1670,6 @@ export class EvolucionView extends ItemView {
   refreshFromSettings(): void {
     this.updateKeyBanner();
     if (!this.boxes.size) return;
-    this.updateQuickBar();
     this.updateTokenChip();
     const settings = this.plugin.settings;
     for (const spec of settings.columns) {
@@ -2272,7 +2101,6 @@ export class EvolucionView extends ItemView {
     this.barShareBtn.disabled = busy;
     this.barHandoffBtn.disabled = busy;
     this.handoffToolbarBtn.disabled = busy;
-    this.quickHandoffBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);
     this.processBtn.setText(busy ? "Procesando…" : "Procesar");
     this.barProcessBtn.setText(busy ? "Procesando…" : "Procesar");

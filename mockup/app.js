@@ -178,8 +178,9 @@
   var shell = $("shell");
   var bedsBar = $("bedsBar");
   var bedsTabsEl = $("bedsTabs");
-  var bedMenuBtn = $("bedMenuBtn");
-  var roundMenuBtn = $("roundMenuBtn");
+  var menuBtn = $("menuBtn");
+  var advancedMode = false;
+  try { advancedMode = localStorage.getItem("evolucion-advanced-mode") === "1"; } catch (e) { advancedMode = false; }
   var inputEl = $("input");
   var patientEl = $("patientInput");
   var plainEl = $("plainText");
@@ -904,36 +905,42 @@
     mockMenu.style.left = Math.max(8, left) + "px";
   }
 
-  function openBedMenu() {
+  function toggleAdvancedMode() {
+    advancedMode = !advancedMode;
+    try { localStorage.setItem("evolucion-advanced-mode", advancedMode ? "1" : "0"); } catch (e) { /* ignore */ }
+    shell.classList.toggle("is-advanced", advancedMode);
+    showToast(advancedMode ? "Modo avanzado activado." : "Modo enfocado activado.");
+  }
+
+  function openMainMenu() {
     var bed = beds[activeBed];
     if (!bed) return;
     var index = activeBed;
-    showMockMenu(bedMenuBtn, [
-      { title: "Renombrar cama", disabled: busy, onClick: openRenameOverlay },
-      { title: "Mover a la izquierda", disabled: busy || index <= 0, onClick: function () { moveBed(-1); } },
-      { title: "Mover a la derecha", disabled: busy || index >= beds.length - 1, onClick: function () { moveBed(1); } },
-      { sep: true },
-      { title: "Nuevo día", disabled: busy, onClick: startNewDay },
-      { title: "Limpiar cama", disabled: busy, onClick: requestClearBed },
-      { title: "Borrar cama", disabled: busy, onClick: requestDeleteBed }
-    ]);
-  }
-
-  function openRoundMenu() {
     var items = [
       { title: "Procesar pendientes", disabled: busy, onClick: function () { void processAll("pending"); } },
-      { title: "Procesar todas de nuevo", disabled: busy, onClick: function () { void processAll("all"); } },
-      { sep: true },
-      { title: "Exportar todo", disabled: busy, onClick: openExportAll },
-      { title: "Límites de texto", onClick: openLimitsFromMenu },
-      { title: "Nuevo día en esta cama", disabled: busy, onClick: startNewDay },
-      { sep: true }
+      { title: "Nuevo día", disabled: busy, onClick: startNewDay },
+      { title: "Renombrar cama", disabled: busy, onClick: openRenameOverlay }
     ];
+    if (advancedMode) {
+      items.push({ sep: true });
+      items.push({ title: "Plantilla de esta cama", disabled: busy, onClick: function () { showToast("En el plugin abre el menú de plantillas de la cama."); } });
+      items.push({ title: "Mover a la izquierda", disabled: busy || index <= 0, onClick: function () { moveBed(-1); } });
+      items.push({ title: "Mover a la derecha", disabled: busy || index >= beds.length - 1, onClick: function () { moveBed(1); } });
+      items.push({ sep: true });
+      items.push({ title: "Procesar todas de nuevo", disabled: busy, onClick: function () { void processAll("all"); } });
+      items.push({ title: "Exportar todo", disabled: busy, onClick: openExportAll });
+      items.push({ title: "Límites de texto", onClick: openLimitsFromMenu });
+      items.push({ sep: true });
+      items.push({ title: "Limpiar cama", disabled: busy, onClick: requestClearBed });
+      items.push({ title: "Borrar cama", disabled: busy, onClick: requestDeleteBed });
+    }
+    items.push({ sep: true });
     if (NOKEY_PARAM) {
       items.push({ title: "Configurar API key", onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
     }
-    items.push({ title: "Ajustes del plugin", onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
-    showMockMenu(roundMenuBtn, items);
+    items.push({ title: "Ajustes del plugin (modelo y plantilla)", onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI (Modelo y Plantilla activa)."); } });
+    items.push({ title: advancedMode ? "Modo avanzado (activo)" : "Modo avanzado", onClick: toggleAdvancedMode });
+    showMockMenu(menuBtn, items);
   }
 
   function openLimitsFromMenu() {
@@ -946,7 +953,7 @@
 
   /* ---------- Estado ocupado / progreso ---------- */
 
-  var busyButtons = [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, barShare, $("barHandoff"), $("handoffBtn"), $("quickHandoff")];
+  var busyButtons = [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, barShare, $("barHandoff"), $("handoffBtn")];
 
   function setBusy(value) {
     busy = value;
@@ -1686,12 +1693,11 @@
   if (thumbsForChip && window.MutationObserver) new MutationObserver(updateTokenChip).observe(thumbsForChip, { childList: true });
   updateTokenChip();
 
-  bedMenuBtn.addEventListener("click", openBedMenu);
-  roundMenuBtn.addEventListener("click", openRoundMenu);
+  menuBtn.addEventListener("click", openMainMenu);
   document.addEventListener("click", function (event) {
     if (mockMenu.hidden) return;
     var target = event.target;
-    if (mockMenu.contains(target) || target === bedMenuBtn || target === roundMenuBtn) return;
+    if (mockMenu.contains(target) || target === menuBtn) return;
     closeMenu();
   });
 
@@ -1861,33 +1867,7 @@
     refreshHmLayout();
   });
 
-  var MOCK_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"];
-  var MOCK_TEMPLATES = ["Clínica Médica — Formato Martín", "Terapia Intensiva (UTI)", "Guardia — SOAP conciso"];
-  var mockModelIndex = 0;
-  var mockTemplateIndex = 0;
-  var quickModelBtn = $("quickModel");
-  var quickTemplateBtn = $("quickTemplate");
-  var quickHandoffBtn = $("quickHandoff");
   var handoffToolbarBtn = $("handoffBtn");
-  var mobileModelBtn = $("mobileModelBtn");
-  var mobileTemplateBtn = $("mobileTemplateBtn");
-  function cycleModel() {
-    mockModelIndex = (mockModelIndex + 1) % MOCK_MODELS.length;
-    if (quickModelBtn) quickModelBtn.textContent = "Modelo: " + MOCK_MODELS[mockModelIndex] + " ▾";
-    if (mobileModelBtn) mobileModelBtn.textContent = MOCK_MODELS[mockModelIndex] + " ▾";
-    showToast("Modelo cambiado a " + MOCK_MODELS[mockModelIndex] + " (en el plugin abre el menú de modelos).");
-  }
-  function cycleTemplate() {
-    mockTemplateIndex = (mockTemplateIndex + 1) % MOCK_TEMPLATES.length;
-    if (quickTemplateBtn) quickTemplateBtn.textContent = "Plantilla: " + MOCK_TEMPLATES[mockTemplateIndex] + " ▾";
-    if (mobileTemplateBtn) mobileTemplateBtn.textContent = "Plantilla: " + MOCK_TEMPLATES[mockTemplateIndex] + " ▾";
-    showToast("Plantilla cambiada a " + MOCK_TEMPLATES[mockTemplateIndex] + " (en el plugin abre el menú de plantillas).");
-  }
-  if (quickModelBtn) quickModelBtn.addEventListener("click", cycleModel);
-  if (mobileModelBtn) mobileModelBtn.addEventListener("click", cycleModel);
-  if (quickTemplateBtn) quickTemplateBtn.addEventListener("click", cycleTemplate);
-  if (mobileTemplateBtn) mobileTemplateBtn.addEventListener("click", cycleTemplate);
-  if (quickHandoffBtn) quickHandoffBtn.addEventListener("click", openHandoffMock);
   if (handoffToolbarBtn) handoffToolbarBtn.addEventListener("click", openHandoffMock);
   $("exportAllCopy").addEventListener("click", function () {
     var btn = $("exportAllCopy");
@@ -2085,6 +2065,8 @@
 
   /* ---------- Inicio ---------- */
 
+  try { advancedMode = localStorage.getItem("evolucion-advanced-mode") === "1"; } catch (e) { advancedMode = false; }
+  shell.classList.toggle("is-advanced", advancedMode);
   applyShareVisibility();
   syncLimitControls();
   renderBeds();

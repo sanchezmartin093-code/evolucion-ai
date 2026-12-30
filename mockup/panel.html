@@ -166,10 +166,11 @@
 
   .evolucion-topbar { display: contents; }
 
+  .evolucion-shell:not(.is-advanced) .evolucion-advanced-only { display: none !important; }
+
   .evolucion-feedback { display: flex; flex-direction: column; gap: 6px; }
   .evolucion-feedback:empty { display: none; }
 
-  .evolucion-mobile-context { display: none; }
 
   .evolucion-empty-state {
     display: none;
@@ -198,37 +199,6 @@
   .evolucion-empty-actions button.mod-cta { background: var(--interactive-accent); border-color: var(--interactive-accent); color: var(--text-on-accent); }
 
   .evolucion-saved:empty { display: none; }
-
-  .evolucion-quickbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .evolucion-quick-btn {
-    max-width: 46%;
-    height: 28px;
-    padding: 0 10px;
-    font-family: inherit;
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-muted);
-    background: var(--background-secondary);
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 999px;
-    cursor: pointer;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .evolucion-quick-btn:hover { color: var(--text-normal); background: #333333; }
-  .evolucion-quick-meta {
-    margin-left: auto;
-    font-size: 11px;
-    color: var(--text-faint);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
 
   .evolucion-token-chip {
     font-size: 10.5px;
@@ -1244,27 +1214,6 @@
     .evolucion-stop-btn { height: 38px; padding: 0 12px; font-size: 12.5px; }
     .evolucion-shell[data-stage="cargar"] .evolucion-output { display: none; }
     .evolucion-shell[data-stage="resultado"] .evolucion-input-wrap { display: none; }
-    .evolucion-quickbar { display: none; }
-    .evolucion-mobile-context { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .evolucion-mobile-context-btn {
-      flex: 0 1 auto;
-      max-width: 100%;
-      min-width: 0;
-      height: 36px;
-      padding: 0 11px;
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-muted);
-      background: var(--background-secondary);
-      border: 1px solid var(--background-modifier-border);
-      border-radius: 999px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .evolucion-mobile-context-btn:last-child { flex: 1 1 auto; text-align: left; }
     .evolucion-feedback:has(> :not(.evolucion-hidden):not(:empty)) {
       padding: 6px 8px;
       border: 1px solid var(--background-modifier-border);
@@ -1710,15 +1659,8 @@
             <div class="evolucion-beds" id="bedsBar">
               <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
               <div class="evolucion-beds-actions">
-                <button type="button" class="evolucion-icon-btn evolucion-bed-menu-btn" id="bedMenuBtn" title="Menú de la cama: plantilla, renombrar, mover, nuevo día, limpiar, borrar" aria-label="Menú de la cama">Cama ▾</button>
-                <button type="button" class="evolucion-icon-btn evolucion-round-btn" id="roundMenuBtn" title="Menú de la ronda: plantilla, modelo, procesar pendientes, exportar, límites, ajustes" aria-label="Menú de la ronda">Ronda ▾</button>
+                <button type="button" class="evolucion-icon-btn evolucion-menu-btn" id="menuBtn" title="Menú: cama, ronda, procesar, exportar, ajustes y modo avanzado" aria-label="Menú principal">Menú ▾</button>
               </div>
-            </div>
-            <div class="evolucion-quickbar">
-              <button type="button" class="evolucion-quick-btn" id="quickModel" title="Cambiar modelo de IA">Modelo: gemini-2.5-flash ▾</button>
-              <button type="button" class="evolucion-quick-btn" id="quickTemplate" title="Cambiar plantilla clínica">Plantilla: Clínica Médica — Formato Martín ▾</button>
-              <button type="button" class="evolucion-quick-btn" id="quickHandoff" title="Abrir la entrega de guardia (resumen de todas las camas)">Entrega de guardia ↗</button>
-              <span class="evolucion-quick-meta">Hoy: 3.418 tokens</span>
             </div>
             <div class="evolucion-nav" role="tablist" aria-label="Navegación de Evolución AI">
               <button type="button" class="evolucion-nav-btn is-active" data-nav="entrada" role="tab" title="Carga de datos: pegar notas y fotos" aria-label="Carga de datos: pegar notas y fotos"><span class="evolucion-nav-label">Datos</span></button>
@@ -1747,20 +1689,16 @@
               <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
               <input id="patientInput" class="evolucion-patient-input" type="text" spellcheck="false" placeholder="Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" aria-label="Paciente, cama o servicio" />
             </div>
-            <div class="evolucion-mobile-context">
-              <button type="button" class="evolucion-mobile-context-btn" id="mobileModelBtn" title="Cambiar modelo de IA">gemini-2.5-flash ▾</button>
-              <button type="button" class="evolucion-mobile-context-btn" id="mobileTemplateBtn" title="Cambiar plantilla clínica">Plantilla: Clínica Médica — Formato Martín ▾</button>
-            </div>
             <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas"></textarea>
 
           <div class="evolucion-toolbar">
             <button type="button" id="processBtn" class="mod-cta">Procesar</button>
             <button type="button" id="attachBtn" title="En el plugin real abre la galería / archivos (no la cámara)">Adjuntar fotos</button>
             <button type="button" id="shortenBtn">Acortar</button>
-            <button type="button" id="processAllBtn" title="Procesar en cola las camas pendientes">Procesar todas</button>
-            <button type="button" id="exportAllBtn" title="Ver, copiar o guardar como .md todas las camas">Exportar todo</button>
+            <button type="button" id="processAllBtn" class="evolucion-advanced-only" title="Procesar en cola las camas pendientes">Procesar todas</button>
+            <button type="button" id="exportAllBtn" class="evolucion-advanced-only" title="Ver, copiar o guardar como .md todas las camas">Exportar todo</button>
             <button type="button" id="handoffBtn" title="Abrir la entrega de guardia (resumen de todas las camas)">Entrega de guardia</button>
-            <button type="button" id="limitsBtn" aria-expanded="false" aria-controls="limitsPanel">Límites de texto</button>
+            <button type="button" id="limitsBtn" class="evolucion-advanced-only" aria-expanded="false" aria-controls="limitsPanel">Límites de texto</button>
           </div>
 
           <div class="evolucion-limits" id="limitsPanel" aria-label="Límites de texto por columna">
@@ -2031,6 +1969,6 @@
 
 <p class="mock-caption">Mockup interactivo móvil-first · En móvil: bloque superior fijo <b>Camas + Datos · DX · EVO · PLAN · Enviar</b>, acciones al pie sobre la navbar de Obsidian simulada, <b>Entrega de guardia</b> a pantalla completa con tabla alineada, <b>← Volver</b>, menú <b>⋯</b> (incluye <b>Regenerar todas</b>), y menús <b>⋯</b> / <b>Ronda ▾</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script src="app.js?v=0.8.2"></script>
+<script src="app.js?v=0.9.0"></script>
 </body>
 </html>

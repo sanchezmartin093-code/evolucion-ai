@@ -31,9 +31,15 @@ async function showTab(
   if (await tab.isVisible().catch(() => false)) await tab.click();
 }
 
-async function openBedMenu(page: Page): Promise<void> {
-  await page.locator("#bedMenuBtn").click();
+async function openMenu(page: Page): Promise<void> {
+  await page.locator("#menuBtn").click();
   await expect(page.locator("#mockMenu")).toBeVisible();
+}
+
+async function enableAdvanced(page: Page): Promise<void> {
+  await openMenu(page);
+  await page.locator(".mock-menu-item", { hasText: "Modo avanzado" }).click();
+  await expect(page.locator("#shell")).toHaveClass(/is-advanced/);
 }
 
 async function pickMenu(page: Page, label: string): Promise<void> {
@@ -41,7 +47,7 @@ async function pickMenu(page: Page, label: string): Promise<void> {
 }
 
 async function openHandoff(page: Page): Promise<void> {
-  await clickVisible(page, ["#barHandoff", "#handoffBtn", "#quickHandoff"]);
+  await clickVisible(page, ["#barHandoff", "#handoffBtn"]);
   await expect(page.locator("#handoffMock")).toBeVisible();
   await expect(page.locator(".hm-row").first()).toBeVisible();
 }
@@ -173,20 +179,27 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
         expect(hit, `${id} debe ser clicable (no tapado por la navbar de Obsidian)`).toBe(true);
       }
       await expect(page.locator("#barAttach")).toHaveText("Fotos · 2");
-      await expect(page.locator("#mobileModelBtn")).toBeVisible();
-      await expect(page.locator("#mobileTemplateBtn")).toBeVisible();
-      await page.locator("#mobileModelBtn").click();
-      await expect(page.locator("#mobileModelBtn")).toContainText("gemini-2.5-pro");
-      await expect(page.locator("#quickModel")).toContainText("gemini-2.5-pro");
+      await expect(page.locator("#mobileModelBtn")).toHaveCount(0);
+      await expect(page.locator("#quickModel")).toHaveCount(0);
+      await expect(page.locator("#quickTemplate")).toHaveCount(0);
+      await expect(page.locator("#quickHandoff")).toHaveCount(0);
+      await expect(page.locator("#menuBtn")).toBeVisible();
       for (const sel of [".evolucion-bed", ".evolucion-nav-btn"]) {
         const h = (await page.locator(sel).first().boundingBox())!.height;
         expect(h, `${sel} táctil`).toBeGreaterThanOrEqual(36);
       }
     } else {
-      await expect(page.locator("#mobileModelBtn")).toBeHidden();
+      await expect(page.locator("#mobileModelBtn")).toHaveCount(0);
       await expect(page.locator("#mobileBar")).toBeHidden();
       await expect(page.locator("#processBtn")).toBeVisible();
-      await expect(page.locator("#quickHandoff")).toBeVisible();
+      await expect(page.locator("#handoffBtn")).toBeVisible();
+      await expect(page.locator("#menuBtn")).toBeVisible();
+      await expect(page.locator("#quickModel")).toHaveCount(0);
+      await expect(page.locator("#quickTemplate")).toHaveCount(0);
+      await expect(page.locator("#quickHandoff")).toHaveCount(0);
+      await expect(page.locator("#processAllBtn")).toBeHidden();
+      await expect(page.locator("#exportAllBtn")).toBeHidden();
+      await expect(page.locator("#limitsBtn")).toBeHidden();
     }
   });
 
@@ -260,18 +273,21 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#patientInput").fill("TEST PACIENTE");
     await page.locator("#input").fill("16/12: evolución de prueba para la cama nueva.");
 
-    await openBedMenu(page);
+    await openMenu(page);
+    await expect(page.locator(".mock-menu-item", { hasText: "Exportar todo" })).toHaveCount(0);
+    await expect(page.locator(".mock-menu-item", { hasText: "Mover a la izquierda" })).toHaveCount(0);
     await pickMenu(page, "Renombrar cama");
     await expect(page.locator("#renameMock")).toBeVisible();
     await page.locator("#renameInput").fill("UTI 1");
     await page.locator("#renameOk").click();
     await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("UTI 1");
 
-    await openBedMenu(page);
+    await enableAdvanced(page);
+    await openMenu(page);
     await pickMenu(page, "Mover a la izquierda");
     await expect(page.locator("#bedsTabs .evolucion-bed").nth(2)).toContainText("UTI 1");
 
-    await openBedMenu(page);
+    await openMenu(page);
     await pickMenu(page, "Borrar cama");
     await expect(page.locator("#confirmMock")).toBeVisible();
     await page.locator("#confirmOk").click();
@@ -281,7 +297,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
 
   test("nuevo día pasa las columnas a la entrada y limpia la cama", async ({ page }) => {
     await processActive(page);
-    await openBedMenu(page);
+    await openMenu(page);
     await pickMenu(page, "Nuevo día");
     await expect(page.locator("#input")).toHaveValue(/EVOLUCIÓN PREVIA/);
     await expect(page.locator(`${DX_COL} textarea`)).toHaveValue("");
@@ -291,7 +307,11 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
 
   test("procesar pendientes y exportar todas las camas", async ({ page }) => {
     await processActive(page);
-    await page.locator("#roundMenuBtn").click();
+    await openMenu(page);
+    await expect(page.locator(".mock-menu-item", { hasText: "Exportar todo" })).toHaveCount(0);
+    await page.locator(".mock-menu-item", { hasText: "Modo avanzado" }).click();
+    await expect(page.locator("#shell")).toHaveClass(/is-advanced/);
+    await openMenu(page);
     await pickMenu(page, "Exportar todo");
     await expect(page.locator("#exportAll")).toBeVisible();
     const all = await page.locator("#exportAllText").inputValue();
@@ -303,13 +323,14 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#bedsTabs .evolucion-bed").nth(1).click();
     await showTab(page, "entrada");
     await page.locator("#input").fill("16/12: nuevo dato para la cama 2, vuelve a quedar pendiente.");
-    await page.locator("#roundMenuBtn").click();
+    await openMenu(page);
     await pickMenu(page, "Procesar pendientes");
     await expect(page.locator("#toast")).toContainText("Procesadas 1 de 1 camas.", { timeout: 8_000 });
   });
 
   test("límites de texto: superar el límite marca la columna y habilita Acortar", async ({ page }) => {
-    await page.locator("#roundMenuBtn").click();
+    await enableAdvanced(page);
+    await openMenu(page);
     await pickMenu(page, "Límites de texto");
     await expect(page.locator("#limitsPanel")).toHaveClass(/is-open/);
     await page.locator('.evolucion-limit-row[data-key="diagnostico"] .evolucion-limit-input').fill("10");
@@ -343,8 +364,9 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#keyBanner")).toBeVisible();
     await page.locator("#keyBtn").click();
     await expect(page.locator("#toast")).toContainText("Ajustes → Evolución AI");
-    await page.locator("#roundMenuBtn").click();
+    await openMenu(page);
     await expect(page.locator("#mockMenu")).toContainText("Configurar API key");
+    await expect(page.locator("#mockMenu")).toContainText("Ajustes del plugin (modelo y plantilla)");
     await page.keyboard.press("Escape");
   });
 
@@ -355,7 +377,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#sharePlain")).toBeVisible();
     await page.locator("#sharePlain").click();
     await expect(page.locator("#toast")).toContainText("abriría la hoja de compartir");
-    await page.locator("#roundMenuBtn").click();
+    await enableAdvanced(page);
+    await openMenu(page);
     await pickMenu(page, "Exportar todo");
     await expect(page.locator("#exportAllShare")).toBeVisible();
   });
@@ -367,7 +390,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#bedsTabs .evolucion-bed").nth(2).click();
     await showTab(page, "entrada");
     await page.locator("#input").fill("16/12: dato nuevo de C3 para dejar la cola pendiente.");
-    await page.locator("#roundMenuBtn").click();
+    await openMenu(page);
     await pickMenu(page, "Procesar pendientes");
     await expect(page.locator("#status")).toContainText("Procesando");
     await clickVisible(page, ["#barStop", "#stopInline"]);
