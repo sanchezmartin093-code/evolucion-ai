@@ -312,6 +312,12 @@ class ExportAllModal extends Modal {
 
     const actions = body.createDiv({ cls: "evolucion-export-actions" });
     const copyBtn = actions.createEl("button", { cls: "mod-cta", text: "Copiar todo" });
+    const waBtn = actions.createEl("button", {
+      cls: "evolucion-wa-btn",
+      attr: { type: "button", title: "Compartir todas las camas por WhatsApp" },
+    });
+    waBtn.appendChild(whatsappIconSvg());
+    waBtn.createSpan({ text: "WhatsApp" });
     const shareBtn = actions.createEl("button", { text: "Compartir" });
     const saveBtn = actions.createEl("button", { text: "Guardar .md" });
     if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
@@ -330,6 +336,12 @@ class ExportAllModal extends Modal {
         new Notice("Copiado.");
         window.setTimeout(() => copyBtn.setText("Copiar todo"), 1500);
       })();
+    });
+
+    waBtn.addEventListener("click", () => {
+      const text = this.text.trim();
+      if (!text) return;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     });
 
     shareBtn.addEventListener("click", () => {

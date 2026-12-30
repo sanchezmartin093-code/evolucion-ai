@@ -1236,6 +1236,12 @@
       setTimeout(function () { btn.textContent = "Copiar todo"; }, 1500);
     });
   });
+  $("exportAllWhatsApp").addEventListener("click", function () {
+    var text = exportAllTextEl.value.trim();
+    if (!text) { showToast("No hay evoluciones procesadas para exportar."); return; }
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+    showToast("Abriendo WhatsApp con todas las camas…");
+  });
   $("exportAllShare").addEventListener("click", function () {
     shareText(exportAllTextEl.value, "Evoluciones");
   });

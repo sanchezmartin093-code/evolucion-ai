@@ -38,7 +38,7 @@ Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): u
 - **Compartir nativo**: en móvil, **Compartir** (en el texto plano, en la barra inferior y en Exportar todo) abre la hoja del sistema con el texto completo (sin límites de URL ni cortes de `mailto:`/`wa.me`). En escritorio quedan **WhatsApp** y **Correo** como fallback (`wa.me` / `mailto:`), que abren la app con el mensaje listo pero no envían solos.
 - **Copiado ✓ persistente**: al copiar una columna, su botón queda en `Copiado ✓` hasta que edites o reproceses esa columna, para saber de un vistazo qué ya pegaste en el sistema del hospital.
 - **Backup y restauración** (Ajustes → Backup de camas): **Exportar JSON** vuelca antes los cambios pendientes del panel y guarda todas las camas con borradores, columnas y fotos en `Evoluciones/Exportadas/Backup camas <fecha>.json`; **Importar JSON** pide confirmación ("¿Reemplazar camas?") y reemplaza las camas actuales con las del archivo.
-- **Exportar todo**: reúne todas las camas con evolución procesada, una debajo de la otra (`=== C1 ===`, paciente, diagnóstico, evolución, plan), con **Copiar todo**, **Compartir** (móvil) y **Guardar .md** en `Evoluciones/Exportadas/`.
+- **Exportar todo**: reúne todas las camas con evolución procesada, una debajo de la otra (`=== C1 ===`, paciente, diagnóstico, evolución, plan), con **Copiar todo**, **WhatsApp** (icono original, abre `wa.me` con todo el texto), **Compartir** (móvil) y **Guardar .md** en `Evoluciones/Exportadas/`.
 - **Guardar en el vault**: nota `Evoluciones/YY-MM-DD <cama o paciente>.md` (p. ej. `26-12-30 PÉREZ, JUAN` o `26-12-30 C1`; si no hay ninguno, `26-12-30 Evolución`) con las tres columnas, el texto original, la plantilla usada y las fotos en `Evoluciones/adjuntos/`. Si después acortás o editás las columnas, la nota se **actualiza sola** (se reescribe el `.md` con los cambios). Las carpetas anidadas se crean por tramos.
 - **Borrador persistente**: cada cama guarda su texto, paciente, fotos y columnas en el dispositivo (IndexedDB) mientras trabajás; si Obsidian se reinicia o Android cierra la app al ir a la galería, el panel restaura la cama activa (y las demás al cambiar de pestaña). **Limpiar cama** (en el menú ⋯, con confirmación) borra el borrador de la cama activa.
 - **Onboarding**: si falta la API key (o la URL/modelo), aparece arriba un banner con **Configurar API key** que abre Ajustes → Evolución AI directamente.
@@ -191,7 +191,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.6.3` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.6.4` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia
