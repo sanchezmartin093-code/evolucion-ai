@@ -26,9 +26,7 @@ export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "planes";
 
 const FONT_SIZES = [7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
-const FONT_SIZE_KEY = "evolucion-handoff-font-size";
 const FONT_SIZE_DEFAULT = 11;
-const COL_WIDTHS_KEY = "evolucion-handoff-col-widths";
 
 const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
   { key: "afiliacion", label: "Datos de afiliación", title: "Datos de afiliación" },
@@ -301,28 +299,24 @@ export class HandoffView extends ItemView {
     for (const size of FONT_SIZES) {
       this.fontSelect.createEl("option", { text: String(size), attr: { value: String(size) } });
     }
-    let initialSize = FONT_SIZE_DEFAULT;
-    try {
-      const stored = Number(window.localStorage.getItem(FONT_SIZE_KEY));
-      if (Number.isFinite(stored) && stored >= FONT_SIZES[0] && stored <= FONT_SIZES[FONT_SIZES.length - 1]) {
-        initialSize = stored;
-      }
-    } catch {
-      initialSize = FONT_SIZE_DEFAULT;
-    }
+    const storedFont = Number(this.plugin.settings.handoffFontSize);
+    const initialSize =
+      Number.isFinite(storedFont) &&
+      storedFont >= FONT_SIZES[0] &&
+      storedFont <= FONT_SIZES[FONT_SIZES.length - 1]
+        ? storedFont
+        : FONT_SIZE_DEFAULT;
     this.fontSelect.value = String(initialSize);
     this.applyFontSize(initialSize);
-    try {
-      const storedCols = JSON.parse(window.localStorage.getItem(COL_WIDTHS_KEY) ?? "null");
-      if (
-        Array.isArray(storedCols) &&
-        storedCols.length === 4 &&
-        storedCols.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 30)
-      ) {
-        this.colWidths = storedCols as number[];
-        this.customCols = true;
-      }
-    } catch {
+    const storedCols = this.plugin.settings.handoffColWidths;
+    if (
+      Array.isArray(storedCols) &&
+      storedCols.length === 4 &&
+      storedCols.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 30)
+    ) {
+      this.colWidths = storedCols.slice();
+      this.customCols = true;
+    } else {
       this.colWidths = null;
       this.customCols = false;
     }
@@ -388,11 +382,8 @@ export class HandoffView extends ItemView {
       const size = Number(this.fontSelect.value);
       const next = Number.isFinite(size) ? size : FONT_SIZE_DEFAULT;
       this.applyFontSize(next);
-      try {
-        window.localStorage.setItem(FONT_SIZE_KEY, String(next));
-      } catch {
-        // ignore
-      }
+      this.plugin.settings.handoffFontSize = next;
+      void this.plugin.saveSettings();
       this.resizeAllCells();
     });
     this.registerDomEvent(this.regenBtn, "click", () => {
@@ -464,15 +455,9 @@ export class HandoffView extends ItemView {
   }
 
   private saveColumns(): void {
-    try {
-      if (this.customCols && this.colWidths) {
-        window.localStorage.setItem(COL_WIDTHS_KEY, JSON.stringify(this.colWidths));
-      } else {
-        window.localStorage.removeItem(COL_WIDTHS_KEY);
-      }
-    } catch {
-      // ignore
-    }
+    this.plugin.settings.handoffColWidths =
+      this.customCols && this.colWidths ? this.colWidths.slice() : null;
+    void this.plugin.saveSettings();
   }
 
   private resetColumns(): void {

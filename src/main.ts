@@ -1,10 +1,13 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import type { ChatMessage, ColumnKey, ColumnSpec, Columns } from "./core";
-import { providerIdFor } from "./core";
+import { PROVIDER_PRESETS, providerIdFor } from "./core";
 import {
   EvolucionSettingTab,
   mergeSettings,
   providerKeyFor,
+  secretIdForProvider,
+  setProviderKey,
+  settingsForStorage,
   type EvolucionSettings,
 } from "./settings";
 import { EvolucionView, VIEW_TYPE_EVOLUCION } from "./view";
@@ -98,13 +101,99 @@ export default class EvolucionPlugin extends Plugin {
     // Views and leaves are managed by Obsidian; detaching leaves here breaks the user's layout.
   }
 
+  private secretStorage(): {
+    getSecret(id: string): string | null;
+    setSecret(id: string, value: string): void;
+  } | null {
+    try {
+      const storage = (
+        this.app as unknown as {
+          secretStorage?: {
+            getSecret?: (id: string) => string | null;
+            setSecret?: (id: string, value: string) => void;
+          };
+        }
+      ).secretStorage;
+      if (
+        storage &&
+        typeof storage.getSecret === "function" &&
+        typeof storage.setSecret === "function"
+      ) {
+        return storage as { getSecret(id: string): string | null; setSecret(id: string, value: string): void };
+      }
+    } catch {
+      // fall through
+    }
+    return null;
+  }
+
   async loadSettings(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<EvolucionSettings> | null;
     this.settings = mergeSettings(loaded);
+    const storage = this.secretStorage();
+
+    // Legacy keys stored in data.json (pre-1.0) are migrated to SecretStorage.
+    const legacy: Record<string, string> = {};
+    if (loaded?.providerKeys && typeof loaded.providerKeys === "object") {
+      for (const [id, value] of Object.entries(loaded.providerKeys)) {
+        if (typeof value === "string" && value.trim()) legacy[id] = value.trim();
+      }
+    }
+    if (typeof loaded?.apiKey === "string" && loaded.apiKey.trim()) {
+      const active = providerIdFor(this.settings.baseUrl);
+      if (!legacy[active]) legacy[active] = loaded.apiKey.trim();
+    }
+
+    if (storage) {
+      const keys: Record<string, string> = {};
+      for (const preset of PROVIDER_PRESETS) {
+        const value = storage.getSecret(secretIdForProvider(preset.id));
+        if (value && value.trim()) keys[preset.id] = value.trim();
+      }
+      let migrated = false;
+      for (const [id, key] of Object.entries(legacy)) {
+        if (!keys[id]) {
+          try {
+            storage.setSecret(secretIdForProvider(id), key);
+            keys[id] = key;
+            migrated = true;
+          } catch {
+            keys[id] = key;
+          }
+        }
+      }
+      this.settings.providerKeys = keys;
+      this.settings.apiKey = keys[providerIdFor(this.settings.baseUrl)] ?? "";
+      const hadLegacy =
+        Boolean(loaded) &&
+        (Object.prototype.hasOwnProperty.call(loaded, "apiKey") ||
+          Object.prototype.hasOwnProperty.call(loaded, "providerKeys"));
+      if (migrated || hadLegacy) await this.saveData(settingsForStorage(this.settings));
+    } else {
+      this.settings.providerKeys = { ...legacy };
+      this.settings.apiKey = legacy[providerIdFor(this.settings.baseUrl)] ?? "";
+    }
+  }
+
+  /** Stores the per-provider API key in Obsidian SecretStorage (never in data.json). */
+  saveProviderKey(providerId: string, key: string): void {
+    setProviderKey(this.settings, providerId, key);
+    const storage = this.secretStorage();
+    if (storage) {
+      try {
+        storage.setSecret(secretIdForProvider(providerId), key.trim());
+      } catch (error) {
+        new Notice(
+          `No se pudo guardar la API key en SecretStorage: ${error instanceof Error ? error.message : String(error)}`,
+          7000,
+        );
+      }
+    }
+    void this.saveSettings();
   }
 
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    await this.saveData(settingsForStorage(this.settings));
     this.refreshViews();
   }
 
@@ -223,7 +312,7 @@ export default class EvolucionPlugin extends Plugin {
         limits: meta.rateLimits,
       };
     }
-    void this.saveData(this.settings);
+    void this.saveData(settingsForStorage(this.settings));
   }
 
   private chatFn(): ChatFn {

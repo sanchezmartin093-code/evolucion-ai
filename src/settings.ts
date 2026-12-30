@@ -67,6 +67,10 @@ export interface EvolucionSettings {
   dailyTokenBudget: number;
   templateId: string;
   templatesFolder: string;
+  /** UI preferences (previously localStorage). */
+  advancedMode: boolean;
+  handoffFontSize: number;
+  handoffColWidths: number[] | null;
 }
 
 export const DEFAULT_SETTINGS: EvolucionSettings = {
@@ -89,6 +93,9 @@ export const DEFAULT_SETTINGS: EvolucionSettings = {
   dailyTokenBudget: 0,
   templateId: DEFAULT_TEMPLATE_ID,
   templatesFolder: DEFAULT_TEMPLATES_FOLDER,
+  advancedMode: false,
+  handoffFontSize: 11,
+  handoffColWidths: null,
 };
 
 function sanitizeProviderKeys(input: unknown): Record<string, string> {
@@ -229,7 +236,42 @@ export function mergeSettings(
       typeof loaded.templatesFolder === "string" && loaded.templatesFolder.trim()
         ? loaded.templatesFolder.trim()
         : defaults.templatesFolder,
+    advancedMode:
+      typeof loaded.advancedMode === "boolean" ? loaded.advancedMode : defaults.advancedMode,
+    handoffFontSize:
+      typeof loaded.handoffFontSize === "number" &&
+      Number.isFinite(loaded.handoffFontSize) &&
+      loaded.handoffFontSize >= 7 &&
+      loaded.handoffFontSize <= 24
+        ? loaded.handoffFontSize
+        : defaults.handoffFontSize,
+    handoffColWidths:
+      Array.isArray(loaded.handoffColWidths) &&
+      loaded.handoffColWidths.length === 4 &&
+      loaded.handoffColWidths.every(
+        (value) => typeof value === "number" && Number.isFinite(value) && value >= 30,
+      )
+        ? loaded.handoffColWidths.slice()
+        : null,
   };
+}
+
+/** SecretStorage id (lowercase alphanumeric + dashes) for a provider's API key. */
+export function secretIdForProvider(providerId: string): string {
+  const safe = providerId
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `evolucion-ai-key-${safe || "custom"}`;
+}
+
+/** Settings payload safe to write to data.json: API keys live in Obsidian SecretStorage. */
+export function settingsForStorage(settings: EvolucionSettings): Record<string, unknown> {
+  const copy = { ...settings } as Partial<EvolucionSettings>;
+  delete copy.apiKey;
+  delete copy.providerKeys;
+  return copy as Record<string, unknown>;
 }
 
 /** Key stored for a provider; falls back to the legacy single apiKey for the active provider. */
@@ -386,6 +428,19 @@ export class EvolucionSettingTab extends PluginSettingTab {
     const providerLabel = providerName(provider);
     containerEl.empty();
 
+    /* ---------- Primeros pasos ---------- */
+    new Setting(containerEl).setName("Primeros pasos").setHeading();
+    new Setting(containerEl)
+      .setName("Probá el plugin con datos ficticios")
+      .setDesc(
+        "1) Elegí proveedor, pegá tu API key y tocá «Probar conexión». 2) En el panel, «Cargar ejemplo» agrega una cama con datos ficticios. 3) Tocá Procesar y revisá DX, EVO y PLAN. 4) «Entrega de guardia» arma la tabla y exporta Word (.docx). Las API keys se guardan en SecretStorage de Obsidian, no en data.json.",
+      )
+      .addButton((button) =>
+        button.setButtonText("Cargar ejemplo en el panel").onClick(() => {
+          void this.plugin.activateView().then((view) => view?.loadExample());
+        }),
+      );
+
     /* ---------- API y modelo ---------- */
     new Setting(containerEl).setName("Proveedor y modelo").setHeading();
 
@@ -411,7 +466,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("URL base del API")
       .setDesc(
-        "Endpoint compatible con OpenAI. Por defecto Google Gemini (necesita clave de Google AI Studio). Otros: OpenAI https://api.openai.com/v1 · OpenRouter https://openrouter.ai/api/v1 · Ollama local http://localhost:11434/v1 · Ollama en tu Mac desde el Pixel http://IP-DE-TU-MAC:11434/v1",
+        "Endpoint compatible con OpenAI. Debe usar https:// (solo localhost/LAN y Ollama pueden usar http://). Por defecto Google Gemini (necesita clave de Google AI Studio). Otros: OpenAI https://api.openai.com/v1 · OpenRouter https://openrouter.ai/api/v1 · Ollama local http://localhost:11434/v1 · Ollama en tu Mac desde el Pixel http://IP-DE-TU-MAC:11434/v1",
       )
       .addText((text) => {
         text.inputEl.addClass("evolucion-setting-wide");
@@ -427,7 +482,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName(`API key de ${providerLabel}`)
       .setDesc(
-        "Se guarda solo en data.json de este plugin, en tu dispositivo. Dejala vacía si usás Ollama local.",
+        "Se guarda en el llavero seguro de Obsidian (SecretStorage), fuera de data.json y de Obsidian Sync. Dejala vacía si usás Ollama local.",
       )
       .addText((text) => {
         text.inputEl.type = "password";
@@ -436,9 +491,8 @@ export class EvolucionSettingTab extends PluginSettingTab {
         text
           .setPlaceholder("AIza…")
           .setValue(providerKeyFor(settings, provider))
-          .onChange(async (value) => {
-            setProviderKey(settings, provider, value);
-            await this.plugin.saveSettings();
+          .onChange((value) => {
+            this.plugin.saveProviderKey(provider, value);
           });
       });
 

@@ -138,6 +138,13 @@ body.is-phone .evolucion-root,
   color: var(--text-normal);
 }
 
+.evolucion-key-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .evolucion-key-btn {
   height: 30px;
   padding: 0 10px;

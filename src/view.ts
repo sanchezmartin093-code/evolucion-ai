@@ -29,6 +29,7 @@ import {
 } from "./ai";
 import { formatTokenCount, providerKeyFor } from "./settings";
 import type { ClinicalTemplate } from "./templates";
+import { EXAMPLE_INPUT, EXAMPLE_PATIENT } from "./examples";
 import { MAX_IMAGES, compressImageFile, type PendingImage } from "./images";
 import {
   clearBedImages,
@@ -445,11 +446,7 @@ export class EvolucionView extends ItemView {
     const shell = root.createDiv({ cls: "evolucion-shell" });
     this.shellEl = shell;
 
-    try {
-      this.advancedMode = window.localStorage.getItem("evolucion-advanced-mode") === "1";
-    } catch {
-      this.advancedMode = false;
-    }
+    this.advancedMode = Boolean(this.plugin.settings.advancedMode);
     shell.classList.toggle("is-advanced", this.advancedMode);
 
     this.buildKeyBanner(shell);
@@ -766,6 +763,34 @@ export class EvolucionView extends ItemView {
     this.plugin.removeViewInstance(this);
   }
 
+  /** Loads a synthetic demo case (fictional data) into a new bed. */
+  async loadExample(): Promise<void> {
+    await this.ready;
+    if (this.busy) return;
+    await this.flushActiveBed();
+    const order = this.beds.reduce((max, bed) => Math.max(max, bed.order), 0) + 1;
+    const bed = createBed(nextBedName(this.beds), order);
+    bed.name = "Ejemplo";
+    bed.patient = EXAMPLE_PATIENT;
+    bed.input = EXAMPLE_INPUT;
+    this.beds.push(bed);
+    await saveBed(bed);
+    this.activeBedId = bed.id;
+    this.rememberActiveBed();
+    this.renderBedTabs();
+    await this.loadActiveBed();
+    this.setStage("cargar");
+    this.inputEl.focus();
+    const end = this.inputEl.value.length;
+    try {
+      this.inputEl.setSelectionRange(end, end);
+    } catch {
+      // ignore
+    }
+    this.inputEl.scrollTop = this.inputEl.scrollHeight;
+    new Notice("Ejemplo cargado (datos ficticios). Configurá tu API key y tocá Procesar.", 6000);
+  }
+
   async setInput(text: string): Promise<void> {
     await this.ready;
     this.inputEl.value = text;
@@ -805,12 +830,21 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-key-text",
       text: "Falta configurar la API key para procesar.",
     });
-    const btn = banner.createEl("button", {
+    const actions = banner.createDiv({ cls: "evolucion-key-actions" });
+    const btn = actions.createEl("button", {
       cls: "evolucion-key-btn",
       text: "Configurar API key",
       attr: { type: "button" },
     });
     this.registerDomEvent(btn, "click", () => this.plugin.openSettings());
+    const exampleBtn = actions.createEl("button", {
+      cls: "evolucion-key-btn",
+      text: "Cargar ejemplo",
+      attr: { type: "button", title: "Cargar un caso ficticio para probar el panel sin datos reales" },
+    });
+    this.registerDomEvent(exampleBtn, "click", () => {
+      void this.loadExample();
+    });
     this.updateKeyBanner();
   }
 
@@ -948,11 +982,8 @@ export class EvolucionView extends ItemView {
 
   private toggleAdvancedMode(): void {
     this.advancedMode = !this.advancedMode;
-    try {
-      window.localStorage.setItem("evolucion-advanced-mode", this.advancedMode ? "1" : "0");
-    } catch {
-      // ignore
-    }
+    this.plugin.settings.advancedMode = this.advancedMode;
+    void this.plugin.saveSettings();
     this.shellEl?.classList.toggle("is-advanced", this.advancedMode);
     new Notice(this.advancedMode ? "Modo avanzado activado." : "Modo enfocado activado.", 2500);
   }
@@ -984,6 +1015,15 @@ export class EvolucionView extends ItemView {
           .setIcon("pencil")
           .setDisabled(this.busy)
           .onClick(() => this.openRenameBed()),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Cargar ejemplo (datos ficticios)")
+          .setIcon("flask-conical")
+          .setDisabled(this.busy)
+          .onClick(() => {
+            void this.loadExample();
+          }),
       );
       if (advanced) {
         menu.addSeparator();

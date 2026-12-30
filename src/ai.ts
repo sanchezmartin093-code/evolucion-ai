@@ -162,17 +162,46 @@ function withTimeout<T>(
 export function isOllamaEndpoint(baseUrl: string): boolean {
   const base = baseUrl.trim();
   if (!base) return false;
-  return /ollama/i.test(base) || /:11434(?:\/|$)/i.test(base);
+  try {
+    const url = new URL(base);
+    const host = url.hostname.toLowerCase();
+    if (/^[a-z0-9.-]+$/i.test(host)) {
+      if (url.port === "11434") return true;
+      return host === "ollama" || host.startsWith("ollama.") || host.includes(".ollama");
+    }
+    return false;
+  } catch {
+    return /:11434(?:\/|$)/i.test(base);
+  }
+}
+
+/** Rejects remote plain-HTTP endpoints so clinical data never travels unencrypted. */
+export function assertSecureEndpoint(baseUrl: string): void {
+  const trimmed = baseUrl.trim();
+  if (!trimmed) throw new AIError("Falta la URL base del proveedor en Ajustes.");
+  let protocol = "";
+  try {
+    protocol = new URL(trimmed).protocol;
+  } catch {
+    throw new AIError("La URL base del proveedor no es válida (debe empezar con https://).");
+  }
+  if (protocol === "https:") return;
+  if (protocol === "http:" && isLocalEndpoint(trimmed)) return;
+  throw new AIError(
+    "La URL base debe usar https:// para proteger los datos clínicos. Solo localhost, Ollama local o direcciones de tu red (LAN) pueden usar http://.",
+  );
 }
 
 /** Localhost, LAN and Ollama hosts: no key needed and slower generation allowed. */
 export function isLocalEndpoint(baseUrl: string): boolean {
   const base = baseUrl.trim();
   if (!base) return false;
-  if (isOllamaEndpoint(base)) return true;
   try {
     const host = new URL(base).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (!host) return false;
     if (host === "localhost" || host === "::1" || host.endsWith(".local")) return true;
+    // Docker/LAN single-label hostname for a local Ollama container.
+    if (host === "ollama") return true;
     if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return true;
     if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
     return false;
@@ -327,6 +356,7 @@ export async function chatWithMeta(
   messages: ChatMessage[],
   opts: ChatOptions = {},
 ): Promise<ChatResult> {
+  assertSecureEndpoint(cfg.baseUrl);
   const url = chatEndpoint(cfg.baseUrl);
   if (!url) throw new AIError("Falta la URL base del proveedor en Ajustes.");
   if (!cfg.model.trim()) throw new AIError("Falta el nombre del modelo en Ajustes.");
@@ -659,6 +689,7 @@ async function enrichOllamaModels(root: string, models: ModelInfo[]): Promise<Mo
 export async function listModels(cfg: { baseUrl: string; apiKey: string }): Promise<ModelInfo[]> {
   const baseUrl = cfg.baseUrl.trim();
   if (!baseUrl) throw new AIError("Falta la URL base del proveedor en Ajustes.");
+  assertSecureEndpoint(baseUrl);
   const provider = providerIdFor(baseUrl);
   const key = cfg.apiKey.trim();
 
@@ -702,6 +733,7 @@ export async function fetchQuota(cfg: {
   apiKey: string;
 }): Promise<QuotaInfo | null> {
   if (!/openrouter\.ai/i.test(cfg.baseUrl)) return null;
+  assertSecureEndpoint(cfg.baseUrl);
   if (!cfg.apiKey.trim()) throw new AIError("Falta la API key de OpenRouter en Ajustes.");
   const res = await getJson("https://openrouter.ai/api/v1/key", {
     Authorization: `Bearer ${cfg.apiKey.trim()}`,

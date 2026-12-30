@@ -21,6 +21,18 @@ jobs:
           node-version: "22"
           cache: "npm"
 
+      - name: Verify tag matches manifest and versions.json
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          version="$(node -p "require('./manifest.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag $tag does not match manifest.json version $version"
+            exit 1
+          fi
+          node -e "const v=require('./versions.json'); const t=process.env.TAG; if(!v[t]){console.error('versions.json has no entry for '+t); process.exit(1)}; if(require('./manifest.json').minAppVersion!==v[t]){console.error('manifest.minAppVersion does not match versions.json entry'); process.exit(1)}"
+        env:
+          TAG: ${{ github.ref_name }}
+
       - name: Build plugin
         run: |
           npm ci

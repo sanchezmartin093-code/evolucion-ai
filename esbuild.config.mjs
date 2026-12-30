@@ -4,7 +4,8 @@ import { builtinModules } from "node:module";
 
 const banner = `/*
 Evolución AI — Obsidian plugin.
-Source code: see repository. Built with esbuild.
+Source code: https://github.com/sanchezmartin093-code/evolucion-ai
+Built with esbuild.
 */`;
 
 const prod = process.argv[2] === "production";

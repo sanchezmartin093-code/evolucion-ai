@@ -416,7 +416,15 @@ export function providerIdFor(baseUrl: string): string {
     (preset) => preset.baseUrl && preset.baseUrl.replace(/\/+$/, "").toLowerCase() === norm,
   );
   if (found) return found.id;
-  if (/ollama/i.test(norm) || /:11434(?:\/|$)/.test(norm)) return "ollama";
+  try {
+    const url = new URL(norm);
+    const host = url.hostname.toLowerCase();
+    if (url.port === "11434" || host === "ollama" || host.startsWith("ollama.") || host.includes(".ollama")) {
+      return "ollama";
+    }
+  } catch {
+    if (/:11434(?:\/|$)/.test(norm)) return "ollama";
+  }
   return "custom";
 }
 

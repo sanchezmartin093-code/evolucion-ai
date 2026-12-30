@@ -4,6 +4,7 @@ import { requestUrl as obsidianRequestUrl } from "obsidian";
 import {
   AIError,
   LOCAL_TIMEOUT_MS,
+  assertSecureEndpoint,
   chat,
   chatEndpoint,
   chatWithMeta,
@@ -361,13 +362,36 @@ describe("modelos locales (Ollama / MedGemma)", () => {
     );
   });
 
-  it("detects local and Ollama endpoints", () => {
+  it("detects local and Ollama endpoints without treating remote hosts as local", () => {
     expect(isLocalEndpoint("http://localhost:11434/v1")).toBe(true);
     expect(isLocalEndpoint("http://192.168.1.50:11434/v1")).toBe(true);
     expect(isLocalEndpoint("http://mac-de-martin.local:11434/v1")).toBe(true);
+    expect(isLocalEndpoint("http://ollama:11434/v1")).toBe(true);
     expect(isLocalEndpoint("https://api.openai.com/v1")).toBe(false);
     expect(isOllamaEndpoint("http://10.0.0.5:11434")).toBe(true);
     expect(isOllamaEndpoint("http://localhost:1234/v1")).toBe(false);
+    expect(isLocalEndpoint("http://evil.example/ollama")).toBe(false);
+    expect(isLocalEndpoint("http://ollama.attacker.example/v1")).toBe(false);
+    expect(isOllamaEndpoint("http://evil.example/ollama")).toBe(false);
+  });
+
+  it("rejects plain HTTP remote endpoints (only HTTPS or local/LAN HTTP allowed)", () => {
+    expect(() => assertSecureEndpoint("https://api.openai.com/v1")).not.toThrow();
+    expect(() => assertSecureEndpoint("http://localhost:11434/v1")).not.toThrow();
+    expect(() => assertSecureEndpoint("http://192.168.1.50:11434/v1")).not.toThrow();
+    expect(() => assertSecureEndpoint("http://evil.example/v1")).toThrow(/https:/i);
+    expect(() => assertSecureEndpoint("http://ollama.attacker.example/v1")).toThrow(/https:/i);
+    expect(() => assertSecureEndpoint("ftp://example.com/v1")).toThrow(/https:/i);
+  });
+
+  it("chatWithMeta refuses non-HTTPS remote endpoints before any request", async () => {
+    mockRequestUrl.mockReset();
+    await expect(
+      chat({ ...BASE, baseUrl: "http://evil.example/v1", apiKey: "sk-test" }, [
+        { role: "user", content: "hola" },
+      ]),
+    ).rejects.toThrow(/https:/i);
+    expect(mockRequestUrl).not.toHaveBeenCalled();
   });
 
   it("reads context and vision from /api/show", () => {

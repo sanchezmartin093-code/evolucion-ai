@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement for clinical workflow, safety, or accessibility
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Clinical/workflow problem
+      description: What task is hard or slow today? Do not include patient data.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy, safety, or i18n impact
+      description: Does it send new data, store new data, or affect clinical safety?
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: I confirm this request contains no patient data or secrets.
+          required: true
