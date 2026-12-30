@@ -138,6 +138,12 @@ export class HandoffView extends ItemView {
   private summaryEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private listEl!: HTMLElement;
+  private scrollEl!: HTMLElement;
+  private tbodyEl!: HTMLElement;
+  private colEls: HTMLTableColElement[] = [];
+  private backBtn!: HTMLButtonElement;
+  private moreBtn!: HTMLButtonElement;
+  private moreMenu!: HTMLElement;
   private filterEl!: HTMLInputElement;
   private generateBtn!: HTMLButtonElement;
   private refreshBtn!: HTMLButtonElement;
@@ -232,6 +238,12 @@ export class HandoffView extends ItemView {
     this.dateEl = subrow.createDiv({ cls: "evolucion-handoff-date" });
     this.summaryEl = subrow.createDiv({ cls: "evolucion-handoff-summary" });
     const headActions = head.createDiv({ cls: "evolucion-handoff-headactions" });
+    this.backBtn = makeButton(headActions, {
+      text: "Volver",
+      icon: "arrow-left",
+      title: "Volver a Evolución AI para seguir editando",
+    });
+    this.backBtn.addClass("evolucion-handoff-back");
     this.rotateBtn = makeButton(headActions, {
       text: "Girar",
       icon: "rotate-cw",
@@ -245,14 +257,14 @@ export class HandoffView extends ItemView {
     });
     this.fullscreenBtn.addClass("evolucion-handoff-fullscreen-btn");
     this.refreshBtn = headActions.createEl("button", {
-      cls: "evolucion-handoff-btn evolucion-handoff-iconbtn",
+      cls: "evolucion-handoff-btn evolucion-handoff-iconbtn evolucion-handoff-refresh",
+      text: "↻",
       attr: {
         type: "button",
         title: "Actualizar: volver a leer las camas",
         "aria-label": "Actualizar camas",
       },
     });
-    setIcon(this.refreshBtn, "rotate-cw");
 
     const actions = bar.createDiv({ cls: "evolucion-handoff-actions" });
     this.filterEl = actions.createEl("input", {
@@ -270,28 +282,44 @@ export class HandoffView extends ItemView {
       cls: "mod-cta evolucion-handoff-btn",
       title: "Generar con IA las filas faltantes o desactualizadas",
     });
-    this.copyBtn = makeButton(actions, {
-      text: "Copiar",
-      icon: "copy",
-      title: "Copiar la entrega como texto",
-    });
-    this.waBtn = makeButton(actions, {
-      text: "WhatsApp",
-      icon: "whatsapp",
-      title: "Compartir la entrega por WhatsApp (con guiones)",
-    });
-    this.noteBtn = makeButton(actions, {
-      text: "Nota",
-      icon: "file-text",
-      title: "Guardar la entrega como nota en la carpeta de evoluciones",
-    });
     this.wordBtn = makeButton(actions, {
       text: "Word",
       icon: "download",
       title: "Exportar a Word (.doc): A4 horizontal, márgenes estrechos, una hoja",
     });
-    this.fontSelect = actions.createEl("select", {
-      cls: "evolucion-handoff-fontselect",
+    this.wordBtn.addClass("evolucion-handoff-word");
+    this.moreBtn = actions.createEl("button", {
+      cls: "evolucion-handoff-btn evolucion-handoff-morebtn",
+      text: "⋯",
+      attr: {
+        type: "button",
+        title: "Más acciones",
+        "aria-label": "Más acciones",
+        "aria-haspopup": "true",
+        "aria-expanded": "false",
+      },
+    });
+    this.moreMenu = actions.createDiv({ cls: "evolucion-handoff-more" });
+    this.copyBtn = makeButton(this.moreMenu, {
+      text: "Copiar",
+      icon: "copy",
+      title: "Copiar la entrega como texto",
+    });
+    this.copyBtn.addClass("evolucion-handoff-copy");
+    this.waBtn = makeButton(this.moreMenu, {
+      text: "WhatsApp",
+      icon: "whatsapp",
+      title: "Compartir la entrega por WhatsApp (con guiones)",
+    });
+    this.waBtn.addClass("evolucion-handoff-wa");
+    this.noteBtn = makeButton(this.moreMenu, {
+      text: "Nota",
+      icon: "file-text",
+      title: "Guardar la entrega como nota en la carpeta de evoluciones",
+    });
+    this.noteBtn.addClass("evolucion-handoff-note");
+    this.fontSelect = this.moreMenu.createEl("select", {
+      cls: "evolucion-handoff-fontselect evolucion-handoff-fontsel",
       attr: {
         "aria-label": "Tamaño de letra (px)",
         title: "Tamaño de letra en píxeles",
@@ -329,16 +357,25 @@ export class HandoffView extends ItemView {
     this.statusEl = shell.createDiv({ cls: "evolucion-handoff-status" });
 
     const scroll = shell.createDiv({ cls: "evolucion-handoff-scroll" });
-    this.listEl = scroll.createDiv({ cls: "evolucion-handoff-list" });
-    const headRow = this.listEl.createDiv({
+    this.scrollEl = scroll;
+    const wrap = scroll.createDiv({ cls: "evolucion-handoff-tablewrap" });
+    const table = wrap.createEl("table", { cls: "evolucion-handoff-table" });
+    this.listEl = table;
+    const colgroup = table.createEl("colgroup");
+    this.colEls = [];
+    for (let index = 0; index < 5; index++) {
+      this.colEls.push(colgroup.createEl("col"));
+    }
+    const thead = table.createEl("thead");
+    const headRow = thead.createEl("tr", {
       cls: "evolucion-handoff-row evolucion-handoff-head",
     });
     const headCells: HTMLElement[] = [];
     headCells.push(
-      headRow.createDiv({ cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" }),
+      headRow.createEl("th", { cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" }),
     );
     for (const column of COLUMNS) {
-      headCells.push(headRow.createDiv({ cls: "evolucion-handoff-th", text: column.label }));
+      headCells.push(headRow.createEl("th", { cls: "evolucion-handoff-th", text: column.label }));
     }
     for (let index = 0; index < 4; index++) {
       const handle = headCells[index].createDiv({
@@ -351,7 +388,22 @@ export class HandoffView extends ItemView {
       });
       this.setupResizer(handle, index);
     }
+    this.tbodyEl = table.createEl("tbody");
 
+    this.registerDomEvent(this.backBtn, "click", () => {
+      void this.goBack();
+    });
+    this.registerDomEvent(this.moreBtn, "click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.toggleMoreMenu();
+    });
+    this.registerDomEvent(document, "click", (event) => {
+      if (!this.moreMenu?.classList.contains("is-open")) return;
+      const target = event.target as Node | null;
+      if (target && (this.moreMenu.contains(target) || this.moreBtn.contains(target))) return;
+      this.closeMoreMenu();
+    });
     this.registerDomEvent(this.filterEl, "input", () => this.applyFilter());
     this.registerDomEvent(this.generateBtn, "click", () => {
       void this.generate();
@@ -371,15 +423,19 @@ export class HandoffView extends ItemView {
       this.resizeAllCells();
     });
     this.registerDomEvent(this.copyBtn, "click", () => {
+      this.closeMoreMenu();
       void this.copy();
     });
     this.registerDomEvent(this.waBtn, "click", () => {
+      this.closeMoreMenu();
       this.openWhatsApp();
     });
     this.registerDomEvent(this.noteBtn, "click", () => {
+      this.closeMoreMenu();
       void this.saveNote();
     });
     this.registerDomEvent(this.wordBtn, "click", () => {
+      this.closeMoreMenu();
       void this.exportWord();
     });
     this.registerDomEvent(this.fullscreenBtn, "click", () => {
@@ -406,7 +462,7 @@ export class HandoffView extends ItemView {
 
   /** Auto column widths for Cama + first 3 variable columns (the 4th fills the rest). */
   private autoColumns(): number[] {
-    const scroll = this.listEl?.parentElement;
+    const scroll = this.scrollEl;
     const avail = scroll && scroll.clientWidth > 0 ? scroll.clientWidth - 2 : 396;
     const compact = avail <= 640;
     const cama = compact ? 44 : 100;
@@ -417,14 +473,15 @@ export class HandoffView extends ItemView {
 
   private applyColumns(widths: number[] | null): void {
     if (!this.shellEl || !this.listEl) return;
-    const w = widths ?? this.autoColumns();
-    this.colWidths = widths;
-    this.shellEl.style.setProperty(
-      "--evolucion-handoff-cols",
-      `${Math.round(w[0])}px ${Math.round(w[1])}px ${Math.round(w[2])}px ${Math.round(w[3])}px`,
-    );
+    const w = (widths ?? this.autoColumns()).map((value) => Math.round(value));
+    this.colWidths = widths ? w : null;
+    for (let index = 0; index < this.colEls.length; index++) {
+      const col = this.colEls[index];
+      if (!col) continue;
+      col.style.width = index < 4 ? `${w[index]}px` : "";
+    }
     const minLast = 70;
-    this.listEl.style.minWidth = `${Math.round(w[0] + w[1] + w[2] + w[3] + minLast)}px`;
+    this.listEl.style.minWidth = `${w[0] + w[1] + w[2] + w[3] + minLast}px`;
   }
 
   private saveColumns(): void {
@@ -572,7 +629,7 @@ export class HandoffView extends ItemView {
   }
 
   private resizeAllCells(): void {
-    if (!this.customCols) this.applyColumns(null);
+    this.applyColumns(this.customCols && this.colWidths ? this.colWidths : null);
     for (const refs of this.rows.values()) {
       for (const key of Object.keys(refs.cells) as HandoffCellKey[]) {
         resizeArea(refs.cells[key]);
@@ -614,21 +671,20 @@ export class HandoffView extends ItemView {
   }
 
   private renderRows(): void {
-    if (!this.listEl) return;
-    this.listEl
-      .querySelectorAll(".evolucion-handoff-row:not(.evolucion-handoff-head)")
-      .forEach((el) => el.remove());
+    if (!this.tbodyEl) return;
+    this.tbodyEl.empty();
     this.rows.clear();
     for (const bed of this.beds) {
       const data = rowData(bed);
-      const row = this.listEl.createDiv({
+      const row = this.tbodyEl.createEl("tr", {
         cls: hasContent(bed)
           ? "evolucion-handoff-row"
           : "evolucion-handoff-row is-empty",
         attr: { "data-bed-id": bed.id },
       });
 
-      const bedCell = row.createDiv({ cls: "evolucion-handoff-bedcell" });
+      const bedTd = row.createEl("td", { cls: "evolucion-handoff-bedcell" });
+      const bedCell = bedTd.createDiv({ cls: "evolucion-handoff-bedcell-inner" });
       const nameInput = bedCell.createEl("input", {
         cls: "evolucion-handoff-bed-input",
         attr: {
@@ -656,7 +712,7 @@ export class HandoffView extends ItemView {
 
       const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
       for (const column of COLUMNS) {
-        const field = row.createDiv({
+        const field = row.createEl("td", {
           cls: "evolucion-handoff-field",
           attr: { "data-field": column.key },
         });
@@ -680,8 +736,10 @@ export class HandoffView extends ItemView {
       this.rows.set(bed.id, { rowEl: row, cells });
     }
     if (!this.beds.length) {
-      this.listEl.createDiv({
+      const emptyRow = this.tbodyEl.createEl("tr", { cls: "evolucion-handoff-emptyrow" });
+      emptyRow.createEl("td", {
         cls: "evolucion-handoff-empty",
+        attr: { colspan: "5" },
         text: "No hay camas todavía. Agregá camas en Evolución AI.",
       });
     }
@@ -837,6 +895,23 @@ export class HandoffView extends ItemView {
       const text = whatsAppDashes(buildHandoffPlainText(this.collectRows(), new Date()));
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     })();
+  }
+
+  private toggleMoreMenu(): void {
+    const open = this.moreMenu.classList.toggle("is-open");
+    this.moreBtn.setAttribute("aria-expanded", String(open));
+  }
+
+  private closeMoreMenu(): void {
+    this.moreMenu?.classList.remove("is-open");
+    this.moreBtn?.setAttribute("aria-expanded", "false");
+  }
+
+  private async goBack(): Promise<void> {
+    this.closeMoreMenu();
+    if (this.fullscreen) this.exitFullscreen();
+    await this.flushPending();
+    await this.plugin.activateView();
   }
 
   private async exportWord(): Promise<void> {

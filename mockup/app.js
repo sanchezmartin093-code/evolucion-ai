@@ -1274,14 +1274,17 @@
     return [cama, each, each, each];
   }
 
+  var hmColEls = [];
+
   function applyHmColumns(widths) {
-    var w = widths || autoHmColumns();
-    hmColWidths = widths;
-    if (handoffMockEl) {
-      handoffMockEl.style.setProperty("--hm-cols", w.map(function (value) { return Math.round(value) + "px"; }).join(" "));
-    }
-    if (handoffMockList) {
-      handoffMockList.style.minWidth = Math.round(w[0] + w[1] + w[2] + w[3] + 64) + "px";
+    var w = (widths || autoHmColumns()).map(function (value) { return Math.round(value); });
+    hmColWidths = widths ? w : null;
+    hmColEls.forEach(function (col, index) {
+      col.style.width = index < 4 ? w[index] + "px" : "";
+    });
+    var table = handoffMockList ? handoffMockList.querySelector(".hm-table") : null;
+    if (table) {
+      table.style.minWidth = Math.round(w[0] + w[1] + w[2] + w[3] + 70) + "px";
     }
   }
 
@@ -1472,11 +1475,22 @@
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
     handoffMockList.innerHTML = "";
-    var head = document.createElement("div");
+    hmColEls = [];
+    var table = document.createElement("table");
+    table.className = "hm-table";
+    var colgroup = document.createElement("colgroup");
+    for (var c = 0; c < 5; c++) {
+      var col = document.createElement("col");
+      colgroup.appendChild(col);
+      hmColEls.push(col);
+    }
+    table.appendChild(colgroup);
+    var thead = document.createElement("thead");
+    var head = document.createElement("tr");
     head.className = "hm-head";
     var headCells = [];
     ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"].forEach(function (label) {
-      var th = document.createElement("div");
+      var th = document.createElement("th");
       th.className = "hm-th";
       th.textContent = label;
       head.appendChild(th);
@@ -1491,7 +1505,11 @@
       setupHmResizer(resizer, i);
       headCells[i].appendChild(resizer);
     }
-    handoffMockList.appendChild(head);
+    thead.appendChild(head);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    table.appendChild(tbody);
+    handoffMockList.appendChild(table);
     beds.forEach(function (bed, index) {
       var isActive = index === activeBed;
       var result = isActive
@@ -1511,11 +1529,13 @@
         tratamiento: demo.tratamiento || "SIN DATOS",
         planes: (result.plan || "").trim() || "SIN DATOS"
       };
-      var row = document.createElement("div");
+      var row = document.createElement("tr");
       row.className = "hm-row";
       row.setAttribute("data-search", bed.name + " " + patient);
+      var bedTd = document.createElement("td");
+      bedTd.className = "hm-bed";
       var bedCell = document.createElement("div");
-      bedCell.className = "hm-bed";
+      bedCell.className = "hm-bed-inner";
       var nameInput = document.createElement("input");
       nameInput.type = "text";
       nameInput.className = "hm-name-input";
@@ -1530,9 +1550,10 @@
         row.setAttribute("data-search", cleaned + " " + patient);
       });
       bedCell.appendChild(nameInput);
-      row.appendChild(bedCell);
+      bedTd.appendChild(bedCell);
+      row.appendChild(bedTd);
       ["afiliacion", "diagnosticos", "tratamiento", "planes"].forEach(function (key) {
-        var field = document.createElement("div");
+        var field = document.createElement("td");
         field.className = "hm-field";
         field.setAttribute("data-field", key);
         var label = document.createElement("div");
@@ -1548,7 +1569,7 @@
         field.appendChild(area);
         row.appendChild(field);
       });
-      handoffMockList.appendChild(row);
+      tbody.appendChild(row);
     });
     handoffMockEl.classList.remove("is-rotated");
     var fullBtn = $("handoffMockFull");
@@ -1758,6 +1779,34 @@
       }
     });
   }
+  var handoffBackBtn = $("handoffMockBack");
+  if (handoffBackBtn) handoffBackBtn.addEventListener("click", function () { closeHandoffMock(); });
+  var handoffMoreBtn = $("handoffMockMore");
+  var handoffActionsEl = document.querySelector(".handoff-mock-actions");
+  function closeHandoffMore() {
+    if (handoffActionsEl) handoffActionsEl.classList.remove("is-menu-open");
+    if (handoffMoreBtn) handoffMoreBtn.setAttribute("aria-expanded", "false");
+  }
+  if (handoffMoreBtn) {
+    handoffMoreBtn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      if (!handoffActionsEl) return;
+      var open = handoffActionsEl.classList.toggle("is-menu-open");
+      handoffMoreBtn.setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", function (event) {
+      if (!handoffActionsEl || !handoffActionsEl.classList.contains("is-menu-open")) return;
+      var menu = $("handoffMockMoreMenu");
+      if (menu && menu.contains(event.target)) return;
+      if (event.target === handoffMoreBtn) return;
+      closeHandoffMore();
+    });
+  }
+  ["handoffMockCopy", "handoffMockWa", "handoffMockNote"].forEach(function (id) {
+    var el = $(id);
+    if (el) el.addEventListener("click", closeHandoffMore);
+  });
+
   var handoffWordBtn = $("handoffMockWord");
   if (handoffWordBtn) {
     handoffWordBtn.addEventListener("click", function () {
