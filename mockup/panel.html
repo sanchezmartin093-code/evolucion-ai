@@ -164,6 +164,41 @@
 
   .evolucion-nav { display: none; }
 
+  .evolucion-topbar { display: contents; }
+
+  .evolucion-feedback { display: flex; flex-direction: column; gap: 6px; }
+  .evolucion-feedback:empty { display: none; }
+
+  .evolucion-mobile-context { display: none; }
+
+  .evolucion-empty-state {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 40px 18px;
+    text-align: center;
+  }
+  .evolucion-empty-title { font-size: 14px; font-weight: 700; color: var(--text-normal); }
+  .evolucion-empty-sub { max-width: 34ch; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+  .evolucion-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+  .evolucion-empty-actions button {
+    height: 42px;
+    padding: 0 16px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-normal);
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .evolucion-empty-actions button.mod-cta { background: var(--interactive-accent); border-color: var(--interactive-accent); color: var(--text-on-accent); }
+
+  .evolucion-saved:empty { display: none; }
+
   .evolucion-quickbar {
     display: flex;
     align-items: center;
@@ -1173,17 +1208,30 @@
 
   @media (max-width: 760px) {
     .ribbon { display: none; }
-    .obsidian-window { min-height: 100vh; display: flex; flex-direction: column; }
+    .obsidian-window { min-height: 100vh; display: flex; flex-direction: column; overflow: visible; }
     .win-body { flex: 1 1 auto; }
     .win-main { flex: 1 1 auto; }
     .evolucion-root { flex: 1 1 auto; }
-    .evolucion-shell { padding: 8px 8px 0; gap: 8px; min-height: calc(100vh - 38px); box-sizing: border-box; padding-bottom: 66px; }
+    .evolucion-shell { padding: 8px 8px 0; gap: 8px; min-height: calc(100vh - 38px); box-sizing: border-box; padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+    .evolucion-topbar {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: sticky;
+      top: 0;
+      z-index: 12;
+      margin: -8px -8px 0;
+      padding: 8px 8px 6px;
+      background: #1e1e1e;
+      border-bottom: 1px solid var(--background-modifier-border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    }
     .evolucion-beds { flex-wrap: nowrap; align-items: center; gap: 5px; }
-    .evolucion-beds-tabs { gap: 5px; padding-bottom: 2px; }
-    .evolucion-bed { height: 30px; gap: 5px; padding: 0 10px; font-size: 12px; }
-    .evolucion-icon-btn { height: 30px; min-width: 30px; padding: 0 8px; font-size: 12px; }
+    .evolucion-beds-tabs { gap: 5px; padding-bottom: 2px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+    .evolucion-bed { height: 38px; gap: 5px; padding: 0 12px; font-size: 13px; scroll-snap-align: start; }
+    .evolucion-icon-btn { height: 38px; min-width: 38px; padding: 0 10px; font-size: 13px; }
     .evolucion-key-banner { padding: 6px 8px; font-size: 12px; }
-    .evolucion-key-btn { height: 30px; padding: 0 10px; font-size: 12px; }
+    .evolucion-key-btn { height: 38px; padding: 0 12px; font-size: 12px; }
     .evolucion-stage { display: flex; gap: 5px; }
     .evolucion-stage-btn { height: 32px; padding: 0 6px; font-size: 12px; }
     .evolucion-toolbar { display: none; }
@@ -1193,30 +1241,54 @@
     .evolucion-patient-input { height: 38px; font-size: 16px; padding: 0 10px; }
     .evolucion-input { height: 150px; font-size: 16px; padding: 10px 12px; }
     .evolucion-status { font-size: 13px; }
-    .evolucion-stop-btn { height: 32px; padding: 0 10px; font-size: 12px; }
+    .evolucion-stop-btn { height: 38px; padding: 0 12px; font-size: 12.5px; }
     .evolucion-shell[data-stage="cargar"] .evolucion-output { display: none; }
     .evolucion-shell[data-stage="resultado"] .evolucion-input-wrap { display: none; }
     .evolucion-quickbar { display: none; }
+    .evolucion-mobile-context { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .evolucion-mobile-context-btn {
+      flex: 0 1 auto;
+      max-width: 100%;
+      min-width: 0;
+      height: 36px;
+      padding: 0 11px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: var(--background-secondary);
+      border: 1px solid var(--background-modifier-border);
+      border-radius: 999px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .evolucion-mobile-context-btn:last-child { flex: 1 1 auto; text-align: left; }
+    .evolucion-feedback:has(> :not(.evolucion-hidden):not(:empty)) {
+      padding: 6px 8px;
+      border: 1px solid var(--background-modifier-border);
+      border-radius: 8px;
+      background: var(--background-secondary);
+    }
     .evolucion-nav {
       display: flex;
       gap: 4px;
-      position: sticky;
-      top: 0;
-      z-index: 5;
-      padding: 3px 0 4px;
-      background: #1e1e1e;
+      position: static;
+      padding: 0;
+      background: transparent;
     }
     .evolucion-nav-btn {
       flex: 1 1 0;
       min-width: 0;
-      height: 32px;
+      height: 40px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 4px;
       padding: 0 4px;
       font-family: inherit;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--text-muted);
       background: var(--background-secondary);
@@ -1234,8 +1306,12 @@
     .evolucion-output { flex: 1 1 auto; min-height: 0; gap: 8px; }
     .evolucion-results { grid-template-columns: 1fr; gap: 10px; flex: 1 1 auto; }
     .evolucion-col { flex: 1 1 auto; padding: 10px; }
-    .evolucion-col-text { flex: 1 1 auto; height: auto; min-height: 46vh; font-size: 15px; line-height: 1.5; }
-    .evolucion-col-head .evolucion-copy { height: 32px; padding: 0 10px; font-size: 12px; }
+    .evolucion-col-text { flex: 1 1 auto; height: auto; min-height: 46vh; font-size: 16px; line-height: 1.5; }
+    .evolucion-col-head .evolucion-copy { display: none; }
+    .evolucion-shell.is-result-empty .evolucion-results,
+    .evolucion-shell.is-result-empty .evolucion-checklist,
+    .evolucion-shell.is-result-empty .evolucion-plain { display: none; }
+    .evolucion-shell.is-result-empty .evolucion-empty-state { display: flex; }
     .evolucion-shell[data-result-tab="diagnostico"] .evolucion-col:not([data-column="diagnostico"]),
     .evolucion-shell[data-result-tab="evolucion"] .evolucion-col:not([data-column="evolucion"]),
     .evolucion-shell[data-result-tab="plan"] .evolucion-col:not([data-column="plan"]),
@@ -1243,7 +1319,7 @@
     .evolucion-shell[data-result-tab="todo"] .evolucion-results,
     .evolucion-shell:not([data-result-tab="todo"]) .evolucion-checklist,
     .evolucion-shell:not([data-result-tab="todo"]) .evolucion-plain { display: none; }
-    .evolucion-review-chip { height: 32px; padding: 0 2px; font-size: 12px; }
+    .evolucion-review-chip { height: 38px; padding: 0 4px; font-size: 12.5px; }
     .evolucion-review-body { padding: 0 2px 6px 14px; }
     .evolucion-checklist-list { font-size: 12px; line-height: 1.45; }
     .evolucion-shell[data-result-tab="todo"] .evolucion-output { flex: 1 1 auto; }
@@ -1261,8 +1337,8 @@
     .evolucion-plain-sub { display: none; }
     .evolucion-plain-title { font-size: 12px; }
     .evolucion-plain-actions { width: auto; margin-left: auto; flex-wrap: nowrap; gap: 4px; }
-    .evolucion-plain-actions .evolucion-copy { flex: 0 0 auto; height: 32px; padding: 0 8px; font-size: 12px; }
-    .evolucion-plain-actions .evolucion-icon-action { width: 32px; min-width: 32px; padding: 0; }
+    .evolucion-plain-actions .evolucion-copy { flex: 0 0 auto; height: 38px; padding: 0 10px; font-size: 12.5px; }
+    .evolucion-plain-actions .evolucion-icon-action { width: 38px; min-width: 38px; padding: 0; }
     .evolucion-plain-copy-all { display: none; }
     .evolucion-plain-text {
       flex: 1 1 auto;
@@ -1274,7 +1350,7 @@
       border-radius: 0;
       background: transparent;
       padding: 2px 0 6px;
-      font-size: 15px;
+      font-size: 16px;
     }
     .evolucion-plain-text:focus { border: none; outline: none; }
     .export-all-bar { flex-wrap: wrap; row-gap: 6px; }
@@ -1296,22 +1372,24 @@
       align-items: center;
       gap: 5px;
       position: sticky;
-      top: 0;
-      z-index: 8;
-      order: -1;
-      margin: -8px -8px 0;
+      bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+      z-index: 11;
+      order: 0;
+      margin: auto -8px 0;
       padding: 6px 8px;
       background: #1e1e1e;
-      border-bottom: 1px solid var(--background-modifier-border);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+      border-top: 1px solid var(--background-modifier-border);
+      box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.22);
     }
-    .evolucion-bar-btn { height: 36px; padding: 0 6px; font-size: 13px; }
-    .evolucion-bar-btn.evolucion-stop-btn { height: 36px; padding: 0 10px; font-size: 12px; }
+    .evolucion-bar-btn { height: 42px; padding: 0 10px; font-size: 13.5px; }
+    .evolucion-bar-btn.evolucion-stop-btn { height: 42px; padding: 0 12px; font-size: 13px; }
+    .evolucion-bar-btn.evolucion-bar-handoff { margin-left: auto; }
     .mock-mobile-navbar { display: flex; }
     .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar { display: flex; }
     .evolucion-shell[data-stage="resultado"] .evolucion-bar-resultado { display: flex; }
     .evolucion-bar-btn.evolucion-hidden { display: none; }
     .plain-expand-text { font-size: 16px; }
+    .plain-expand-hint { font-size: 11px; }
     .export-all-text { height: 380px; font-size: 12.5px; }
     .mock-card-actions button { height: 42px; padding: 0 14px; font-size: 13px; }
     .mock-card-actions button.mod-warning { height: 42px; padding: 0 14px; font-size: 13px; }
@@ -1486,6 +1564,21 @@
   .hm-name-input:focus { background: var(--background-primary); border-color: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
   .hm-field { vertical-align: top; min-width: 0; padding: 3px 4px; border-right: 1px solid #3c3c3c; border-bottom: 1px solid #3c3c3c; }
   .hm-label { display: none; margin-bottom: 3px; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+  .hm-reg-row {
+    align-self: flex-start;
+    height: 20px;
+    padding: 0 6px;
+    font-family: inherit;
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid #454545;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .hm-reg-row:hover { color: var(--text-normal); background: #333333; }
   .hm-cell {
     display: block;
     width: 100%;
@@ -1513,7 +1606,7 @@
     position: fixed;
     top: 0;
     left: 0;
-    width: 100dvh;
+    width: max(100dvh, 100vh);
     height: 100vw;
     max-height: none;
     border: none;
@@ -1548,31 +1641,31 @@
       gap: 5px;
       box-shadow: none;
     }
-    .handoff-mock-title { font-size: 13px; }
-    .handoff-mock-close { width: 32px; height: 32px; }
+    .handoff-mock-title { display: none; }
     .handoff-mock-head { align-items: center; }
     .handoff-mock-headactions { flex-wrap: nowrap; }
-    .handoff-mock-actions { gap: 4px; width: 100%; }
-    .handoff-mock-filter { flex: 1 1 80px; min-width: 80px; height: 30px; font-size: 12px; }
-    .handoff-mock-more { display: none; position: absolute; top: calc(100% + 5px); right: 0; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 178px; padding: 6px; background: var(--background-secondary); border: 1px solid #454545; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); }
+    .handoff-mock-actions { gap: 5px; width: 100%; }
+    .handoff-mock-filter { flex: 1 1 80px; min-width: 80px; height: 38px; font-size: 16px; padding: 0 10px; }
+    .handoff-mock-more { display: none; position: absolute; top: calc(100% + 5px); right: 0; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 190px; padding: 6px; background: var(--background-secondary); border: 1px solid #454545; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); }
     .handoff-mock-actions.is-menu-open .handoff-mock-more { display: flex; }
-    .handoff-mock-morebtn { display: inline-flex !important; min-width: 32px; font-size: 17px !important; line-height: 1; }
-    .handoff-mock-more .handoff-mock-btn { width: 100%; justify-content: flex-start; height: 34px; padding: 0 10px; font-size: 12px; }
-    .handoff-mock-more .handoff-mock-fontselect { width: 100%; height: 32px; font-size: 12px; }
-    .handoff-mock-btn { height: 29px; padding: 0 7px; font-size: 10.5px; }
-    .handoff-mock-btn.handoff-mock-iconbtn { width: 29px; padding: 0; font-size: 14px; }
-    .handoff-mock-headactions .handoff-mock-btn { height: 27px; padding: 0 7px; font-size: 10px; }
-    .handoff-mock-headactions .handoff-mock-close { width: 30px; height: 30px; padding: 0; }
-    .hm-th { padding: 4px 2px; font-size: 7.5px; letter-spacing: 0; line-height: 1.15; text-align: center; }
-    .hm-th:first-child { text-align: left; padding-left: 4px; }
-    .hm-bed { padding: 5px 3px; }
-    .hm-bed-inner { gap: 2px; }
-    .hm-name-input { font-size: 11.5px; padding: 1px 2px; text-align: left; }
-    .hm-field { padding: 2px 1px; }
+    .handoff-mock-morebtn { display: inline-flex !important; min-width: 38px; height: 38px; font-size: 18px !important; line-height: 1; }
+    .handoff-mock-more .handoff-mock-btn { width: 100%; justify-content: flex-start; height: 42px; padding: 0 12px; font-size: 13px; }
+    .handoff-mock-more .handoff-mock-fontselect { width: 100%; height: 40px; font-size: 14px; }
+    .handoff-mock-btn { height: 38px; padding: 0 10px; font-size: 12.5px; }
+    .handoff-mock-btn.handoff-mock-iconbtn { width: 38px; padding: 0; font-size: 17px; }
+    .handoff-mock-headactions .handoff-mock-btn { height: 38px; padding: 0 10px; font-size: 12px; }
+    .handoff-mock-chip { height: 19px; padding: 0 7px; font-size: 10px; }
+    .hm-th { padding: 6px 4px; font-size: 10.5px; letter-spacing: 0.01em; line-height: 1.2; text-align: left; }
+    .hm-th:first-child { text-align: left; padding-left: 5px; }
+    .hm-bed { padding: 5px 4px; }
+    .hm-bed-inner { gap: 3px; }
+    .hm-name-input { font-size: 12.5px; padding: 3px 2px; text-align: left; }
+    .hm-reg-row { height: 26px; padding: 0 6px; font-size: 10px; }
+    .hm-field { padding: 3px 2px; }
     .hm-label { display: none; }
-    .hm-cell { line-height: 1.32; padding: 3px 2px; min-height: 30px; border: none; }
+    .hm-cell { line-height: 1.36; padding: 4px 3px; min-height: 36px; border: none; }
     .hm-resizer { width: 22px; right: -11px; }
-    .handoff-mock-fontselect { height: 29px; font-size: 12px; }
+    .handoff-mock-fontselect { height: 38px; font-size: 14px; }
   }
 </style>
 </head>
@@ -1613,27 +1706,36 @@
             <button type="button" class="evolucion-key-btn" id="keyBtn">Configurar API key</button>
           </div>
 
-          <div class="evolucion-beds" id="bedsBar">
-            <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
-            <div class="evolucion-beds-actions">
-              <button type="button" class="evolucion-icon-btn evolucion-bed-menu-btn" id="bedMenuBtn" title="Menú de la cama: plantilla, renombrar, mover, nuevo día, limpiar, borrar" aria-label="Menú de la cama">Cama ▾</button>
-              <button type="button" class="evolucion-icon-btn evolucion-round-btn" id="roundMenuBtn" title="Menú de la ronda: plantilla, modelo, procesar pendientes, exportar, límites, ajustes" aria-label="Menú de la ronda">Ronda ▾</button>
+          <div class="evolucion-topbar">
+            <div class="evolucion-beds" id="bedsBar">
+              <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
+              <div class="evolucion-beds-actions">
+                <button type="button" class="evolucion-icon-btn evolucion-bed-menu-btn" id="bedMenuBtn" title="Menú de la cama: plantilla, renombrar, mover, nuevo día, limpiar, borrar" aria-label="Menú de la cama">Cama ▾</button>
+                <button type="button" class="evolucion-icon-btn evolucion-round-btn" id="roundMenuBtn" title="Menú de la ronda: plantilla, modelo, procesar pendientes, exportar, límites, ajustes" aria-label="Menú de la ronda">Ronda ▾</button>
+              </div>
+            </div>
+            <div class="evolucion-quickbar">
+              <button type="button" class="evolucion-quick-btn" id="quickModel" title="Cambiar modelo de IA">Modelo: gemini-2.5-flash ▾</button>
+              <button type="button" class="evolucion-quick-btn" id="quickTemplate" title="Cambiar plantilla clínica">Plantilla: Clínica Médica — Formato Martín ▾</button>
+              <button type="button" class="evolucion-quick-btn" id="quickHandoff" title="Abrir la entrega de guardia (resumen de todas las camas)">Entrega de guardia ↗</button>
+              <span class="evolucion-quick-meta">Hoy: 3.418 tokens</span>
+            </div>
+            <div class="evolucion-nav" role="tablist" aria-label="Navegación de Evolución AI">
+              <button type="button" class="evolucion-nav-btn is-active" data-nav="entrada" role="tab" title="Carga de datos: pegar notas y fotos" aria-label="Carga de datos: pegar notas y fotos"><span class="evolucion-nav-label">Datos</span></button>
+              <button type="button" class="evolucion-nav-btn" data-nav="diagnostico" role="tab" title="Diagnóstico" aria-label="Diagnóstico" aria-selected="false"><span class="evolucion-nav-label">DX</span><span class="evolucion-tab-dot"></span></button>
+              <button type="button" class="evolucion-nav-btn" data-nav="evolucion" role="tab" title="Evolución" aria-label="Evolución" aria-selected="false"><span class="evolucion-nav-label">EVO</span><span class="evolucion-tab-dot"></span></button>
+              <button type="button" class="evolucion-nav-btn" data-nav="plan" role="tab" title="Plan" aria-label="Plan" aria-selected="false"><span class="evolucion-nav-label">PLAN</span><span class="evolucion-tab-dot"></span></button>
+              <button type="button" class="evolucion-nav-btn" data-nav="todo" role="tab" title="Para revisar y texto plano" aria-label="Para revisar y texto plano" aria-selected="false"><span class="evolucion-nav-label">Enviar</span><span class="evolucion-tab-dot"></span></button>
             </div>
           </div>
 
-          <div class="evolucion-quickbar">
-            <button type="button" class="evolucion-quick-btn" id="quickModel" title="Cambiar modelo de IA">Modelo: gemini-2.5-flash ▾</button>
-            <button type="button" class="evolucion-quick-btn" id="quickTemplate" title="Cambiar plantilla clínica">Plantilla: Clínica Médica — Formato Martín ▾</button>
-            <button type="button" class="evolucion-quick-btn" id="quickHandoff" title="Abrir la entrega de guardia (resumen de todas las camas)">Entrega de guardia ↗</button>
-            <span class="evolucion-quick-meta">Hoy: 3.418 tokens</span>
-          </div>
-
-          <div class="evolucion-nav" role="tablist" aria-label="Navegación de Evolución AI">
-            <button type="button" class="evolucion-nav-btn is-active" data-nav="entrada" role="tab" title="Carga de datos: pegar notas y fotos" aria-label="Carga de datos: pegar notas y fotos"><span class="evolucion-nav-label">Datos</span></button>
-            <button type="button" class="evolucion-nav-btn" data-nav="diagnostico" role="tab" title="Diagnóstico" aria-label="Diagnóstico" aria-selected="false"><span class="evolucion-nav-label">DX</span><span class="evolucion-tab-dot"></span></button>
-            <button type="button" class="evolucion-nav-btn" data-nav="evolucion" role="tab" title="Evolución" aria-label="Evolución" aria-selected="false"><span class="evolucion-nav-label">EVO</span><span class="evolucion-tab-dot"></span></button>
-            <button type="button" class="evolucion-nav-btn" data-nav="plan" role="tab" title="Plan" aria-label="Plan" aria-selected="false"><span class="evolucion-nav-label">PLAN</span><span class="evolucion-tab-dot"></span></button>
-            <button type="button" class="evolucion-nav-btn" data-nav="todo" role="tab" title="Para revisar y texto plano" aria-label="Para revisar y texto plano" aria-selected="false"><span class="evolucion-nav-label">Enviar</span><span class="evolucion-tab-dot"></span></button>
+          <div class="evolucion-feedback">
+            <div class="evolucion-status" id="status"></div>
+            <div class="evolucion-progress evolucion-hidden" id="progress"><div class="evolucion-progress-bar" id="progressBar"></div></div>
+            <button type="button" class="evolucion-stop-btn evolucion-hidden" id="stopInline" title="Detener la cola al terminar la cama actual">Detener</button>
+            <div class="evolucion-saved" id="saved">
+              <a href="#" id="savedLink">Nota guardada: Evoluciones/26-12-30 PÉREZ, JUAN.md</a>
+            </div>
           </div>
 
           <div class="evolucion-input-wrap">
@@ -1644,6 +1746,10 @@
             <div class="evolucion-patient">
               <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
               <input id="patientInput" class="evolucion-patient-input" type="text" spellcheck="false" placeholder="Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" aria-label="Paciente, cama o servicio" />
+            </div>
+            <div class="evolucion-mobile-context">
+              <button type="button" class="evolucion-mobile-context-btn" id="mobileModelBtn" title="Cambiar modelo de IA">gemini-2.5-flash ▾</button>
+              <button type="button" class="evolucion-mobile-context-btn" id="mobileTemplateBtn" title="Cambiar plantilla clínica">Plantilla: Clínica Médica — Formato Martín ▾</button>
             </div>
             <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas"></textarea>
 
@@ -1727,15 +1833,17 @@
             </div>
           </div>
 
-          <div class="evolucion-status" id="status"></div>
-          <div class="evolucion-progress evolucion-hidden" id="progress"><div class="evolucion-progress-bar" id="progressBar"></div></div>
-          <button type="button" class="evolucion-stop-btn evolucion-hidden" id="stopInline" title="Detener la cola al terminar la cama actual">Detener</button>
-          <div class="evolucion-saved" id="saved">
-            <a href="#" id="savedLink">Nota guardada: Evoluciones/26-12-30 PÉREZ, JUAN.md</a>
-          </div>
         </div>
 
         <div class="evolucion-output" id="output">
+          <div class="evolucion-empty-state" id="emptyState">
+            <div class="evolucion-empty-title">Todavía no procesaste esta cama</div>
+            <div class="evolucion-empty-sub">Cargá el texto o las fotos y tocá Procesar; o volvé a Datos para completarlos.</div>
+            <div class="evolucion-empty-actions">
+              <button type="button" class="mod-cta" id="emptyProcess">Procesar ahora</button>
+              <button type="button" id="emptyData">Ir a Datos</button>
+            </div>
+          </div>
           <div class="evolucion-results">
           <div class="evolucion-col" data-column="diagnostico">
             <div class="evolucion-col-head">
@@ -1850,14 +1958,14 @@
     <div class="plain-expand-backdrop" data-close-plain></div>
     <div class="plain-expand-card" role="dialog" aria-modal="true" aria-label="Texto plano completo">
       <div class="plain-expand-bar">
-        <div class="plain-expand-title">TEXTO PLANO PARA ENVIAR — VISTA COMPLETA</div>
+        <div class="plain-expand-title">TEXTO PLANO EDITABLE — VISTA COMPLETA</div>
         <div class="plain-expand-actions">
           <button type="button" class="evolucion-copy" id="plainExpandCopy">Copiar todo</button>
           <button type="button" class="lightbox-close" data-close-plain aria-label="Cerrar">×</button>
         </div>
       </div>
-      <textarea id="plainExpandText" class="plain-expand-text" readonly spellcheck="false" aria-label="Texto plano completo"></textarea>
-      <div class="plain-expand-hint">Editable en las columnas · Esc para cerrar</div>
+      <textarea id="plainExpandText" class="plain-expand-text" spellcheck="false" aria-label="Texto plano completo editable"></textarea>
+      <div class="plain-expand-hint">Podés editar acá: se sincroniza con las columnas · Esc para cerrar</div>
     </div>
   </div>
 
@@ -1897,7 +2005,6 @@
         <button type="button" class="handoff-mock-btn handoff-mock-back" id="handoffMockBack" title="Volver a Evolución AI para seguir editando" aria-label="Volver a Evolución AI">← Volver</button>
         <button type="button" class="handoff-mock-btn handoff-mock-iconbtn" id="handoffMockRefresh" title="Actualizar camas" aria-label="Actualizar camas">↻</button>
         <button type="button" class="handoff-mock-btn" id="handoffMockFull" title="Ver la hoja en horizontal (pantalla completa)">Ampliar</button>
-        <button type="button" class="lightbox-close handoff-mock-close" data-close-handoff aria-label="Cerrar">×</button>
       </div>
     </div>
     <div class="handoff-mock-actions">
@@ -1906,6 +2013,7 @@
       <button type="button" class="handoff-mock-btn handoff-mock-word" id="handoffMockWord" title="Exportar a Word (.doc): A4 horizontal, márgenes estrechos, una hoja">Word</button>
       <button type="button" class="handoff-mock-btn handoff-mock-morebtn" id="handoffMockMore" title="Más acciones" aria-label="Más acciones" aria-haspopup="true" aria-expanded="false">⋯</button>
       <div class="handoff-mock-more" id="handoffMockMoreMenu">
+        <button type="button" class="handoff-mock-btn handoff-mock-regen" id="handoffMockRegen" title="Volver a generar con IA todas las camas, incluso las que ya están al día">Regenerar todas</button>
         <button type="button" class="handoff-mock-btn" id="handoffMockCopy">Copiar</button>
         <button type="button" class="handoff-mock-btn" id="handoffMockWa">WhatsApp</button>
         <button type="button" class="handoff-mock-btn" id="handoffMockNote">Nota</button>
@@ -1923,8 +2031,8 @@
   <div class="mock-nav-fab">+</div>
 </div>
 
-<p class="mock-caption">Mockup interactivo móvil-first · En móvil: barra única <b>Datos · DX · EVO · PLAN · Enviar</b>, revisión colapsable, barra de acciones arriba (lejos de la navbar de Obsidian simulada abajo), **Entrega de guardia** con tabla alineada, **← Volver** y menú **⋯** y menús <b>⋯</b> / <b>Ronda ⋯</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
+<p class="mock-caption">Mockup interactivo móvil-first · En móvil: bloque superior fijo <b>Camas + Datos · DX · EVO · PLAN · Enviar</b>, acciones al pie sobre la navbar de Obsidian simulada, <b>Entrega de guardia</b> a pantalla completa con tabla alineada, <b>← Volver</b>, menú <b>⋯</b> (incluye <b>Regenerar todas</b>), y menús <b>⋯</b> / <b>Ronda ▾</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script src="app.js?v=0.7.9"></script>
+<script src="app.js?v=0.8.0"></script>
 </body>
 </html>

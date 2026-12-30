@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Entrega de guardia — styles.css real (fixture E2E)</title>
+<link rel="stylesheet" href="../styles.css" />
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-interface: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-text: var(--font-interface);
+    --font-semibold: 600;
+    --font-ui-smaller: 11px;
+    --font-ui-small: 12px;
+    --font-ui-medium: 14px;
+    --font-text-size: 13px;
+    --radius-s: 5px;
+    --radius-m: 8px;
+    --color-green: #4caf7d;
+    --interactive-accent-hover: #8f7ff5;
+    --text-accent: #a68af9;
+    --background-primary: #1e1e1e;
+    --background-secondary: #262626;
+    --background-modifier-border: #363636;
+    --background-modifier-hover: #333333;
+    --text-normal: #dadada;
+    --text-muted: #9b9b9b;
+    --text-faint: #707070;
+    --text-error: #fb464c;
+    --text-warning: #e0ac00;
+    --interactive-accent: #7f6df2;
+    --text-on-accent: #ffffff;
+    background: var(--background-primary);
+    color: var(--text-normal);
+  }
+  .view-content { height: 100vh; overflow-y: auto; position: relative; box-sizing: border-box; }
+  body.is-mobile { --navbar-height: 56px; --navbar-bottom-offset: 10px; }
+  .mock-obsidian-navbar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: var(--navbar-bottom-offset, 10px);
+    height: var(--navbar-height, 56px);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-normal) 18%, var(--background-primary));
+    border: 1px solid var(--background-modifier-border);
+    pointer-events: none;
+    z-index: 50;
+  }
+</style>
+</head>
+<body class="is-mobile">
+<div class="view-content" id="view">
+  <div class="evolucion-root evolucion-handoff-root" id="root">
+    <div class="evolucion-handoff-shell" id="shell">
+      <div class="evolucion-handoff-bar">
+        <div class="evolucion-handoff-head">
+          <div class="evolucion-handoff-titles">
+            <div class="evolucion-handoff-title" id="title">ENTREGA DE GUARDIA</div>
+            <div class="evolucion-handoff-subrow"><div class="evolucion-handoff-date">HOY 30/12/2026</div><div class="evolucion-handoff-summary"><span class="evolucion-handoff-chip">3 CAMAS</span></div></div>
+          </div>
+          <div class="evolucion-handoff-headactions">
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-back" id="back">Volver</button>
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-iconbtn evolucion-handoff-refresh" id="refresh">↻</button>
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-fullscreen-btn" id="full">Ampliar</button>
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-rotate-btn evolucion-hidden" id="rotate">Girar</button>
+          </div>
+        </div>
+        <div class="evolucion-handoff-actions">
+          <input class="evolucion-handoff-filter" id="filter" type="search" placeholder="Buscar…" />
+          <button type="button" class="evolucion-handoff-btn mod-cta" id="gen">Generar</button>
+          <div class="evolucion-handoff-more" id="more">
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-regen" id="regen">Regenerar todas</button>
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-copy">Copiar</button>
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-wa">WhatsApp</button>
+            <button type="button" class="evolucion-handoff-btn evolucion-handoff-note">Nota</button>
+            <select class="evolucion-handoff-fontselect"><option>11</option></select>
+          </div>
+          <button type="button" class="evolucion-handoff-btn evolucion-handoff-word">Word</button>
+          <button type="button" class="evolucion-handoff-btn evolucion-handoff-morebtn" id="morebtn">⋯</button>
+        </div>
+      </div>
+      <div class="evolucion-handoff-scroll" id="scroll">
+        <table class="evolucion-handoff-table" id="table">
+          <colgroup><col style="width:64px"><col style="width:116px"><col style="width:116px"><col style="width:116px"><col></colgroup>
+          <thead><tr class="evolucion-handoff-row evolucion-handoff-headrow"><th class="evolucion-handoff-th evolucion-handoff-th-bed">Cama</th><th class="evolucion-handoff-th">Datos de afiliación</th><th class="evolucion-handoff-th">Diagnósticos</th><th class="evolucion-handoff-th">Tratamiento</th><th class="evolucion-handoff-th">Planes</th></tr></thead>
+          <tbody><tr class="evolucion-handoff-row"><td class="evolucion-handoff-bedcell"><div class="evolucion-handoff-bedcell-inner"><input class="evolucion-handoff-bed-input" value="C1" /><button type="button" class="evolucion-handoff-regen-row">↻ Regenerar</button></div></td><td class="evolucion-handoff-field"><textarea class="evolucion-handoff-cell">PÉREZ, JUAN</textarea></td><td class="evolucion-handoff-field"><textarea class="evolucion-handoff-cell">- INFARTO</textarea></td><td class="evolucion-handoff-field"><textarea class="evolucion-handoff-cell">- ASPIRINA</textarea></td><td class="evolucion-handoff-field"><textarea class="evolucion-handoff-cell">- ALTA</textarea></td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="mock-obsidian-navbar" id="navbar"></div>
+</body>
+</html>

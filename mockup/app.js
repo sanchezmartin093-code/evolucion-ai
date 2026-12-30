@@ -265,10 +265,21 @@
     });
   }
 
+  function updateEmptyState() {
+    if (!shell) return;
+    var result = {
+      diagnostico: areaOf("diagnostico").value,
+      evolucion: areaOf("evolucion").value,
+      plan: areaOf("plan").value
+    };
+    shell.classList.toggle("is-result-empty", stage === "resultado" && !hasColumns(result));
+  }
+
   function setStage(next) {
     stage = next;
     shell.setAttribute("data-stage", next);
     syncNav();
+    updateEmptyState();
   }
 
   function setResultTab(tab) {
@@ -386,6 +397,7 @@
     updateChecklist();
     updateBarShorten();
     updateActiveChip();
+    updateEmptyState();
   }
 
   function computeChecklist() {
@@ -753,6 +765,7 @@
     if (bed.saved) savedLinkEl.textContent = "Nota guardada: " + bed.saved;
     statusEl.textContent = "";
     updateActiveChip();
+    updateEmptyState();
   }
 
   function selectBed(index) {
@@ -935,11 +948,11 @@
 
   /* ---------- Estado ocupado / progreso ---------- */
 
-  var busyButtons = [processBtn, processAllBtn, shortenBtn, pasteBtn, attachBtn, exportAllBtn, barPaste, barAttach, barProcess, barShorten, barCopy, barShare];
+  var busyButtons = [processBtn, processAllBtn, shortenBtn, pasteBtn, attachBtn, exportAllBtn, barPaste, barAttach, barProcess, barShorten, barCopy, barShare, $("barHandoff"), $("handoffBtn"), $("quickHandoff")];
 
   function setBusy(value) {
     busy = value;
-    busyButtons.forEach(function (btn) { btn.disabled = value; });
+    busyButtons.forEach(function (btn) { if (btn) btn.disabled = value; });
     bedsBar.classList.toggle("is-busy", value);
     processBtn.textContent = value ? "Procesando…" : "Procesar";
     barProcess.textContent = value ? "Procesando…" : "Procesar";
@@ -1237,7 +1250,8 @@
     if (!handoffMockList) return;
     var query = stripAccents((handoffMockFilter && handoffMockFilter.value || "").trim().toLowerCase());
     handoffMockList.querySelectorAll(".hm-row").forEach(function (row) {
-      var haystack = stripAccents((row.getAttribute("data-search") || "").toLowerCase());
+      var edited = Array.prototype.map.call(row.querySelectorAll("textarea, input"), function (el) { return el.value; }).join(" ");
+      var haystack = stripAccents(((row.getAttribute("data-search") || "") + " " + edited).toLowerCase());
       row.classList.toggle("is-hidden", !!query && haystack.indexOf(query) === -1);
     });
   }
@@ -1268,8 +1282,8 @@
     var scroller = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
     var avail = scroller && scroller.clientWidth > 0 ? scroller.clientWidth - 2 : 396;
     var compact = avail <= 640;
-    var cama = compact ? 44 : 100;
-    var minOther = compact ? 58 : 90;
+    var cama = compact ? 64 : 100;
+    var minOther = compact ? 116 : 90;
     var each = Math.max(minOther, Math.floor((avail - cama) / 4));
     return [cama, each, each, each];
   }
@@ -1284,7 +1298,10 @@
     });
     var table = handoffMockList ? handoffMockList.querySelector(".hm-table") : null;
     if (table) {
-      table.style.minWidth = Math.round(w[0] + w[1] + w[2] + w[3] + 70) + "px";
+      var scroller = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
+      var compact = scroller && scroller.clientWidth > 0 && scroller.clientWidth <= 640;
+      var minLast = widths ? (compact ? 116 : 70) : Math.max(70, w[3]);
+      table.style.minWidth = Math.round(w[0] + w[1] + w[2] + w[3] + minLast) + "px";
     }
   }
 
@@ -1301,11 +1318,13 @@
       try { handle.setPointerCapture(event.pointerId); } catch (e) { /* ignore */ }
       var base = (hmColWidths || autoHmColumns()).slice();
       var startX = event.clientX;
+      var startY = event.clientY;
       var startWidth = base[index];
       var min = index === 0 ? 34 : 58;
       function move(ev) {
         var next = base.slice();
-        next[index] = Math.max(min, Math.round(startWidth + (ev.clientX - startX)));
+        var delta = handoffMockEl && handoffMockEl.classList.contains("is-rotated") ? ev.clientY - startY : ev.clientX - startX;
+        next[index] = Math.max(min, Math.round(startWidth + delta));
         hmCustomCols = true;
         applyHmColumns(next);
         fitHandoffCells();
@@ -1550,6 +1569,16 @@
         row.setAttribute("data-search", cleaned + " " + patient);
       });
       bedCell.appendChild(nameInput);
+      var regenRow = document.createElement("button");
+      regenRow.type = "button";
+      regenRow.className = "hm-reg-row";
+      regenRow.textContent = "↻ Regenerar";
+      regenRow.title = "Regenerar esta cama con IA: " + bed.name;
+      regenRow.setAttribute("aria-label", "Regenerar " + bed.name + " con IA");
+      regenRow.addEventListener("click", function () {
+        showToast("Cama regenerada (demo): " + bed.name + ".");
+      });
+      bedCell.appendChild(regenRow);
       bedTd.appendChild(bedCell);
       row.appendChild(bedTd);
       ["afiliacion", "diagnosticos", "tratamiento", "planes"].forEach(function (key) {
@@ -1738,6 +1767,13 @@
       var rows = collectHandoffMockRows();
       if (!rows.length) { showToast("No hay camas para compartir."); return; }
       var text = whatsAppDashes(buildHandoffMockPlain());
+      if (text.length > 1900) {
+        if (typeof navigator.share === "function") { shareText(text, "Entrega de guardia"); return; }
+        copyViaClipboard(text, function () {
+          showToast("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp.");
+        });
+        return;
+      }
       window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
       showToast("Abriendo WhatsApp con la entrega (guiones en vez de viñetas)…");
     });
@@ -1785,10 +1821,17 @@
       closeHandoffMore();
     });
   }
-  ["handoffMockCopy", "handoffMockWa", "handoffMockNote"].forEach(function (id) {
+  ["handoffMockCopy", "handoffMockWa", "handoffMockNote", "handoffMockRegen"].forEach(function (id) {
     var el = $(id);
     if (el) el.addEventListener("click", closeHandoffMore);
   });
+  var handoffRegenBtn = $("handoffMockRegen");
+  if (handoffRegenBtn) {
+    handoffRegenBtn.addEventListener("click", function () {
+      openHandoffMock();
+      showToast("Entrega regenerada (demo): 3 camas.");
+    });
+  }
 
   var handoffWordBtn = $("handoffMockWord");
   if (handoffWordBtn) {
@@ -1838,20 +1881,24 @@
   var quickTemplateBtn = $("quickTemplate");
   var quickHandoffBtn = $("quickHandoff");
   var handoffToolbarBtn = $("handoffBtn");
-  if (quickModelBtn) {
-    quickModelBtn.addEventListener("click", function () {
-      mockModelIndex = (mockModelIndex + 1) % MOCK_MODELS.length;
-      quickModelBtn.textContent = "Modelo: " + MOCK_MODELS[mockModelIndex] + " ▾";
-      showToast("Modelo cambiado a " + MOCK_MODELS[mockModelIndex] + " (en el plugin abre el menú de modelos).");
-    });
+  var mobileModelBtn = $("mobileModelBtn");
+  var mobileTemplateBtn = $("mobileTemplateBtn");
+  function cycleModel() {
+    mockModelIndex = (mockModelIndex + 1) % MOCK_MODELS.length;
+    if (quickModelBtn) quickModelBtn.textContent = "Modelo: " + MOCK_MODELS[mockModelIndex] + " ▾";
+    if (mobileModelBtn) mobileModelBtn.textContent = MOCK_MODELS[mockModelIndex] + " ▾";
+    showToast("Modelo cambiado a " + MOCK_MODELS[mockModelIndex] + " (en el plugin abre el menú de modelos).");
   }
-  if (quickTemplateBtn) {
-    quickTemplateBtn.addEventListener("click", function () {
-      mockTemplateIndex = (mockTemplateIndex + 1) % MOCK_TEMPLATES.length;
-      quickTemplateBtn.textContent = "Plantilla: " + MOCK_TEMPLATES[mockTemplateIndex] + " ▾";
-      showToast("Plantilla cambiada a " + MOCK_TEMPLATES[mockTemplateIndex] + " (en el plugin abre el menú de plantillas).");
-    });
+  function cycleTemplate() {
+    mockTemplateIndex = (mockTemplateIndex + 1) % MOCK_TEMPLATES.length;
+    if (quickTemplateBtn) quickTemplateBtn.textContent = "Plantilla: " + MOCK_TEMPLATES[mockTemplateIndex] + " ▾";
+    if (mobileTemplateBtn) mobileTemplateBtn.textContent = "Plantilla: " + MOCK_TEMPLATES[mockTemplateIndex] + " ▾";
+    showToast("Plantilla cambiada a " + MOCK_TEMPLATES[mockTemplateIndex] + " (en el plugin abre el menú de plantillas).");
   }
+  if (quickModelBtn) quickModelBtn.addEventListener("click", cycleModel);
+  if (mobileModelBtn) mobileModelBtn.addEventListener("click", cycleModel);
+  if (quickTemplateBtn) quickTemplateBtn.addEventListener("click", cycleTemplate);
+  if (mobileTemplateBtn) mobileTemplateBtn.addEventListener("click", cycleTemplate);
   if (quickHandoffBtn) quickHandoffBtn.addEventListener("click", openHandoffMock);
   if (handoffToolbarBtn) handoffToolbarBtn.addEventListener("click", openHandoffMock);
   $("exportAllCopy").addEventListener("click", function () {
@@ -1865,7 +1912,15 @@
   $("exportAllWhatsApp").addEventListener("click", function () {
     var text = exportAllTextEl.value.trim();
     if (!text) { showToast("No hay evoluciones procesadas para exportar."); return; }
-    window.open("https://wa.me/?text=" + encodeURIComponent(whatsAppDashes(text)), "_blank");
+    var dashed = whatsAppDashes(text);
+    if (dashed.length > 1900) {
+      if (typeof navigator.share === "function") { shareText(dashed, "Evoluciones"); return; }
+      copyViaClipboard(dashed, function () {
+        showToast("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp.");
+      });
+      return;
+    }
+    window.open("https://wa.me/?text=" + encodeURIComponent(dashed), "_blank");
     showToast("Abriendo WhatsApp con todas las camas (guiones en vez de viñetas)…");
   });
   $("exportAllShare").addEventListener("click", function () {
@@ -1882,6 +1937,11 @@
   sharePlainBtn.addEventListener("click", sharePlain);
   barShare.addEventListener("click", sharePlain);
   $("expandPlain").addEventListener("click", openPlainExpand);
+  plainExpandTextEl.addEventListener("input", function () {
+    plainEl.value = plainExpandTextEl.value;
+    syncPlainFromText();
+    updatePlainText();
+  });
   plainExpandEl.querySelectorAll("[data-close-plain]").forEach(function (el) {
     el.addEventListener("click", closePlainExpand);
   });
@@ -1931,13 +1991,21 @@
     var raw = buildPlainText().trim();
     if (!raw) { showToast("No hay texto para enviar todavía."); return; }
     var text = whatsAppDashes(raw);
-    if (typeof navigator.share === "function") { shareText(text, shareTitle()); return; }
-    showToast("En Obsidian abriría WhatsApp con " + bedChip(beds[activeBed]) + " y guiones en vez de viñetas.");
+    if (text.length > 1900) {
+      if (typeof navigator.share === "function") { shareText(text, shareTitle()); return; }
+      copyViaClipboard(text, function () {
+        showToast("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp.");
+      });
+      return;
+    }
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+    showToast("Abriendo WhatsApp con " + bedChip(beds[activeBed]) + " (guiones en vez de viñetas)…");
   });
   mailBtn.addEventListener("click", function () {
-    if (!buildPlainText().trim()) { showToast("No hay texto para enviar todavía."); return; }
-    if (typeof navigator.share === "function") { sharePlain(); return; }
-    showToast("En Obsidian abriría el correo con asunto " + bedChip(beds[activeBed]) + " y el texto listo.");
+    var raw = buildPlainText().trim();
+    if (!raw) { showToast("No hay texto para enviar todavía."); return; }
+    window.open("mailto:?subject=" + encodeURIComponent(shareTitle()) + "&body=" + encodeURIComponent(raw), "_blank");
+    showToast("Abriendo el correo con asunto " + shareTitle() + "…");
   });
 
   thumbsEl.addEventListener("click", function (event) {
@@ -1947,6 +2015,7 @@
     if (removeBtn) {
       var card = removeBtn.closest(".evolucion-thumb");
       if (card) card.remove();
+      updateAttachLabel();
       updateActiveChip();
       showToast("Imagen quitada.");
       return;
@@ -2016,12 +2085,23 @@
     if (!mockMenu.hidden) closeMenu();
   });
 
+  function updateAttachLabel() {
+    var count = thumbsEl ? thumbsEl.querySelectorAll(".evolucion-thumb").length : 0;
+    if (barAttach) barAttach.textContent = count ? "Fotos · " + count : "Fotos";
+    if (attachBtn) attachBtn.textContent = count ? "Adjuntar fotos · " + count : "Adjuntar fotos";
+  }
+  var emptyProcessBtn = $("emptyProcess");
+  var emptyDataBtn = $("emptyData");
+  if (emptyProcessBtn) emptyProcessBtn.addEventListener("click", processActive);
+  if (emptyDataBtn) emptyDataBtn.addEventListener("click", function () { setStage("cargar"); });
+
   /* ---------- Inicio ---------- */
 
   applyShareVisibility();
   syncLimitControls();
   renderBeds();
   loadBedToDom();
+  updateAttachLabel();
   setStage("cargar");
   setResultTab("evolucion");
   setQueueVisible(false);

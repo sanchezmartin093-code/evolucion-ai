@@ -5,6 +5,17 @@
   height: 100%;
 }
 
+.evolucion-root.is-handoff-expanded {
+  container-type: normal;
+}
+
+body.is-mobile .evolucion-native-action,
+body.is-phone .evolucion-native-action,
+.is-mobile .evolucion-native-action,
+.is-phone .evolucion-native-action {
+  display: none !important;
+}
+
 .evolucion-shell {
   display: flex;
   flex-direction: column;
@@ -12,6 +23,55 @@
   padding: 14px 16px 24px;
   min-height: 100%;
   box-sizing: border-box;
+}
+
+.evolucion-topbar {
+  display: contents;
+}
+
+.evolucion-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.evolucion-feedback:empty {
+  display: none;
+}
+
+.evolucion-mobile-context {
+  display: none;
+}
+
+.evolucion-empty-state {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 18px;
+  text-align: center;
+}
+
+.evolucion-empty-title {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.evolucion-empty-sub {
+  max-width: 34ch;
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.evolucion-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 4px;
 }
 
 /* ---------- Barra rápida (escritorio): modelo y plantilla ---------- */
@@ -224,85 +284,12 @@
   background: var(--background-modifier-hover);
 }
 
-.evolucion-bed-tool {
-  height: 30px;
-  padding: 0 10px;
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-  background: transparent;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.evolucion-bed-tool:hover {
-  color: var(--text-normal);
-  background: var(--background-modifier-hover);
-}
-
-.evolucion-bed-tool.is-armed {
-  color: var(--text-on-accent);
-  background: var(--text-error);
-  border-color: var(--text-error);
-}
-
-/* ---------- Etapas y pestañas de resultado (solo móvil) ---------- */
-
-.evolucion-stage,
-.evolucion-result-tabs {
-  display: none;
-}
-
-.evolucion-stage-btn,
-.evolucion-result-tab {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 38px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 8px;
-  font-size: var(--font-ui-small);
-  font-weight: var(--font-semibold);
-  color: var(--text-muted);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.evolucion-stage-btn.is-active,
-.evolucion-result-tab.is-active {
-  color: var(--text-on-accent);
-  background: var(--interactive-accent);
-  border-color: var(--interactive-accent);
-}
-
 .evolucion-tab-dot {
   width: 7px;
   height: 7px;
   flex: 0 0 auto;
   border-radius: 50%;
   background: var(--text-faint);
-}
-
-.evolucion-result-tab[data-status="ok"] .evolucion-tab-dot {
-  background: var(--color-green, #4caf7d);
-}
-
-.evolucion-result-tab[data-status="warn"] .evolucion-tab-dot {
-  background: var(--text-warning);
-}
-
-.evolucion-result-tab[data-status="over"] .evolucion-tab-dot {
-  background: var(--text-error);
-}
-
-.evolucion-result-tab.is-active .evolucion-tab-dot {
-  box-shadow: 0 0 0 1px var(--text-on-accent);
 }
 
 /* ---------- Entrada ---------- */
@@ -384,7 +371,7 @@
 .evolucion-toolbar button.is-active {
   border-color: var(--interactive-accent);
   color: var(--text-accent);
-  background: rgba(127, 109, 242, 0.16);
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
 }
 
 .evolucion-status {
@@ -392,6 +379,10 @@
   color: var(--text-muted);
   min-height: 1.1em;
   white-space: pre-wrap;
+}
+
+.evolucion-status:empty {
+  display: none;
 }
 
 .evolucion-status.is-error {
@@ -428,6 +419,10 @@
 
 .evolucion-saved {
   font-size: var(--font-ui-small);
+}
+
+.evolucion-saved:empty {
+  display: none;
 }
 
 .evolucion-saved a {
@@ -999,6 +994,11 @@
   padding: 10px 12px;
 }
 
+.evolucion-plain-modal-hint {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
 .evolucion-plain-modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -1100,7 +1100,15 @@
 
 .evolucion-setting-wide {
   width: 100%;
-  min-width: 260px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.evolucion-setting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .evolucion-setting-limit {
@@ -1144,6 +1152,21 @@
     box-sizing: border-box;
   }
 
+  /* --- Bloque superior fijo único: camas + pestañas (sin dos sticky peleando) --- */
+  .evolucion-topbar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    margin: -8px -8px 0;
+    padding: 8px 8px 6px;
+    background: var(--background-primary);
+    border-bottom: 1px solid var(--background-modifier-border);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--background-primary) 55%, transparent);
+  }
+
   /* --- Cabecera: solo camas + menús --- */
   .evolucion-beds {
     flex-wrap: nowrap;
@@ -1154,13 +1177,16 @@
   .evolucion-beds-tabs {
     gap: 5px;
     padding-bottom: 2px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
   }
 
   .evolucion-bed {
-    height: 30px;
+    height: 38px;
     gap: 5px;
-    padding: 0 10px;
-    font-size: 12px;
+    padding: 0 12px;
+    font-size: 13px;
+    scroll-snap-align: start;
   }
 
   .evolucion-bed[data-status]::before {
@@ -1169,14 +1195,14 @@
   }
 
   .evolucion-icon-btn {
-    height: 30px;
-    min-width: 30px;
-    padding: 0 8px;
-    font-size: 12px;
+    height: 38px;
+    min-width: 38px;
+    padding: 0 10px;
+    font-size: 13px;
   }
 
   .evolucion-round-btn {
-    padding: 0 9px;
+    padding: 0 10px;
   }
 
   .evolucion-key-banner {
@@ -1185,8 +1211,8 @@
   }
 
   .evolucion-key-btn {
-    height: 30px;
-    padding: 0 10px;
+    height: 38px;
+    padding: 0 12px;
     font-size: 12px;
   }
 
@@ -1194,23 +1220,21 @@
   .evolucion-nav {
     display: flex;
     gap: 4px;
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    padding: 3px 0 4px;
-    background: var(--background-primary);
+    position: static;
+    padding: 0;
+    background: transparent;
   }
 
   .evolucion-nav-btn {
     flex: 1 1 0;
     min-width: 0;
-    height: 32px;
+    height: 40px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 4px;
     padding: 0 4px;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: var(--font-semibold);
     color: var(--text-muted);
     background: var(--background-secondary);
@@ -1245,6 +1269,47 @@
 
   .evolucion-quickbar {
     display: none;
+  }
+
+  .evolucion-mobile-context {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .evolucion-mobile-context-btn {
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-width: 0;
+    height: 36px;
+    padding: 0 11px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 999px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    box-shadow: none;
+  }
+
+  .evolucion-mobile-context-btn:first-child {
+    flex: 0 1 auto;
+  }
+
+  .evolucion-mobile-context-btn:last-child {
+    flex: 1 1 auto;
+    text-align: left;
+  }
+
+  .evolucion-feedback:has(> :not(.evolucion-hidden):not(:empty)) {
+    padding: 6px 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
   }
 
   /* --- Ocultar la barra de escritorio; la barra fija hace el trabajo --- */
@@ -1283,9 +1348,9 @@
   }
 
   .evolucion-stop-btn {
-    height: 32px;
-    padding: 0 10px;
-    font-size: 12px;
+    height: 38px;
+    padding: 0 12px;
+    font-size: 12.5px;
   }
 
   /* --- Etapas --- */
@@ -1325,14 +1390,28 @@
     flex: 1 1 auto;
     height: auto;
     min-height: 46vh;
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.5;
   }
 
+  .evolucion-shell.is-result-empty .evolucion-results,
+  .evolucion-shell.is-result-empty .evolucion-checklist,
+  .evolucion-shell.is-result-empty .evolucion-plain {
+    display: none;
+  }
+
+  .evolucion-shell.is-result-empty .evolucion-empty-state {
+    display: flex;
+  }
+
+  .evolucion-empty-actions button {
+    height: 42px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
   .evolucion-col-head .evolucion-copy {
-    height: 32px;
-    padding: 0 10px;
-    font-size: 12px;
+    display: none;
   }
 
   /* En móvil, solo se ve la columna/elemento de la pestaña activa */
@@ -1391,9 +1470,9 @@
   }
 
   .evolucion-review-chip {
-    height: 32px;
-    padding: 0 2px;
-    font-size: 12px;
+    height: 38px;
+    padding: 0 4px;
+    font-size: 12.5px;
   }
 
   .evolucion-review-body {
@@ -1413,14 +1492,14 @@
 
   .evolucion-plain-actions .evolucion-copy {
     flex: 0 0 auto;
-    height: 32px;
-    padding: 0 8px;
-    font-size: 12px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 12.5px;
   }
 
   .evolucion-plain-actions .evolucion-icon-action {
-    width: 32px;
-    min-width: 32px;
+    width: 38px;
+    min-width: 38px;
     padding: 0;
   }
 
@@ -1438,7 +1517,7 @@
     border-radius: 0;
     background: transparent;
     padding: 2px 0 6px;
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .evolucion-plain-text:focus {
@@ -1509,37 +1588,38 @@
     font-size: var(--font-ui-small);
   }
 
-  /* --- Barra fija inferior (zona del pulgar) --- */
+  /* --- Barra de acciones al pie (zona del pulgar), por encima de la navbar de Obsidian --- */
   .evolucion-mobile-bar {
     display: flex;
     align-items: center;
     gap: 5px;
     position: sticky;
-    top: 0;
-    z-index: 8;
-    order: -1;
-    margin: -8px -8px 0;
+    bottom: calc(var(--evolucion-navbar-reserve, 0px) + 6px);
+    z-index: 11;
+    order: 0;
+    margin: auto -8px 0;
     padding: 6px 8px;
     background: var(--background-primary);
-    border-bottom: 1px solid var(--background-modifier-border);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    border-top: 1px solid var(--background-modifier-border);
+    box-shadow: 0 -4px 12px color-mix(in srgb, var(--background-primary) 60%, transparent);
   }
 
   .evolucion-bar-btn {
-    height: 36px;
-    padding: 0 6px;
-    font-size: 13px;
+    height: 42px;
+    padding: 0 10px;
+    font-size: 13.5px;
   }
 
   .evolucion-bar-btn.evolucion-stop-btn {
-    height: 36px;
-    padding: 0 10px;
-    font-size: 12px;
+    height: 42px;
+    padding: 0 12px;
+    font-size: 13px;
   }
 
   .evolucion-bar-btn.evolucion-bar-handoff {
     flex: 0 0 auto;
-    padding: 0 11px;
+    padding: 0 12px;
+    margin-left: auto;
   }
 
   /* En Obsidian móvil la navbar flotante (píldora + botón +) está fija abajo.
@@ -1564,7 +1644,7 @@
   body.is-phone .evolucion-shell,
   .is-mobile .evolucion-shell,
   .is-phone .evolucion-shell {
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+    padding-bottom: calc(var(--evolucion-navbar-reserve, 0px) + env(safe-area-inset-bottom, 0px) + 16px);
   }
 
   .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar {
@@ -1578,6 +1658,11 @@
   .evolucion-plain-modal-text {
     font-size: 16px;
     padding: 12px 14px;
+  }
+
+  .evolucion-plain-modal-hint {
+    font-size: 12px;
+    color: var(--text-muted);
   }
 
   .evolucion-export-text {
@@ -1702,14 +1787,14 @@
 
 .evolucion-handoff-chip.is-pending {
   color: var(--text-warning);
-  border-color: rgba(224, 172, 0, 0.4);
-  background: rgba(224, 172, 0, 0.12);
+  border-color: color-mix(in srgb, var(--text-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--text-warning) 14%, transparent);
 }
 
 .evolucion-handoff-chip.is-outdated {
   color: var(--text-error);
   border-color: var(--text-error);
-  background: rgba(255, 80, 80, 0.12);
+  background: color-mix(in srgb, var(--text-error) 14%, transparent);
 }
 
 .evolucion-handoff-chip.is-ok {
@@ -1736,12 +1821,34 @@
 
 .evolucion-handoff-actions > .evolucion-handoff-filter { order: 0; }
 .evolucion-handoff-actions > .evolucion-handoff-btn.mod-cta { order: 1; }
-.evolucion-handoff-copy { order: 2; }
-.evolucion-handoff-wa { order: 3; }
-.evolucion-handoff-note { order: 4; }
-.evolucion-handoff-word { order: 5; }
-.evolucion-handoff-fontsel { order: 6; }
-.evolucion-handoff-morebtn { order: 7; }
+.evolucion-handoff-regen { order: 2; }
+.evolucion-handoff-copy { order: 3; }
+.evolucion-handoff-wa { order: 4; }
+.evolucion-handoff-note { order: 5; }
+.evolucion-handoff-word { order: 6; }
+.evolucion-handoff-fontsel { order: 7; }
+.evolucion-handoff-morebtn { order: 8; }
+
+.evolucion-handoff-regen-row {
+  align-self: flex-start;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.evolucion-handoff-regen-row:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
 
 .evolucion-handoff-refresh {
   font-size: 16px;
@@ -1982,54 +2089,6 @@
   border-bottom: none;
 }
 
-.evolucion-handoff-bed-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 3px;
-}
-
-.evolucion-handoff-bed-name {
-  font-size: var(--font-ui-medium);
-  font-weight: var(--font-semibold);
-  letter-spacing: 0.02em;
-  color: var(--text-normal);
-}
-
-.evolucion-handoff-bed-meta {
-  font-size: var(--font-ui-smaller);
-  line-height: 1.3;
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-
-.evolucion-handoff-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 17px;
-  padding: 0 5px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-}
-
-.evolucion-handoff-badge:empty {
-  display: none;
-}
-
-.evolucion-handoff-badge.is-pending {
-  color: var(--text-warning);
-  background: rgba(224, 172, 0, 0.14);
-}
-
-.evolucion-handoff-badge.is-outdated {
-  color: var(--text-error);
-  background: rgba(255, 80, 80, 0.14);
-}
-
 .evolucion-handoff-field {
   min-width: 0;
   padding: 4px 5px;
@@ -2114,7 +2173,7 @@
 }
 
 .evolucion-handoff-shell.is-fullscreen.is-rotated {
-  width: 100dvh;
+  width: max(100dvh, 100vh);
   height: 100vw;
   max-height: none;
   transform: rotate(90deg) translateY(-100%);
@@ -2202,21 +2261,6 @@
   gap: 2px;
 }
 
-.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-bed-name {
-  font-size: 11px;
-}
-
-.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-bed-meta {
-  font-size: 8px;
-  line-height: 1.2;
-}
-
-.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-badge {
-  height: 14px;
-  padding: 0 4px;
-  font-size: 7px;
-}
-
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-field {
   padding: 2px 3px;
 }
@@ -2248,7 +2292,11 @@
   body.is-phone .evolucion-handoff-shell,
   .is-mobile .evolucion-handoff-shell,
   .is-phone .evolucion-handoff-shell {
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    --evolucion-handoff-navbar-reserve: calc(
+      var(--navbar-height, 64px) +
+        var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 12px))
+    );
+    padding-bottom: calc(var(--evolucion-handoff-navbar-reserve, 0px) + env(safe-area-inset-bottom, 0px) + 10px);
   }
 
   .evolucion-handoff-head {
@@ -2256,14 +2304,13 @@
   }
 
   .evolucion-handoff-headactions .evolucion-handoff-btn {
-    height: 27px;
-    padding: 0 7px;
-    font-size: 10px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .evolucion-handoff-title {
-    font-size: 13px;
-    gap: 5px;
+    display: none;
   }
 
   .evolucion-handoff-title-icon {
@@ -2271,22 +2318,22 @@
   }
 
   .evolucion-handoff-chip {
-    height: 17px;
-    padding: 0 5px;
-    font-size: 8.5px;
+    height: 19px;
+    padding: 0 7px;
+    font-size: 10px;
   }
 
   .evolucion-handoff-actions {
-    gap: 4px;
+    gap: 5px;
     width: 100%;
   }
 
   .evolucion-handoff-filter {
     flex: 1 1 90px;
     min-width: 90px;
-    height: 30px;
-    font-size: 12px;
-    padding: 0 8px;
+    height: 38px;
+    font-size: 16px;
+    padding: 0 10px;
     border-radius: var(--radius-s);
   }
 
@@ -2304,7 +2351,7 @@
     background: var(--background-secondary);
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-m);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 8px 22px color-mix(in srgb, black 38%, transparent);
   }
 
   .evolucion-handoff-more.is-open {
@@ -2313,34 +2360,35 @@
 
   .evolucion-handoff-morebtn {
     display: inline-flex !important;
-    min-width: 32px;
-    font-size: 17px !important;
+    min-width: 38px;
+    height: 38px;
+    font-size: 18px !important;
     line-height: 1;
   }
 
   .evolucion-handoff-more .evolucion-handoff-btn {
     width: 100%;
-    height: 34px;
+    height: 42px;
     justify-content: flex-start;
-    padding: 0 10px;
-    font-size: 12px;
-    gap: 6px;
+    padding: 0 12px;
+    font-size: 13px;
+    gap: 8px;
   }
 
   .evolucion-handoff-more .evolucion-handoff-btn svg {
     display: block;
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
   }
 
   .evolucion-handoff-more .evolucion-handoff-fontselect {
     width: 100%;
-    height: 32px;
-    font-size: 12px;
+    height: 40px;
+    font-size: 14px;
   }
 
   .evolucion-handoff-headactions .evolucion-handoff-refresh {
-    font-size: 15px;
+    font-size: 17px;
   }
 
   .evolucion-handoff-headactions .evolucion-handoff-back {
@@ -2348,10 +2396,10 @@
   }
 
   .evolucion-handoff-btn {
-    height: 29px;
-    padding: 0 7px;
-    font-size: 10.5px;
-    gap: 3px;
+    height: 38px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    gap: 5px;
     border-radius: var(--radius-s);
   }
 
@@ -2360,48 +2408,55 @@
   }
 
   .evolucion-handoff-status {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .evolucion-handoff-scroll {
     border-radius: var(--radius-s);
+    -webkit-overflow-scrolling: touch;
   }
 
   .evolucion-handoff-th {
-    padding: 4px 2px;
-    font-size: 8px;
-    letter-spacing: 0;
-    line-height: 1.15;
-    text-align: center;
+    padding: 6px 4px;
+    font-size: 10.5px;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    text-align: left;
   }
 
   .evolucion-handoff-th-bed {
     text-align: left;
-    padding-left: 4px;
+    padding-left: 5px;
   }
 
   .evolucion-handoff-bedcell {
-    padding: 4px 3px;
+    padding: 5px 4px;
   }
 
   .evolucion-handoff-bedcell-inner {
-    gap: 2px;
+    gap: 3px;
   }
 
   .evolucion-handoff-bed-input {
     margin: 0;
-    padding: 2px 2px;
-    font-size: 11.5px;
+    padding: 3px 2px;
+    font-size: 12.5px;
     text-align: left;
   }
 
+  .evolucion-handoff-regen-row {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 10px;
+  }
+
   .evolucion-handoff-btn.evolucion-handoff-iconbtn {
-    width: 29px;
+    width: 38px;
     padding: 0;
   }
 
   .evolucion-handoff-field {
-    padding: 2px 1px;
+    padding: 3px 2px;
   }
 
   .evolucion-handoff-label {
@@ -2409,16 +2464,16 @@
   }
 
   .evolucion-handoff-cell {
-    min-height: 32px;
-    padding: 3px 2px;
-    line-height: 1.32;
+    min-height: 36px;
+    padding: 4px 3px;
+    line-height: 1.36;
     border: none;
     background: transparent;
   }
 
   .evolucion-handoff-fontselect {
-    height: 29px;
-    font-size: 12px;
+    height: 38px;
+    font-size: 14px;
     padding: 0 4px 0 8px;
   }
 

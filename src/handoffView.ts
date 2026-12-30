@@ -13,6 +13,13 @@ import {
 } from "./handoff";
 import { formatDayLabel, stripAccents, whatsAppDashes } from "./core";
 import { saveHandoffNote, saveHandoffWord } from "./notes";
+import {
+  WHATSAPP_TEXT_LIMIT,
+  copyText,
+  longTextNotice,
+  shareTextNative,
+  whatsappIconSvg,
+} from "./uiUtils";
 
 export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 
@@ -33,48 +40,6 @@ const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
 interface RowRefs {
   rowEl: HTMLElement;
   cells: Record<HandoffCellKey, HTMLTextAreaElement>;
-}
-
-function copyText(text: string): Promise<boolean> {
-  const fallback = (): boolean => {
-    try {
-      const helper = document.createElement("textarea");
-      helper.value = text;
-      helper.style.position = "fixed";
-      helper.style.opacity = "0";
-      document.body.appendChild(helper);
-      helper.select();
-      const ok = document.execCommand("copy");
-      document.body.removeChild(helper);
-      return ok;
-    } catch {
-      return false;
-    }
-  };
-  if (navigator.clipboard?.writeText) {
-    return navigator.clipboard
-      .writeText(text)
-      .then(() => true)
-      .catch(() => fallback());
-  }
-  return Promise.resolve(fallback());
-}
-
-const WHATSAPP_PATH =
-  "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
-
-function whatsappIconSvg(): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "16");
-  svg.setAttribute("height", "16");
-  svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", WHATSAPP_PATH);
-  svg.appendChild(path);
-  return svg;
 }
 
 function hasContent(bed: BedRecord): boolean {
@@ -110,7 +75,7 @@ function resizeArea(area: HTMLTextAreaElement): void {
 function setButtonContent(button: HTMLButtonElement, icon: string, text: string): void {
   button.empty();
   if (icon === "whatsapp") button.appendChild(whatsappIconSvg());
-  else setIcon(button, icon);
+  else if (icon) setIcon(button, icon);
   button.createSpan({ text });
 }
 
@@ -148,6 +113,7 @@ export class HandoffView extends ItemView {
   private generateBtn!: HTMLButtonElement;
   private refreshBtn!: HTMLButtonElement;
   private copyBtn!: HTMLButtonElement;
+  private regenBtn!: HTMLButtonElement;
   private waBtn!: HTMLButtonElement;
   private noteBtn!: HTMLButtonElement;
   private wordBtn!: HTMLButtonElement;
@@ -200,6 +166,7 @@ export class HandoffView extends ItemView {
       await saveBed(bed);
     }
     this.leaveFullscreenQuietly();
+    this.contentEl.removeClass("is-handoff-expanded");
     this.plugin.removeHandoffView(this);
   }
 
@@ -300,6 +267,12 @@ export class HandoffView extends ItemView {
       },
     });
     this.moreMenu = actions.createDiv({ cls: "evolucion-handoff-more" });
+    this.regenBtn = makeButton(this.moreMenu, {
+      text: "Regenerar todas",
+      icon: "refresh-cw",
+      title: "Volver a generar con IA todas las camas, incluso las que ya están al día",
+    });
+    this.regenBtn.addClass("evolucion-handoff-regen");
     this.copyBtn = makeButton(this.moreMenu, {
       text: "Copiar",
       icon: "copy",
@@ -422,13 +395,17 @@ export class HandoffView extends ItemView {
       }
       this.resizeAllCells();
     });
+    this.registerDomEvent(this.regenBtn, "click", () => {
+      this.closeMoreMenu();
+      void this.generate(true);
+    });
     this.registerDomEvent(this.copyBtn, "click", () => {
       this.closeMoreMenu();
       void this.copy();
     });
     this.registerDomEvent(this.waBtn, "click", () => {
       this.closeMoreMenu();
-      this.openWhatsApp();
+      void this.openWhatsApp();
     });
     this.registerDomEvent(this.noteBtn, "click", () => {
       this.closeMoreMenu();
@@ -449,6 +426,7 @@ export class HandoffView extends ItemView {
       if (this.fullscreen && !document.fullscreenElement && !this.rotated) {
         this.fullscreen = false;
         this.shellEl.classList.remove("is-fullscreen");
+        this.contentEl.removeClass("is-handoff-expanded");
         setButtonContent(this.fullscreenBtn, "maximize-2", "Ampliar");
         this.updateRotateVisibility();
         this.resizeAllCells();
@@ -465,8 +443,8 @@ export class HandoffView extends ItemView {
     const scroll = this.scrollEl;
     const avail = scroll && scroll.clientWidth > 0 ? scroll.clientWidth - 2 : 396;
     const compact = avail <= 640;
-    const cama = compact ? 44 : 100;
-    const minOther = compact ? 58 : 90;
+    const cama = compact ? 64 : 100;
+    const minOther = compact ? 116 : 90;
     const each = Math.max(minOther, Math.floor((avail - cama) / 4));
     return [cama, each, each, each];
   }
@@ -480,7 +458,8 @@ export class HandoffView extends ItemView {
       if (!col) continue;
       col.style.width = index < 4 ? `${w[index]}px` : "";
     }
-    const minLast = 70;
+    const compact = (this.scrollEl?.clientWidth ?? 0) <= 640;
+    const minLast = widths ? (compact ? 116 : 70) : Math.max(70, w[3]);
     this.listEl.style.minWidth = `${w[0] + w[1] + w[2] + w[3] + minLast}px`;
   }
 
@@ -516,11 +495,13 @@ export class HandoffView extends ItemView {
       }
       const base = (this.colWidths ?? this.autoColumns()).slice();
       const startX = event.clientX;
+      const startY = event.clientY;
       const startWidth = base[index];
       const min = index === 0 ? 34 : 58;
       const move = (ev: PointerEvent): void => {
         const next = base.slice();
-        next[index] = Math.max(min, Math.round(startWidth + (ev.clientX - startX)));
+        const delta = this.rotated ? ev.clientY - startY : ev.clientX - startX;
+        next[index] = Math.max(min, Math.round(startWidth + delta));
         this.customCols = true;
         this.applyColumns(next);
         this.resizeAllCells();
@@ -551,6 +532,7 @@ export class HandoffView extends ItemView {
     this.busy = busy;
     for (const btn of [
       this.generateBtn,
+      this.regenBtn,
       this.refreshBtn,
       this.copyBtn,
       this.waBtn,
@@ -559,11 +541,15 @@ export class HandoffView extends ItemView {
     ]) {
       if (btn) btn.disabled = busy;
     }
+    for (const btn of Array.from(this.tbodyEl?.querySelectorAll<HTMLButtonElement>(".evolucion-handoff-regen-row") ?? [])) {
+      btn.disabled = busy;
+    }
   }
 
   private async enterFullscreen(): Promise<void> {
     this.fullscreen = true;
     this.shellEl.classList.add("is-fullscreen");
+    this.contentEl.addClass("is-handoff-expanded");
     setButtonContent(this.fullscreenBtn, "minimize-2", "Salir");
     this.updateRotateVisibility();
     try {
@@ -585,6 +571,7 @@ export class HandoffView extends ItemView {
     this.fullscreen = false;
     this.rotated = false;
     this.shellEl.classList.remove("is-fullscreen", "is-rotated");
+    this.contentEl.removeClass("is-handoff-expanded");
     setButtonContent(this.fullscreenBtn, "maximize-2", "Ampliar");
     this.updateRotateVisibility();
     this.leaveFullscreenQuietly();
@@ -710,6 +697,23 @@ export class HandoffView extends ItemView {
         this.plugin.reloadViewBeds();
       });
 
+      const regenRow = bedCell.createEl("button", {
+        cls: "evolucion-handoff-regen-row",
+        text: "↻ Regenerar",
+        attr: {
+          type: "button",
+          title: `Regenerar esta cama con IA: ${bed.name}`,
+          "aria-label": `Regenerar ${bed.name} con IA`,
+        },
+      });
+      regenRow.disabled = this.busy;
+      regenRow.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (this.busy) return;
+        void this.generate(true, bed.id);
+      });
+
       const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
       for (const column of COLUMNS) {
         const field = row.createEl("td", {
@@ -752,7 +756,12 @@ export class HandoffView extends ItemView {
     for (const bed of this.beds) {
       const refs = this.rows.get(bed.id);
       if (!refs) continue;
-      const haystack = stripAccents(`${bed.name} ${bed.patient}`.toLowerCase());
+      const edited = Object.values(refs.cells)
+        .map((area) => area.value)
+        .join(" ");
+      const haystack = stripAccents(
+        `${bed.name} ${bed.patient} ${edited} ${bed.handoff?.afiliacion ?? ""} ${bed.handoff?.diagnosticos ?? ""}`.toLowerCase(),
+      );
       const match = !query || haystack.includes(query);
       refs.rowEl.classList.toggle("evolucion-handoff-hidden", !match);
     }
@@ -823,7 +832,7 @@ export class HandoffView extends ItemView {
     if (bed) await saveBed(bed);
   }
 
-  private async generate(): Promise<void> {
+  private async generate(force = false, onlyBedId?: string): Promise<void> {
     if (this.busy) return;
     await this.flushPending();
     this.setBusy(true);
@@ -832,15 +841,19 @@ export class HandoffView extends ItemView {
       const beds = await listBeds();
       const targets = beds
         .filter(hasContent)
+        .filter((bed) => !onlyBedId || bed.id === onlyBedId)
         .filter(
           (bed) =>
+            force ||
             !bed.handoff ||
             (bed.handoff.sourceSig && bed.handoff.sourceSig !== handoffSignature(bed)),
         );
       if (!targets.length) {
-        const message = beds.some(hasContent)
-          ? "La entrega ya está al día: todas las camas tienen su fila generada."
-          : "No hay camas con datos para generar.";
+        const message = onlyBedId
+          ? "Esa cama no tiene datos para regenerar."
+          : beds.some(hasContent)
+            ? "La entrega ya está al día: usá “Regenerar todas” si querés forzarla."
+            : "No hay camas con datos para generar.";
         this.setStatus(message);
         new Notice(message, 4000);
         return;
@@ -889,12 +902,18 @@ export class HandoffView extends ItemView {
     new Notice("Entrega copiada.", 3000);
   }
 
-  private openWhatsApp(): void {
-    void (async () => {
-      await this.flushPending();
-      const text = whatsAppDashes(buildHandoffPlainText(this.collectRows(), new Date()));
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-    })();
+  private async openWhatsApp(): Promise<void> {
+    await this.flushPending();
+    const text = whatsAppDashes(buildHandoffPlainText(this.collectRows(), new Date()));
+    if (text.length > WHATSAPP_TEXT_LIMIT) {
+      if (await shareTextNative(text, "Entrega de guardia")) return;
+      const copied = await copyText(text);
+      const message = longTextNotice(copied);
+      this.setStatus(message, !copied);
+      new Notice(message, 7000);
+      return;
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
   }
 
   private toggleMoreMenu(): void {
@@ -934,6 +953,21 @@ export class HandoffView extends ItemView {
       } catch {
         opened = false;
       }
+      let shared = false;
+      if (!opened && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        try {
+          const binary = await this.app.vault.readBinary(file);
+          const shareFile = new File([binary], file.name, { type: "application/msword" });
+          const canShare =
+            typeof navigator.canShare !== "function" || navigator.canShare({ files: [shareFile] });
+          if (canShare) {
+            await navigator.share({ files: [shareFile], title: file.basename });
+            shared = true;
+          }
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") shared = true;
+        }
+      }
       this.statusEl.empty();
       const link = this.statusEl.createEl("a", {
         text: `Word guardado: ${file.path}`,
@@ -947,10 +981,8 @@ export class HandoffView extends ItemView {
           // ignore
         }
       });
-      new Notice(
-        `Word guardado (A4 horizontal, 1 hoja): ${file.path}${opened ? "" : " — abrilo desde la carpeta Evoluciones"}`,
-        7000,
-      );
+      const hint = opened || shared ? "" : " — abrilo o compartilo desde la carpeta Evoluciones";
+      new Notice(`Word guardado (A4 horizontal, 1 hoja): ${file.path}${hint}`, 8000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.setStatus(`No se pudo exportar a Word: ${message}`, true);

@@ -14,14 +14,24 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  webServer: {
-    command: "python3 -m http.server 8123 --directory mockup",
-    url: "http://127.0.0.1:8123/panel.html",
-    reuseExistingServer: true,
-    timeout: 20_000,
-    stdout: "ignore",
-    stderr: "ignore",
-  },
+  webServer: [
+    {
+      command: "python3 -m http.server 8123 --directory mockup",
+      url: "http://127.0.0.1:8123/panel.html",
+      reuseExistingServer: true,
+      timeout: 20_000,
+      stdout: "ignore",
+      stderr: "ignore",
+    },
+    {
+      command: "python3 -m http.server 8124 --directory .",
+      url: "http://127.0.0.1:8124/styles.css",
+      reuseExistingServer: true,
+      timeout: 20_000,
+      stdout: "ignore",
+      stderr: "ignore",
+    },
+  ],
   projects: [
     {
       name: "desktop",

@@ -146,8 +146,12 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     if (isMobile(page)) {
       const bar = page.locator("#mobileBar");
       await expect(bar).toBeVisible();
-      const barBox = await bar.boundingBox();
-      expect(barBox!.y).toBeLessThan(120);
+      const barBox = (await bar.boundingBox())!;
+      const nav = (await page.locator(".mock-mobile-navbar").boundingBox())!;
+      expect(barBox.y + barBox.height).toBeLessThanOrEqual(nav.y + 1);
+      expect(barBox.y).toBeGreaterThan(500);
+      const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
+      expect(topbar.y).toBeLessThanOrEqual(60);
       const buttons = ["#barPaste", "#barAttach", "#barProcess", "#barHandoff"];
       for (const id of buttons) {
         const btn = page.locator(id);
@@ -155,6 +159,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
         const box = (await btn.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(412 + 1);
+        expect(box.height).toBeGreaterThanOrEqual(40);
         const hit = await page.evaluate(
           ([x, y, sel]) => {
             const el = document.elementFromPoint(x, y);
@@ -165,9 +170,18 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
         );
         expect(hit, `${id} debe ser clicable (no tapado por la navbar de Obsidian)`).toBe(true);
       }
-      const nav = await page.locator(".mock-mobile-navbar").boundingBox();
-      expect(nav!.y).toBeGreaterThan(barBox!.y + barBox!.height);
+      await expect(page.locator("#barAttach")).toHaveText("Fotos · 2");
+      await expect(page.locator("#mobileModelBtn")).toBeVisible();
+      await expect(page.locator("#mobileTemplateBtn")).toBeVisible();
+      await page.locator("#mobileModelBtn").click();
+      await expect(page.locator("#mobileModelBtn")).toContainText("gemini-2.5-pro");
+      await expect(page.locator("#quickModel")).toContainText("gemini-2.5-pro");
+      for (const sel of [".evolucion-bed", ".evolucion-nav-btn"]) {
+        const h = (await page.locator(sel).first().boundingBox())!.height;
+        expect(h, `${sel} táctil`).toBeGreaterThanOrEqual(36);
+      }
     } else {
+      await expect(page.locator("#mobileModelBtn")).toBeHidden();
       await expect(page.locator("#mobileBar")).toBeHidden();
       await expect(page.locator("#processBtn")).toBeVisible();
       await expect(page.locator("#quickHandoff")).toBeVisible();
@@ -208,12 +222,28 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue("- TEST EVO");
     await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue("- TEST PLAN");
     await expect(page.locator("#patientInput")).toHaveValue("PRUEBA, UNO");
+
+    await page.locator("#expandPlain").click();
+    await expect(page.locator("#plainExpand")).toBeVisible();
+    const expandArea = page.locator("#plainExpandText");
+    await expect(expandArea).not.toHaveAttribute("readonly", /.*/);
+    await expandArea.fill(
+      "PACIENTE: PRUEBA, DOS\nDIAGNÓSTICO\n- TEST DX 2\n\nEVOLUCIÓN\n- TEST EVO 2\n\nPLAN\n- TEST PLAN 2",
+    );
+    await expect(page.locator(`${DX_COL} textarea`)).toHaveValue("- TEST DX 2");
+    await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue("- TEST PLAN 2");
+    await page.keyboard.press("Escape");
   });
 
   test("copiar columna y copiar todo usan el portapapeles", async ({ page }) => {
     await processActive(page);
     await showTab(page, "diagnostico");
-    await page.locator(`${DX_COL} .evolucion-copy`).click();
+    if (isMobile(page)) {
+      await expect(page.locator(`${DX_COL} .evolucion-copy`)).toBeHidden();
+      await page.locator("#barCopy").click();
+    } else {
+      await page.locator(`${DX_COL} .evolucion-copy`).click();
+    }
     await expect(page.locator(`${DX_COL} .evolucion-copy`)).toHaveText("Copiado ✓");
     await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("INFARTO AGUDO DE MIOCARDIO");
 
@@ -298,6 +328,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const longText = await evo.inputValue();
     await expect(page.locator(EVO_COL)).toHaveClass(/is-over/);
     await clickVisible(page, ["#barShorten", "#shortenBtn"]);
+    await expect(page.locator("#status")).toBeVisible();
+    await expect(page.locator("#status")).toContainText("Acortando");
     await expect(page.locator("#toast")).toContainText("Acortado.", { timeout: 5_000 });
     const shortText = await evo.inputValue();
     expect(shortText.length).toBeLessThan(longText.length);
@@ -407,7 +439,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       }
       await page.locator("#handoffMockFont").selectOption("16");
       await expect(page.locator(".hm-cell").first()).toHaveCSS("font-size", "16px");
-      await page.locator(".handoff-mock-title").click();
+      await page.locator(".handoff-mock-date").click();
       await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
     } else {
       for (const id of [
@@ -437,6 +469,18 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator(".hm-row:visible .hm-cell").first()).toHaveValue(/GÓMEZ, ANA/);
     await filter.fill("");
     await expect(page.locator(".hm-row:visible")).toHaveCount(3);
+    const firstDiagnosis = page.locator(".hm-row").first().locator(".hm-cell").nth(1);
+    const originalDiagnosis = await firstDiagnosis.inputValue();
+    await firstDiagnosis.fill(originalDiagnosis + "\n- DIAGNÓSTICO EDITADO XYZ");
+    await filter.fill("XYZ");
+    await expect(page.locator(".hm-row:visible")).toHaveCount(1);
+    await expect(page.locator(".hm-row:visible .hm-cell").nth(1)).toHaveValue(/XYZ/);
+    await filter.fill("");
+    await firstDiagnosis.fill(originalDiagnosis);
+    await expect(page.locator(".hm-row:visible")).toHaveCount(3);
+
+    await page.locator(".hm-reg-row").first().click();
+    await expect(page.locator("#toast")).toContainText("Cama regenerada (demo): C1.");
 
     await page.locator("#handoffMockRefresh").click();
     await expect(page.locator("#toast")).toContainText("Camas actualizadas.");
@@ -449,6 +493,12 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     }
     await expect(page.locator("#handoffMock")).toBeVisible();
     await expect(page.locator(".hm-row")).toHaveCount(3);
+    if (isMobile(page)) {
+      await openHandoffMore(page);
+      await page.locator("#handoffMockRegen").click();
+      await expect(page.locator("#toast")).toContainText("Entrega regenerada (demo): 3 camas.");
+      await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
+    }
 
     await page.locator("#handoffMockFull").click();
     await expect(page.locator("#handoffMock")).toHaveClass(/is-rotated/);
@@ -481,7 +531,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expectColumnsAligned(page);
   });
 
-  test("Entrega de guardia: copiar, WhatsApp, Nota .md y Word .doc", async ({ page }) => {
+  test("Entrega de guardia: copiar, Nota .md, Word .doc y WhatsApp (largo y corto)", async ({ page }) => {
     await openHandoff(page);
 
     await openHandoffMore(page);
@@ -489,35 +539,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("ENTREGA DE GUARDIA");
     expect(await readClipboard(page)).toContain("PÉREZ, JUAN");
     await expect(page.locator("#toast")).toContainText("Entrega copiada");
-
-    await page.context().route("https://wa.me/**", (route) =>
-      route.fulfill({ status: 200, contentType: "text/html", body: "<html>wa</html>" }),
-    );
-    await page.context().route("https://api.whatsapp.com/**", (route) =>
-      route.fulfill({ status: 200, contentType: "text/html", body: "<html>wa</html>" }),
-    );
-    const [popup] = await Promise.all([
-      page.waitForEvent("popup", { timeout: 10_000 }),
-      (async () => {
-        await openHandoffMore(page);
-        await page.locator("#handoffMockWa").click();
-      })(),
-    ]);
-    await page.waitForTimeout(150);
-    const waUrl = popup.url();
-    let waText: string;
-    if (waUrl.startsWith("https://wa.me/?text=")) {
-      waText = decodeURIComponent(waUrl.slice("https://wa.me/?text=".length));
-    } else {
-      const parsed = new URL(waUrl);
-      waText = parsed.searchParams.get("text") ?? "";
-    }
-    expect(waText.length).toBeGreaterThan(50);
-    expect(waText).toContain("ENTREGA DE GUARDIA");
-    expect(waText).toContain("PÉREZ, JUAN (72 AÑOS)");
-    expect(waText).toContain("– INFARTO AGUDO DE MIOCARDIO");
-    expect(waText).not.toContain("\n- INFARTO AGUDO DE MIOCARDIO");
-    await popup.close();
 
     if (isMobile(page)) await openHandoffMore(page);
     const [noteDownload] = await Promise.all([
@@ -539,5 +560,116 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(wordBody).toContain("mso-page-orientation: landscape");
     expect(wordBody).toContain("PÉREZ, JUAN (72 AÑOS)");
     expect(wordBody).toContain("<table>");
+
+    await page.context().route("https://wa.me/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<html>wa</html>" }),
+    );
+    await page.context().route("https://api.whatsapp.com/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<html>wa</html>" }),
+    );
+
+    // Texto largo (> ~2.000 caracteres): no abre wa.me; copia y avisa.
+    await openHandoffMore(page);
+    await page.locator("#handoffMockWa").click();
+    await expect(page.locator("#toast")).toContainText("supera ~2.000 caracteres");
+    await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("ENTREGA DE GUARDIA");
+
+    // Texto corto: abre wa.me con guiones – y sin truncar.
+    for (let r = 0; r < 3; r++) {
+      const cells = page.locator(".hm-row").nth(r).locator(".hm-cell");
+      if (r === 0) {
+        await cells.nth(0).fill("PÉREZ, JUAN (72 AÑOS)\nCI: 1");
+        await cells.nth(1).fill("- INFARTO AGUDO DE MIOCARDIO");
+        await cells.nth(2).fill("- ASPIRINA");
+        await cells.nth(3).fill("- ALTA");
+      } else {
+        await cells.nth(0).fill("PACIENTE " + (r + 1));
+        await cells.nth(1).fill("- DX");
+        await cells.nth(2).fill("- TRAT");
+        await cells.nth(3).fill("- PLAN");
+      }
+    }
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup", { timeout: 10_000 }),
+      (async () => {
+        await openHandoffMore(page);
+        await page.locator("#handoffMockWa").click();
+      })(),
+    ]);
+    await page.waitForTimeout(150);
+    const waUrl = popup.url();
+    let waText: string;
+    if (waUrl.startsWith("https://wa.me/")) {
+      const parsed = new URL(waUrl);
+      waText = parsed.searchParams.get("text") ?? "";
+    } else {
+      const parsed = new URL(waUrl);
+      waText = parsed.searchParams.get("text") ?? "";
+    }
+    expect(waText.length).toBeGreaterThan(50);
+    expect(waText).toContain("ENTREGA DE GUARDIA");
+    expect(waText).toContain("PÉREZ, JUAN (72 AÑOS)");
+    expect(waText).toContain("– INFARTO AGUDO DE MIOCARDIO");
+    expect(waText).not.toContain("\n- INFARTO AGUDO DE MIOCARDIO");
+    await popup.close();
+  });
+
+  test("móvil: bloque superior fijo, acciones al pie y sin solapamientos al hacer scroll", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    const viewport = page.viewportSize()!;
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(100);
+    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
+    expect(topbar.y).toBeGreaterThanOrEqual(-1);
+    expect(topbar.y).toBeLessThanOrEqual(1);
+    const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
+    expect(navBox.y).toBeGreaterThan(topbar.y);
+    expect(navBox.y + navBox.height).toBeLessThanOrEqual(topbar.y + topbar.height + 1);
+    const bar = (await page.locator("#mobileBar").boundingBox())!;
+    const navbar = (await page.locator(".mock-mobile-navbar").boundingBox())!;
+    expect(bar.y + bar.height).toBeLessThanOrEqual(navbar.y + 1);
+    expect(bar.y).toBeGreaterThanOrEqual(0);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(viewport.height);
+    for (const sel of ["#barHandoff", "#barProcess"]) {
+      const box = (await page.locator(sel).boundingBox())!;
+      const hit = await page.evaluate(
+        ([x, y, s]) => {
+          const el = document.elementFromPoint(x, y);
+          const target = document.querySelector(s);
+          return Boolean(el && target && (el === target || target.contains(el)));
+        },
+        [box.x + box.width / 2, box.y + box.height / 2, sel] as const,
+      );
+      expect(hit, `${sel} clicable tras scroll`).toBe(true);
+    }
+    for (const tab of ["DX", "EVO", "PLAN", "Enviar"]) {
+      const box = (await page.locator(`.evolucion-nav-btn[data-nav="${tab === "DX" ? "diagnostico" : tab === "EVO" ? "evolucion" : tab === "PLAN" ? "plan" : "todo"}"]`).boundingBox())!;
+      const hit = await page.evaluate(
+        ([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          return el?.closest(".evolucion-nav-btn") !== null;
+        },
+        [box.x + box.width / 2, box.y + box.height / 2] as const,
+      );
+      expect(hit, `tab ${tab} visible y clicable`).toBe(true);
+    }
+  });
+
+  test("móvil: estado vacío guiado antes de procesar", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    await page.locator(".evolucion-bed-add").click();
+    await page.locator("#input").fill("16/12: nota nueva de la cama vacía para procesar.");
+    await page.locator('.evolucion-nav-btn[data-nav="evolucion"]').click();
+    await expect(page.locator("#emptyState")).toBeVisible();
+    await expect(page.locator(".evolucion-results")).toBeHidden();
+    await expect(page.locator("#barHandoff")).toBeVisible();
+    await page.locator("#emptyData").click();
+    await expect(page.locator("#input")).toBeVisible();
+    await expect(page.locator("#emptyState")).toBeHidden();
+    await page.locator('.evolucion-nav-btn[data-nav="evolucion"]').click();
+    await page.locator("#emptyProcess").click();
+    await expect(page.locator("#toast")).toContainText("Evolución lista.", { timeout: 8_000 });
+    await expect(page.locator("#emptyState")).toBeHidden();
+    await expect(page.locator(`${EVO_COL} textarea`)).toBeVisible();
   });
 });

@@ -46,6 +46,13 @@ import {
   type DraftImage,
 } from "./draft";
 import { groundingViolations, guardianWarnings, type GuardianViolation } from "./guardians";
+import {
+  WHATSAPP_TEXT_LIMIT,
+  copyText,
+  longTextNotice,
+  shareTextNative,
+  whatsappIconSvg,
+} from "./uiUtils";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
@@ -60,47 +67,6 @@ interface ColumnBox {
   counterEl: HTMLElement;
   textEl: HTMLTextAreaElement;
   copyBtn: HTMLButtonElement;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fall through to legacy copy
-  }
-  try {
-    const helper = document.createElement("textarea");
-    helper.value = text;
-    helper.style.position = "fixed";
-    helper.style.opacity = "0";
-    document.body.appendChild(helper);
-    helper.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(helper);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-const WHATSAPP_PATH =
-  "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
-
-function whatsappIconSvg(): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "16");
-  svg.setAttribute("height", "16");
-  svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", WHATSAPP_PATH);
-  svg.appendChild(path);
-  return svg;
 }
 
 class ConfirmModal extends Modal {
@@ -187,22 +153,29 @@ class ImagePreviewModal extends Modal {
 
 class PlainTextModal extends Modal {
   private text: string;
+  private onApply?: (text: string) => void;
+  private area?: HTMLTextAreaElement;
 
-  constructor(app: App, text: string) {
+  constructor(app: App, text: string, onApply?: (text: string) => void) {
     super(app);
     this.text = text;
+    this.onApply = onApply;
   }
 
   onOpen(): void {
-    this.titleEl.setText("Texto plano para enviar");
+    this.titleEl.setText("Texto plano editable");
     this.modalEl.addClass("evolucion-plain-modal");
     const body = this.contentEl.createDiv({ cls: "evolucion-plain-modal-body" });
     const area = body.createEl("textarea", {
       cls: "evolucion-plain-modal-text",
-      attr: { spellcheck: "false", "aria-label": "Texto plano completo" },
+      attr: { spellcheck: "false", "aria-label": "Texto plano completo editable" },
     });
     area.value = this.text;
-    area.readOnly = true;
+    this.area = area;
+    body.createDiv({
+      cls: "evolucion-plain-modal-hint",
+      text: "Podés editar acá: al cerrar se actualizan las columnas.",
+    });
     const row = body.createDiv({ cls: "evolucion-plain-modal-actions" });
     const copyBtn = row.createEl("button", {
       cls: "mod-cta",
@@ -213,19 +186,13 @@ class PlainTextModal extends Modal {
       shareBtn.addClass("evolucion-hidden");
     }
     shareBtn.addEventListener("click", () => {
-      void (async () => {
-        try {
-          await navigator.share({ title: "Evolución", text: this.text });
-        } catch (error) {
-          if (!(error instanceof DOMException && error.name === "AbortError")) {
-            new Notice("No se pudo abrir el menú de compartir.", 4000);
-          }
-        }
-      })();
+      void shareTextNative(area.value, "Evolución").then((ok) => {
+        if (!ok) new Notice("No se pudo abrir el menú de compartir.", 4000);
+      });
     });
     copyBtn.addEventListener("click", () => {
       void (async () => {
-        const ok = await copyText(this.text);
+        const ok = await copyText(area.value);
         if (!ok) {
           new Notice(
             "No se pudo copiar automáticamente. Selecciona el texto y copialo a mano.",
@@ -241,7 +208,10 @@ class PlainTextModal extends Modal {
   }
 
   onClose(): void {
+    const next = this.area?.value ?? this.text;
+    this.area = undefined;
     this.contentEl.empty();
+    if (next !== this.text) this.onApply?.(next);
   }
 }
 
@@ -344,9 +314,17 @@ class ExportAllModal extends Modal {
     });
 
     waBtn.addEventListener("click", () => {
-      const text = whatsAppDashes(this.text.trim());
-      if (!text) return;
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+      void (async () => {
+        const text = whatsAppDashes(this.text.trim());
+        if (!text) return;
+        if (text.length > WHATSAPP_TEXT_LIMIT) {
+          if (await shareTextNative(text, "Evoluciones")) return;
+          const copied = await copyText(text);
+          new Notice(longTextNotice(copied), 7000);
+          return;
+        }
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+      })();
     });
 
     shareBtn.addEventListener("click", () => {
@@ -392,6 +370,7 @@ export class EvolucionView extends ItemView {
   private plainShareBtn!: HTMLButtonElement;
   private patientEl!: HTMLInputElement;
   private checklistEl!: HTMLElement;
+  private emptyStateEl!: HTMLElement;
   private rawDetailsEl!: HTMLDetailsElement;
   private rawPreEl!: HTMLElement;
   private boxes = new Map<ColumnKey, ColumnBox>();
@@ -417,6 +396,8 @@ export class EvolucionView extends ItemView {
   private quickTemplateBtn!: HTMLButtonElement;
   private quickHandoffBtn!: HTMLButtonElement;
   private quickMetaEl!: HTMLElement;
+  private mobileModelBtn!: HTMLButtonElement;
+  private mobileTemplateBtn!: HTMLButtonElement;
   private tokenChipEl!: HTMLElement;
   private reviewChipEl!: HTMLButtonElement;
   private reviewChipTextEl!: HTMLElement;
@@ -474,16 +455,39 @@ export class EvolucionView extends ItemView {
     const shell = root.createDiv({ cls: "evolucion-shell" });
     this.shellEl = shell;
 
-    this.addAction("layout-template", "Plantilla de esta cama", (event) =>
-      this.openTemplateMenu(event, true),
-    );
-    this.addAction("more-horizontal", "Ronda", (event) => this.openRoundMenu(event));
-    this.addAction("settings", "Ajustes de Evolución AI", () => this.plugin.openSettings());
+    const nativeActions = [
+      this.addAction("layout-template", "Plantilla de esta cama", (event) =>
+        this.openTemplateMenu(event, true),
+      ),
+      this.addAction("more-horizontal", "Ronda", (event) => this.openRoundMenu(event)),
+      this.addAction("settings", "Ajustes de Evolución AI", () => this.plugin.openSettings()),
+    ];
+    for (const action of nativeActions) action?.addClass("evolucion-native-action");
 
     this.buildKeyBanner(shell);
-    this.buildBedsBar(shell);
-    this.buildNav(shell);
+    const topbar = shell.createDiv({ cls: "evolucion-topbar" });
+    this.buildBedsBar(topbar);
+    this.buildNav(topbar);
     this.buildQuickBar(shell);
+    const feedback = shell.createDiv({ cls: "evolucion-feedback" });
+    this.statusEl = feedback.createDiv({ cls: "evolucion-status" });
+    this.progressEl = feedback.createDiv({ cls: "evolucion-progress evolucion-hidden" });
+    this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
+    const stopInline = feedback.createEl("button", {
+      cls: "evolucion-stop-btn evolucion-hidden",
+      text: "Detener",
+      attr: { type: "button", title: "Detener la cola al terminar la cama actual" },
+    });
+    this.stopBtns.push(stopInline);
+    this.registerDomEvent(stopInline, "click", () => this.requestStopAll());
+    this.savedEl = feedback.createDiv({ cls: "evolucion-saved" });
+    this.rawDetailsEl = feedback.createEl("details", {
+      cls: "evolucion-raw evolucion-hidden",
+    });
+    this.rawDetailsEl.createEl("summary", {
+      text: "Respuesta original del modelo",
+    });
+    this.rawPreEl = this.rawDetailsEl.createEl("pre", { cls: "evolucion-raw-pre" });
 
     const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
 
@@ -507,6 +511,16 @@ export class EvolucionView extends ItemView {
         "aria-label": "Paciente, cama o servicio",
         spellcheck: "false",
       },
+    });
+
+    const mobileContext = inputWrap.createDiv({ cls: "evolucion-mobile-context" });
+    this.mobileModelBtn = mobileContext.createEl("button", {
+      cls: "evolucion-mobile-context-btn",
+      attr: { type: "button", title: "Cambiar modelo de IA" },
+    });
+    this.mobileTemplateBtn = mobileContext.createEl("button", {
+      cls: "evolucion-mobile-context-btn",
+      attr: { type: "button", title: "Cambiar plantilla clínica" },
     });
 
     this.inputEl = inputWrap.createEl("textarea", {
@@ -549,27 +563,31 @@ export class EvolucionView extends ItemView {
 
     this.thumbsEl = inputWrap.createDiv({ cls: "evolucion-thumbs" });
     this.tokenChipEl = inputWrap.createDiv({ cls: "evolucion-token-chip" });
-    this.statusEl = inputWrap.createDiv({ cls: "evolucion-status" });
-    this.progressEl = inputWrap.createDiv({ cls: "evolucion-progress evolucion-hidden" });
-    this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
-    const stopInline = inputWrap.createEl("button", {
-      cls: "evolucion-stop-btn evolucion-hidden",
-      text: "Detener",
-      attr: { type: "button", title: "Detener la cola al terminar la cama actual" },
-    });
-    this.stopBtns.push(stopInline);
-    this.registerDomEvent(stopInline, "click", () => this.requestStopAll());
-    this.savedEl = inputWrap.createDiv({ cls: "evolucion-saved" });
-
-    this.rawDetailsEl = inputWrap.createEl("details", {
-      cls: "evolucion-raw evolucion-hidden",
-    });
-    this.rawDetailsEl.createEl("summary", {
-      text: "Respuesta original del modelo",
-    });
-    this.rawPreEl = this.rawDetailsEl.createEl("pre", { cls: "evolucion-raw-pre" });
 
     const output = shell.createDiv({ cls: "evolucion-output" });
+    this.emptyStateEl = output.createDiv({ cls: "evolucion-empty-state" });
+    this.emptyStateEl.createDiv({
+      cls: "evolucion-empty-title",
+      text: "Todavía no procesaste esta cama",
+    });
+    this.emptyStateEl.createDiv({
+      cls: "evolucion-empty-sub",
+      text: "Cargá el texto o las fotos y tocá Procesar; o volvé a Datos para completarlos.",
+    });
+    const emptyActions = this.emptyStateEl.createDiv({ cls: "evolucion-empty-actions" });
+    const emptyProcess = emptyActions.createEl("button", {
+      cls: "mod-cta",
+      text: "Procesar ahora",
+      attr: { type: "button" },
+    });
+    const emptyData = emptyActions.createEl("button", {
+      text: "Ir a Datos",
+      attr: { type: "button" },
+    });
+    this.registerDomEvent(emptyProcess, "click", () => {
+      void this.process();
+    });
+    this.registerDomEvent(emptyData, "click", () => this.setStage("cargar"));
 
     const results = output.createDiv({ cls: "evolucion-results" });
     for (const spec of this.plugin.settings.columns) {
@@ -704,7 +722,11 @@ export class EvolucionView extends ItemView {
       this.updatePlainText();
     });
     this.registerDomEvent(this.plainExpandBtn, "click", () => {
-      new PlainTextModal(this.app, this.buildPlainText()).open();
+      new PlainTextModal(this.app, this.buildPlainText(), (text) => {
+        this.plainTextEl.value = text;
+        this.syncPlainToColumns();
+        this.updatePlainText();
+      }).open();
     });
     this.registerDomEvent(this.waBtn, "click", () => {
       this.openWhatsApp();
@@ -733,6 +755,10 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.handoffToolbarBtn, "click", () => {
       void this.plugin.activateHandoffView();
     });
+    this.registerDomEvent(this.mobileModelBtn, "click", (event) => this.openModelMenu(event));
+    this.registerDomEvent(this.mobileTemplateBtn, "click", (event) =>
+      this.openTemplateMenu(event, true),
+    );
     this.registerDomEvent(this.fileInputEl, "change", () => {
       void this.onFilesPicked();
     });
@@ -1193,7 +1219,7 @@ export class EvolucionView extends ItemView {
             .onClick(async () => {
               if (!bed) return;
               bed.templateId = undefined;
-              await await saveBed(bed);
+              await saveBed(bed);
               this.updateQuickBar();
               this.updateChecklist();
               new Notice(`Esta cama usa la plantilla global: ${this.plugin.templateFor().name}`);
@@ -1208,7 +1234,7 @@ export class EvolucionView extends ItemView {
             .onClick(async () => {
               if (bedScoped && bed) {
                 bed.templateId = template.id;
-                await await saveBed(bed);
+                await saveBed(bed);
                 new Notice(`Plantilla de ${bed.name}: ${template.name}`);
               } else {
                 settings.templateId = template.id;
@@ -1270,6 +1296,10 @@ export class EvolucionView extends ItemView {
     const template = this.activeTemplate();
     this.quickModelBtn.setText(`Modelo: ${settings.model || "—"} ▾`);
     this.quickTemplateBtn.setText(`Plantilla: ${template.name} ▾`);
+    this.mobileModelBtn?.setText(`${settings.model || "—"} ▾`);
+    this.mobileModelBtn?.setAttribute("aria-label", `Modelo de IA: ${settings.model || "—"}`);
+    this.mobileTemplateBtn?.setText(`Plantilla: ${template.name} ▾`);
+    this.mobileTemplateBtn?.setAttribute("aria-label", `Plantilla clínica: ${template.name}`);
     const today = new Date().toISOString().slice(0, 10);
     const usage = settings.usage[this.providerId()];
     const used = usage && usage.date === today ? usage.promptTokens + usage.completionTokens : 0;
@@ -1331,6 +1361,7 @@ export class EvolucionView extends ItemView {
     if (!this.shellEl) return;
     this.shellEl.dataset.stage = stage;
     this.syncNav();
+    this.updateEmptyState();
   }
 
   private setResultTab(tab: ResultTab): void {
@@ -1338,6 +1369,18 @@ export class EvolucionView extends ItemView {
     if (!this.shellEl) return;
     this.shellEl.dataset.resultTab = tab;
     this.syncNav();
+    this.updateEmptyState();
+  }
+
+  private updateEmptyState(): void {
+    if (!this.shellEl) return;
+    const hasColumns = COLUMN_KEYS.some(
+      (key) => (this.boxes.get(key)?.textEl.value ?? "").trim().length > 0,
+    );
+    this.shellEl.classList.toggle(
+      "is-result-empty",
+      this.stage === "resultado" && !hasColumns,
+    );
   }
 
   private syncNav(): void {
@@ -1421,8 +1464,14 @@ export class EvolucionView extends ItemView {
     this.activeBedId = "";
     this.bedsWithImages = new Set();
     this.pendingIds = new Set();
-    this.setStage("cargar");
     await this.initBeds();
+    if (this.stage === "resultado") {
+      const bed = this.activeBed();
+      const hasColumns = bed
+        ? COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim().length > 0)
+        : false;
+      if (!hasColumns) this.setStage("cargar");
+    }
   }
 
   private currentColumns(): Columns {
@@ -1685,6 +1734,9 @@ export class EvolucionView extends ItemView {
     await saveBed(bed);
     await clearBedImages(bed.id);
     this.updateActiveChipLabel();
+    this.updateTokenChip();
+    this.updateChecklist();
+    this.updateEmptyState();
     new Notice(`Cama limpia: ${bed.name}.`, 3500);
   }
 
@@ -1943,6 +1995,7 @@ export class EvolucionView extends ItemView {
     this.updateChecklist();
     this.updateBarShorten();
     this.updateActiveChipLabel();
+    this.updateEmptyState();
   }
 
   private updateBarShorten(): void {
@@ -2183,7 +2236,12 @@ export class EvolucionView extends ItemView {
       }
       if (!(await this.confirmIfUngrounded("enviar"))) return;
       const text = whatsAppDashes(raw);
-      if (await this.tryShare(text, this.shareTitle())) return;
+      if (text.length > WHATSAPP_TEXT_LIMIT) {
+        if (await this.tryShare(text, this.shareTitle())) return;
+        const copied = await copyText(text);
+        new Notice(longTextNotice(copied), 7000);
+        return;
+      }
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     })();
   }
@@ -2196,7 +2254,6 @@ export class EvolucionView extends ItemView {
         return;
       }
       if (!(await this.confirmIfUngrounded("enviar"))) return;
-      if (await this.tryShare(text, this.shareTitle())) return;
       const url = `mailto:?subject=${encodeURIComponent(this.shareTitle())}&body=${encodeURIComponent(text)}`;
       window.open(url, "_blank");
     })();
@@ -2232,6 +2289,7 @@ export class EvolucionView extends ItemView {
     }
     this.inputEl.scrollTop = this.inputEl.scrollHeight;
     this.updateActiveChipLabel();
+    this.updateTokenChip();
     this.scheduleDraftSave();
     new Notice("Pegado.", 2500);
   }
@@ -2250,6 +2308,9 @@ export class EvolucionView extends ItemView {
     this.barShortenBtn.disabled = busy;
     this.barCopyBtn.disabled = busy;
     this.barShareBtn.disabled = busy;
+    this.barHandoffBtn.disabled = busy;
+    this.handoffToolbarBtn.disabled = busy;
+    this.quickHandoffBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);
     this.processBtn.setText(busy ? "Procesando…" : "Procesar");
     this.barProcessBtn.setText(busy ? "Procesando…" : "Procesar");
@@ -2313,6 +2374,8 @@ export class EvolucionView extends ItemView {
 
   private renderThumbs(): void {
     this.thumbsEl.empty();
+    const count = this.images.length;
+    this.barAttachBtn?.setText(count ? `Fotos · ${count}` : "Fotos");
     for (const image of this.images) {
       const card = this.thumbsEl.createDiv({ cls: "evolucion-thumb" });
       const photo = card.createDiv({ cls: "evolucion-thumb-photo" });

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Evolución AI — styles.css real (fixture E2E)</title>
+<link rel="stylesheet" href="../styles.css" />
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-interface: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-text: var(--font-interface);
+    --font-semibold: 600;
+    --font-ui-smaller: 11px;
+    --font-ui-small: 12px;
+    --font-ui-medium: 14px;
+    --font-text-size: 13px;
+    --radius-s: 5px;
+    --radius-m: 8px;
+    --color-green: #4caf7d;
+    --interactive-accent-hover: #8f7ff5;
+    --text-accent: #a68af9;
+  }
+  body.theme-dark {
+    --background-primary: #1e1e1e;
+    --background-secondary: #262626;
+    --background-modifier-border: #363636;
+    --background-modifier-hover: #333333;
+    --text-normal: #dadada;
+    --text-muted: #9b9b9b;
+    --text-faint: #707070;
+    --text-error: #fb464c;
+    --text-warning: #e0ac00;
+    --interactive-accent: #7f6df2;
+    --text-on-accent: #ffffff;
+  }
+  body.theme-light {
+    --background-primary: #ffffff;
+    --background-secondary: #f4f4f6;
+    --background-modifier-border: #d4d4dc;
+    --background-modifier-hover: #e8e8ee;
+    --text-normal: #1f1f24;
+    --text-muted: #5c5c66;
+    --text-faint: #8b8b96;
+    --text-error: #d32f2f;
+    --text-warning: #a06a00;
+    --interactive-accent: #5b48d9;
+    --text-on-accent: #ffffff;
+  }
+  body { background: var(--background-primary); color: var(--text-normal); }
+  .view-content { height: 100vh; overflow-y: auto; position: relative; box-sizing: border-box; }
+  .mock-obsidian-navbar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: var(--navbar-bottom-offset, 10px);
+    height: var(--navbar-height, 56px);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-normal) 18%, var(--background-primary));
+    border: 1px solid var(--background-modifier-border);
+    pointer-events: none;
+    z-index: 50;
+  }
+  body.is-mobile {
+    --navbar-height: 56px;
+    --navbar-bottom-offset: 10px;
+  }
+  .fixture-filler { height: 700px; }
+</style>
+</head>
+<body class="theme-dark">
+<div class="view-content" id="view">
+  <div class="evolucion-root" id="root">
+    <div class="evolucion-shell" id="shell" data-stage="resultado" data-result-tab="evolucion">
+      <div class="evolucion-topbar" id="topbar">
+        <div class="evolucion-beds">
+          <div class="evolucion-beds-tabs">
+            <button type="button" class="evolucion-bed is-active" data-status="done">C1: PÉREZ</button>
+            <button type="button" class="evolucion-bed" data-status="pending">C2: GÓMEZ</button>
+            <button type="button" class="evolucion-bed evolucion-bed-add">+ Cama</button>
+          </div>
+          <div class="evolucion-beds-actions">
+            <button type="button" class="evolucion-icon-btn">Cama ▾</button>
+            <button type="button" class="evolucion-icon-btn evolucion-round-btn">Ronda ▾</button>
+          </div>
+        </div>
+        <div class="evolucion-quickbar">
+          <button type="button" class="evolucion-quick-btn">Modelo: gemini-2.5-flash ▾</button>
+          <button type="button" class="evolucion-quick-btn">Plantilla: Clínica Médica ▾</button>
+          <span class="evolucion-quick-meta">Hoy: 3.418 tokens</span>
+        </div>
+        <div class="evolucion-nav" role="tablist">
+          <button type="button" class="evolucion-nav-btn" data-nav="entrada">Datos</button>
+          <button type="button" class="evolucion-nav-btn" data-nav="diagnostico">DX<span class="evolucion-tab-dot"></span></button>
+          <button type="button" class="evolucion-nav-btn is-active" data-nav="evolucion">EVO<span class="evolucion-tab-dot"></span></button>
+          <button type="button" class="evolucion-nav-btn" data-nav="plan">PLAN<span class="evolucion-tab-dot"></span></button>
+          <button type="button" class="evolucion-nav-btn" data-nav="todo">Enviar<span class="evolucion-tab-dot"></span></button>
+        </div>
+      </div>
+      <div class="evolucion-feedback" id="feedback">
+        <div class="evolucion-status" id="status">Listo para revisar</div>
+      </div>
+      <div class="evolucion-input-wrap" id="inputWrap">
+        <p>Entrada (oculta en resultado).</p>
+        <div class="evolucion-mobile-context">
+          <button type="button" class="evolucion-mobile-context-btn">gemini-2.5-flash ▾</button>
+          <button type="button" class="evolucion-mobile-context-btn">Plantilla: Clínica Médica — Formato Martín ▾</button>
+        </div>
+        <textarea class="evolucion-input"></textarea>
+      </div>
+      <div class="evolucion-output" id="output">
+        <div class="evolucion-empty-state"><div class="evolucion-empty-title">Todavía no procesaste esta cama</div></div>
+        <div class="evolucion-results">
+          <div class="evolucion-col is-over" data-column="diagnostico">
+            <div class="evolucion-col-head"><div class="evolucion-col-titles"><div class="evolucion-col-title">Diagnóstico</div><div class="evolucion-counter is-over">10 / 5 caracteres · SOBRAN 5</div></div><button type="button" class="evolucion-copy">Copiar</button></div>
+            <textarea class="evolucion-col-text">- DIAGNÓSTICO DE PRUEBA</textarea>
+          </div>
+          <div class="evolucion-col" data-column="evolucion">
+            <div class="evolucion-col-head"><div class="evolucion-col-titles"><div class="evolucion-col-title">Evolución</div><div class="evolucion-counter is-ok">10 / 500 caracteres</div></div><button type="button" class="evolucion-copy">Copiar</button></div>
+            <textarea class="evolucion-col-text">- EVOLUCIÓN DE PRUEBA</textarea>
+          </div>
+          <div class="evolucion-col" data-column="plan">
+            <div class="evolucion-col-head"><div class="evolucion-col-titles"><div class="evolucion-col-title">Plan</div><div class="evolucion-counter is-ok">10 / 500 caracteres</div></div><button type="button" class="evolucion-copy">Copiar</button></div>
+            <textarea class="evolucion-col-text">- PLAN DE PRUEBA</textarea>
+          </div>
+        </div>
+      </div>
+      <div class="evolucion-mobile-bar" id="mobileBar">
+        <div class="evolucion-bar-group evolucion-bar-cargar">
+          <button type="button" class="evolucion-bar-btn" id="barPaste">+ Pegar</button>
+          <button type="button" class="evolucion-bar-btn" id="barAttach">Fotos · 2</button>
+          <button type="button" class="evolucion-bar-btn mod-cta" id="barProcess">Procesar</button>
+        </div>
+        <div class="evolucion-bar-group evolucion-bar-resultado">
+          <button type="button" class="evolucion-bar-btn" id="barShorten">Acortar</button>
+          <button type="button" class="evolucion-bar-btn mod-cta" id="barCopy">Copiar</button>
+          <button type="button" class="evolucion-bar-btn evolucion-hidden" id="barShare">Compartir</button>
+        </div>
+        <button type="button" class="evolucion-bar-btn evolucion-bar-handoff" id="barHandoff">Entrega</button>
+      </div>
+    </div>
+  </div>
+  <div class="fixture-filler" id="filler"></div>
+</div>
+<div class="mock-obsidian-navbar" id="navbar"></div>
+<script>
+  var params = new URLSearchParams(location.search);
+  if (params.get("theme") === "light") {
+    document.body.classList.add("theme-light");
+    document.body.classList.remove("theme-dark");
+  }
+  if (params.get("mobile") === "1") document.body.classList.add("is-mobile");
+</script>
+</body>
+</html>
