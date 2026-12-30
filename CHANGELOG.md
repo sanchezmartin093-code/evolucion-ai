@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 — 2026-12-30
+
+### Changed
+- Removed the **Expand plain text** button/feature: plain text now grows in place on mobile, so the full-screen modal is unnecessary.
+- Mobile bottom action bar now includes compact **WhatsApp** and **Email** icon buttons (next to **Copiar / Copy**) that open the configured `wa.me` / `mailto:` flows; the generic **Compartir** button was removed from the bottom bar (Share remains available in the plain-text header and Export all). Removed the expand button from the plain-text header and mockup.
+- Docs updated (English/Spanish) and E2E adjusted (expand button gone, bottom-bar share icons checked in Spanish/English/Pixel 9 and real-CSS fixtures).
+
 ## 1.3.1 — 2026-12-30
 
 ### Fixed

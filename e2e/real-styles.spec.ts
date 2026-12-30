@@ -27,7 +27,7 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       const barBox = (await bar.boundingBox())!;
       expect(barBox.y + barBox.height, `barra sobre navbar (${theme})`).toBeLessThanOrEqual(navbar.y + 1);
       expect(barBox.y).toBeGreaterThan(0);
-      for (const id of ["#barCopy", "#barShorten", "#barHandoff"]) {
+      for (const id of ["#barCopy", "#barShorten", "#barWa", "#barMail", "#barHandoff"]) {
         const box = (await page.locator(id).boundingBox())!;
         expect(box.height).toBeGreaterThanOrEqual(40);
         expect(box.x).toBeGreaterThanOrEqual(0);

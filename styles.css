@@ -799,6 +799,20 @@ body.is-phone .evolucion-root,
   flex: 2 1 0;
 }
 
+.evolucion-bar-btn.evolucion-bar-icon {
+  flex: 0 0 42px;
+  width: 42px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.evolucion-bar-btn.evolucion-bar-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
 .evolucion-bar-btn.evolucion-stop-btn {
   flex: 0 0 auto;
   align-self: auto;

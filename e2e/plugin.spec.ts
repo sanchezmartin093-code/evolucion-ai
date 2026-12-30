@@ -247,7 +247,14 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator(`${EVO_COL} .evolucion-col-title`)).toHaveText("Evolution");
     await expect(page.locator(`${PLAN_COL} .evolucion-col-title`)).toHaveText("Plan");
     await showTab(page, "todo");
-    await expect(page.locator("#expandPlain")).toHaveAttribute("aria-label", "View full plain text");
+    await expect(page.locator("#expandPlain")).toHaveCount(0);
+    await expect(page.locator("#barShare")).toHaveCount(0);
+    if (isMobile(page)) {
+      await expect(page.locator("#barWa")).toBeVisible();
+      await expect(page.locator("#barMail")).toBeVisible();
+      await expect(page.locator("#barWa")).toHaveAttribute("aria-label", "Share via WhatsApp");
+      await expect(page.locator("#barMail")).toHaveAttribute("aria-label", "Share via email");
+    }
 
     await page.locator("#menuBtn").click();
     const menu = page.locator("#mockMenu");
@@ -312,17 +319,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue("- TEST EVO");
     await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue("- TEST PLAN");
     await expect(page.locator("#patientInput")).toHaveValue("PRUEBA, UNO");
-
-    await page.locator("#expandPlain").click();
-    await expect(page.locator("#plainExpand")).toBeVisible();
-    const expandArea = page.locator("#plainExpandText");
-    await expect(expandArea).not.toHaveAttribute("readonly", /.*/);
-    await expandArea.fill(
-      "PACIENTE: PRUEBA, DOS\nDIAGNÓSTICO\n- TEST DX 2\n\nEVOLUCIÓN\n- TEST EVO 2\n\nPLAN\n- TEST PLAN 2",
-    );
-    await expect(page.locator(`${DX_COL} textarea`)).toHaveValue("- TEST DX 2");
-    await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue("- TEST PLAN 2");
-    await page.keyboard.press("Escape");
+    await expect(page.locator("#expandPlain")).toHaveCount(0);
   });
 
   test("copiar columna y copiar todo usan el portapapeles", async ({ page }) => {
@@ -956,9 +953,12 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       };
       if (!(await check())) {
         await locator.evaluate((el) => el.scrollIntoView({ block: "center" }));
-        await page.waitForTimeout(180);
+        await expect
+          .poll(check, { timeout: 2500, message: selector + " debe ser clicable sin superposición" })
+          .toBe(true);
+      } else {
+        expect(true).toBe(true);
       }
-      expect(await check(), selector + " debe ser clicable sin superposición").toBe(true);
     };
 
     // Datos (cargar)
@@ -996,7 +996,9 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await audit("EVO");
     await showTab(page, "todo");
     await audit("Enviar");
-    await hit("#expandPlain");
+    await expect(page.locator("#expandPlain")).toHaveCount(0);
+    await hit("#barWa");
+    await hit("#barMail");
 
     // Avanzado + menú completo + límites.
     await enableAdvanced(page);

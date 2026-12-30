@@ -56,7 +56,6 @@ import {
   ConfirmModal,
   ExportAllModal,
   ImagePreviewModal,
-  PlainTextModal,
 } from "./viewModals";
 import { tr, tf } from "./i18n";
 
@@ -95,7 +94,6 @@ export class EvolucionView extends ItemView {
   private savedEl!: HTMLElement;
   private plainTextEl!: HTMLTextAreaElement;
   private plainCopyBtn!: HTMLButtonElement;
-  private plainExpandBtn!: HTMLButtonElement;
   private plainShareBtn!: HTMLButtonElement;
   private patientEl!: HTMLInputElement;
   private checklistEl!: HTMLElement;
@@ -133,7 +131,8 @@ export class EvolucionView extends ItemView {
   private barProcessBtn!: HTMLButtonElement;
   private barShortenBtn!: HTMLButtonElement;
   private barCopyBtn!: HTMLButtonElement;
-  private barShareBtn!: HTMLButtonElement;
+  private barWaBtn!: HTMLButtonElement;
+  private barMailBtn!: HTMLButtonElement;
   private stopBtns: HTMLButtonElement[] = [];
   private stage: Stage = "cargar";
   private resultTab: ResultTab = "evolucion";
@@ -367,17 +366,7 @@ export class EvolucionView extends ItemView {
         "aria-label": tr("Compartir"),
       },
     });
-    setIcon(this.plainShareBtn, "share-2");
-    this.plainExpandBtn = plainActions.createEl("button", {
-      cls: "evolucion-copy evolucion-icon-action",
-      attr: {
-        type: "button",
-        title: tr("Ver el texto plano completo"),
-        "aria-label": tr("Ver el texto plano completo"),
-      },
-    });
-    setIcon(this.plainExpandBtn, "maximize-2");
-    this.waBtn = plainActions.createEl("button", {
+    setIcon(this.plainShareBtn, "share-2");    this.waBtn = plainActions.createEl("button", {
       cls: "evolucion-copy evolucion-icon-action",
       attr: {
         type: "button",
@@ -435,15 +424,7 @@ export class EvolucionView extends ItemView {
       }
       this.syncPlainToColumns();
       this.updatePlainText();
-    });
-    this.registerDomEvent(this.plainExpandBtn, "click", () => {
-      new PlainTextModal(this.app, this.buildPlainText(), (text) => {
-        this.plainTextEl.value = text;
-        this.syncPlainToColumns();
-        this.updatePlainText();
-      }).open();
-    });
-    this.registerDomEvent(this.waBtn, "click", () => {
+    });    this.registerDomEvent(this.waBtn, "click", () => {
       this.openWhatsApp();
     });
     this.registerDomEvent(this.mailBtn, "click", () => {
@@ -678,11 +659,24 @@ export class EvolucionView extends ItemView {
       text: tr("Copiar"),
       attr: { type: "button" },
     });
-    this.barShareBtn = resultado.createEl("button", {
-      cls: "evolucion-bar-btn",
-      text: tr("Compartir"),
-      attr: { type: "button" },
+    this.barWaBtn = resultado.createEl("button", {
+      cls: "evolucion-bar-btn evolucion-bar-icon",
+      attr: {
+        type: "button",
+        title: tr("Compartir por WhatsApp"),
+        "aria-label": tr("Compartir por WhatsApp"),
+      },
     });
+    this.barWaBtn.appendChild(whatsappIconSvg());
+    this.barMailBtn = resultado.createEl("button", {
+      cls: "evolucion-bar-btn evolucion-bar-icon",
+      attr: {
+        type: "button",
+        title: tr("Compartir por correo"),
+        "aria-label": tr("Compartir por correo"),
+      },
+    });
+    setIcon(this.barMailBtn, "mail");
     this.barHandoffBtn = bar.createEl("button", {
       cls: "evolucion-bar-btn evolucion-bar-handoff",
       text: tr("Entrega"),
@@ -712,8 +706,11 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.barCopyBtn, "click", () => {
       void this.copyActiveColumnOrPlain();
     });
-    this.registerDomEvent(this.barShareBtn, "click", () => {
-      void this.sharePlain();
+    this.registerDomEvent(this.barWaBtn, "click", () => {
+      this.openWhatsApp();
+    });
+    this.registerDomEvent(this.barMailBtn, "click", () => {
+      this.openMail();
     });
     this.registerDomEvent(this.barShortenBtn, "click", () => {
       void this.shortenOverLimit();
@@ -723,7 +720,6 @@ export class EvolucionView extends ItemView {
   private applyShareVisibility(): void {
     const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
     this.plainShareBtn?.classList.toggle("evolucion-hidden", !canShare);
-    this.barShareBtn?.classList.toggle("evolucion-hidden", !canShare);
   }
 
   /* ---------- Menús ---------- */
@@ -1945,7 +1941,8 @@ export class EvolucionView extends ItemView {
     this.barProcessBtn.disabled = busy;
     this.barShortenBtn.disabled = busy;
     this.barCopyBtn.disabled = busy;
-    this.barShareBtn.disabled = busy;
+    this.barWaBtn.disabled = busy;
+    this.barMailBtn.disabled = busy;
     this.barHandoffBtn.disabled = busy;
     this.handoffToolbarBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);
