@@ -231,6 +231,53 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     }
   });
 
+  test("interfaz en inglés (?lang=en): controles, menú, procesar y entrega", async ({ page }) => {
+    await page.goto("/panel.html?lang=en");
+    await expect(page.locator('.evolucion-nav-btn[data-nav="entrada"]')).toContainText("Data");
+    await expect(page.locator('.evolucion-nav-btn[data-nav="evolucion"]')).toContainText("EVO");
+    await expect(page.locator('.evolucion-nav-btn[data-nav="todo"]')).toContainText("Send");
+    await expect(page.locator("#barAttach")).toHaveText("Photos · 2");
+    await expect(page.locator("#attachBtn")).toHaveText("Attach photos · 2");
+    await expect(page.locator("#barHandoff")).toHaveText("Handoff");
+    await expect(page.locator("#handoffBtn")).toHaveText("Ward handoff");
+
+    await clickVisible(page, ["#barProcess", "#processBtn"]);
+    await expect(page.locator("#toast")).toContainText("Evolution ready.", { timeout: 8_000 });
+    await expect(page.locator(`${DX_COL} .evolucion-col-title`)).toHaveText("Diagnosis");
+    await expect(page.locator(`${EVO_COL} .evolucion-col-title`)).toHaveText("Evolution");
+    await expect(page.locator(`${PLAN_COL} .evolucion-col-title`)).toHaveText("Plan");
+    await showTab(page, "todo");
+    await expect(page.locator("#expandPlain")).toHaveAttribute("aria-label", "View full plain text");
+
+    await page.locator("#menuBtn").click();
+    const menu = page.locator("#mockMenu");
+    await expect(menu).toBeVisible();
+    for (const label of ["Process pending", "New day", "Rename bed", "Plugin settings (model and template)", "Advanced mode"]) {
+      await expect(menu).toContainText(label);
+    }
+    await page.keyboard.press("Escape");
+
+    await clickVisible(page, ["#barHandoff", "#handoffBtn"]);
+    await expect(page.locator("#handoffMock")).toBeVisible();
+    await expect(page.locator(".hm-head th")).toHaveText([
+      "Bed",
+      "Affiliation data",
+      "Diagnoses",
+      "Treatment",
+      "Plans",
+    ]);
+    await expect(page.locator("#handoffMockBack")).toHaveText("← Back");
+    await expect(page.locator("#handoffMockFull")).toHaveText("Fullscreen");
+    await expect(page.locator("#handoffMockWord")).toHaveText("Word");
+    await expect(page.locator("#handoffMockFilter")).toHaveAttribute("placeholder", "Search…");
+    await expect(page.locator(".hm-open").first()).toHaveText("Open →");
+    await openHandoffMore(page);
+    await expect(page.locator("#handoffMockMoreMenu")).toContainText("Regenerate all");
+    await expect(page.locator("#handoffMockMoreMenu")).toContainText("Copy");
+    await expect(page.locator("#handoffMockMoreMenu")).toContainText("Note");
+    await page.keyboard.press("Escape");
+  });
+
   test("procesar cama activa llena las tres columnas y navegación por pestañas", async ({ page }) => {
     await processActive(page);
     await expect(page.locator(`${DX_COL} textarea`)).toHaveValue(/INFARTO AGUDO DE MIOCARDIO/);

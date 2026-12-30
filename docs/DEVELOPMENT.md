@@ -1,0 +1,106 @@
+# Development guide
+
+## Requirements
+
+- Node.js 22+ (CI uses Node 22)
+- npm
+- Obsidian 1.11.4+ for manual testing (desktop and mobile)
+- Playwright Chromium for E2E (`npx playwright install chromium` or `--with-deps chromium` on Linux)
+
+## Commands
+
+```bash
+npm install
+npm run dev          # esbuild watch -> main.js
+npm run typecheck    # tsc --noEmit
+npm test             # Vitest unit tests (tests/**/*.test.ts)
+npm run build        # typecheck + production bundle
+npm run e2e          # Playwright (mockup + real styles.css fixtures; desktop + Pixel 9)
+```
+
+The plugin bundle has **zero runtime dependencies**; the only external import is `obsidian`. Dev dependencies: TypeScript, esbuild, Vitest, Playwright, `@types/node`.
+
+## Architecture / module map
+
+| Module | Responsibility |
+| --- | --- |
+| `src/main.ts` | Plugin lifecycle, views/ribbon/commands, settings load/save, SecretStorage key storage/migration, AI chat wiring, template lookup, note sync |
+| `src/view.ts` | Main `ItemView`: beds, tabs, input, queue, results, mobile bar, menus, persisted UI state |
+| `src/viewModals.ts` | Confirm, image preview, editable plain-text, bed-name, and export-all modals |
+| `src/view.ts` + `src/viewModals.ts` import `src/i18n.ts` | Inline bilingual UI strings (`tr`/`tf`) |
+| `src/handoffView.ts` | Handoff `ItemView`: table, columns, fullscreen/rotate, generation, exports |
+| `src/settingsModel.ts` | Settings type, defaults, merge/sanitize, secret ids, storage payload (`settingsForStorage`), key helpers, template editor helpers |
+| `src/settings.ts` | `PluginSettingTab` UI (onboarding, provider, models, tokens, templates, columns, backup) |
+| `src/i18n.ts` | UI language resolution (`auto`/`es`/`en`), `tr`/`tf`, English dictionary |
+| `src/ai.ts` | OpenAI-compatible HTTP client (`requestUrl`), endpoint security validation, model catalogs, quota, token metadata |
+| `src/core.ts` | Pure domain logic: columns, limits, parsing, completeness checks, bed status, formatting, provider presets |
+| `src/guardians.ts` | Deterministic guardians: grounding, cleaning, study routing, clinical days, dose checks |
+| `src/pipeline.ts` | Orchestrates prompt → model → parse → normalize → guardians → auto-shorten |
+| `src/prompt.ts` | Main clinical prompt builders and template/instruction assembly |
+| `src/templates.ts`, `src/templateStore.ts` | Built-in templates, template parsing/serialization, vault template storage |
+| `src/draft.ts` | IndexedDB bed drafts and images, backup export/import |
+| `src/images.ts` | Image decoding/compression for upload |
+| `src/notes.ts` | Vault notes, attachments, backup file writing, handoff `.md`/`.docx` saving |
+| `src/handoff.ts` | Handoff prompts, parsing, text/Markdown, fallback rows, date/affiliation formatting, `.docx` XML builder |
+| `src/docx.ts` | Dependency-free STORE ZIP writer (CRC32) for `.docx` |
+| `src/examples.ts` | Synthetic example case (fictional data) |
+| `src/uiUtils.ts` | Clipboard fallback, native share, WhatsApp SVG/length notice |
+| `styles.css` | Single stylesheet: desktop first, `@container` mobile rules at the end |
+| `mockup/` | Standalone browser demo + E2E target (`panel.html`, `app.js`, generated `i18n.js`); not bundled in `main.js` |
+| `e2e/` | Playwright specs (`plugin.spec.ts`, `real-styles.spec.ts`) and real-styles fixtures |
+
+### Data flow
+
+1. `EvolucionView` collects DOM input → bed drafts (`IndexedDB`) via `draft.ts`.
+2. `pipeline.ts` builds prompts (`prompt.ts`), calls `ai.ts` via `main.chatFn()`, parses output (`core.ts`), applies `guardians.ts`, optionally shortens.
+3. `notes.ts` writes the Markdown note (if enabled) and keeps it in sync on edits.
+4. `handoffView.ts` uses `handoff.ts` prompts/parsers and collects row data from DOM; `handoff.ts` builds `.docx`/Markdown/plain text.
+5. `main.ts` persists settings (without keys) and owns SecretStorage access.
+
+### State/storage conventions
+
+- **Never store API keys in `data.json`**. `settingsForStorage()` removes `apiKey`/`providerKeys`; `main.loadSettings()` migrates legacy keys into `app.secretStorage` and removes them from `data.json`.
+- UI preferences (`language`, `advancedMode`, `handoffFontSize`, `handoffColWidths`) live in settings, not `localStorage`.
+- IndexedDB (`evolucion-ai`, version 2) stores drafts/images only; document the schema when changing.
+- No Node/Electron APIs in `src/`; no telemetry/eval/dynamic code loading.
+
+## Testing
+
+- **Vitest** pure logic tests in `tests/`: `core`, `ai`, `pipeline`, `guardians`, `handoff` (includes docx/ZIP/XML checks), `notes`, `templates`, `settingsModel`/settings helpers, `i18n` (language resolution + all `tr`/`tf` keys present).
+- **Playwright**:
+  - `e2e/plugin.spec.ts`: mockup UI tests on desktop 1440×900 and Pixel 9 360×732: load, process, tabs, plain text sync, copy, beds, new day, pending/export, limits, shorten, no key, share, stop queue, handoff (alignment, fullscreen/rotate, compact menus, filter, columns, .docx, WhatsApp length fallbacks), Pixel 9 touch/overlap audits, English UI (`?lang=en`).
+  - `e2e/real-styles.spec.ts` + fixtures: loads the real `styles.css` at 1440×900 and Pixel 9, dark/light, asserts sticky topbar, navbar reserve, touch sizes, no horizontal overflow, handoff mobile layout and fullscreen container release.
+- Run `npm run typecheck && npm test && npm run build && npm run e2e` before a PR (CI runs the same).
+
+## Internationalization (i18n)
+
+- Source strings are Spanish (`tr("Procesar")`, `tf("…{count}…", {count})`). The English dictionary lives in `src/i18n.ts`; `tests/i18n.test.ts` fails if any `tr`/`tf` key in `src` lacks an English entry.
+- To add a string: wrap it with `tr`/`tf` and add the English entry (Spanish key → English). Use `tf` placeholders `{name}` and pass values; never interpolate translated fragments manually.
+- Settings has a language selector (`auto` detects Obsidian via `getLanguage()`, plus `es`/`en`). The plugin calls `applyLanguage()` on load and on settings changes; the settings tab re-renders immediately. Existing panels keep labels until reopened (a Notice explains this).
+- `mockup/i18n.js` is generated from `src/i18n.ts` (dictionary + DOM text/attribute translation + language toggle) and loaded before `mockup/app.js`; append `?lang=en` or use the menu toggle. When updating the dictionary, regenerate `mockup/i18n.js` from `src/i18n.ts` (the EN map is embedded; keep the helper code intact).
+- The mockup's static DOM translation walks text nodes/attributes at load; dynamic strings use `T(...)`/`TF(...)` in `app.js`.
+
+## CSS / UI conventions
+
+- `styles.css` is organized: base/desktop (`@container` mobile block at the end). Mobile rules should target the container width (`@container (max-width: 760px)`) where possible; `body.is-mobile` rules handle Obsidian navbar geometry (`--navbar-height` / `--navbar-bottom-offset`) and such variables must be declared outside `@container` on `.evolucion-root` (an element cannot query its own container).
+- Touch targets ≥ 36 px in rotated fullscreen and ≥ 40 px in standard mobile mode; test at Pixel 9 360×732.
+- `src/i18n.ts` strings must stay in sync with mockup translations for coherent demos.
+
+## Releasing
+
+1. Update `manifest.json`, `package.json`, `package-lock.json`, `versions.json` (`"x.y.z": "<minAppVersion>"`), `CHANGELOG.md`, README version references. `manifest.json` description ≤ 250 chars ending with a period; `version` must be `x.y.z`.
+2. Run all checks; commit.
+3. Tag `x.y.z` (no `v` prefix) and push the tag. The release workflow verifies tag == manifest.version == versions.json entry, runs tests/build, generates artifact attestations, and creates a **draft** GitHub release with `main.js`, `manifest.json`, `styles.css`.
+4. Review and publish the draft release. Obsidian installs from that release.
+
+## Manual QA checklist (Obsidian real app)
+
+Because mockup/fixture tests can't cover the Obsidian runtime, before each public release verify on latest stable Obsidian (desktop + Android + iOS if available):
+
+- [ ] Plugin loads/updates; SecretStorage key saves, persists across restart, and legacy `data.json` keys migrate and disappear.
+- [ ] Settings language switch (auto/es/en), reopen views, labels, notices.
+- [ ] Provider connection test; process text and images; Ollama LAN.
+- [ ] Clipboard read command, copy/share buttons, WhatsApp/mailto, OS share sheet (mobile), Word open/share.
+- [ ] Vault note writing, `.docx` opens in Word/LibreOffice/mobile viewer, attachments, backup export/import.
+- [ ] Sync conflict/update behavior; large vault; dark/light themes; rotation/fullscreen handoff on a phone.
+- [ ] No patient data/API keys in logs, console, or crash reports.

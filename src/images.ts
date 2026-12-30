@@ -24,7 +24,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("No se pudo decodificar la imagen."));
+    img.onerror = () => reject(new Error(tr("No se pudo decodificar la imagen.")));
     img.src = src;
   });
 }
@@ -107,7 +107,7 @@ export async function compressImageFile(
   const looksLikeImage =
     file.type.startsWith("image/") ||
     /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(file.name);
-  if (!looksLikeImage) throw new Error("El archivo no es una imagen.");
+  if (!looksLikeImage) throw new Error(tr("El archivo no es una imagen."));
 
   let decoded: DecodedImage;
   try {
@@ -162,3 +162,4 @@ export function dataUrlExtension(dataUrl: string): string {
   if (mime === "heic" || mime === "heif") return "heic";
   return "jpg";
 }
+import { tr } from "./i18n";

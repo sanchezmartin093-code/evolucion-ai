@@ -1,4 +1,5 @@
 export type ColumnKey = "diagnostico" | "evolucion" | "plan";
+import { tr, tf } from "./i18n";
 
 export const COLUMN_KEYS: ColumnKey[] = ["diagnostico", "evolucion", "plan"];
 
@@ -189,7 +190,7 @@ export function checkCompleteness(columns: Columns, options: CompletenessOptions
       (system) => !evoFlat.includes(`- ${stripAccents(system.toUpperCase())}`),
     );
     if (missing.length) {
-      warnings.push(`Falta(n) en EVOLUCIÓN: ${missing.join(", ")}.`);
+      warnings.push(tf("Falta(n) en EVOLUCIÓN: {missing}.", { missing: missing.join(", ") }));
     }
   }
 
@@ -199,7 +200,7 @@ export function checkCompleteness(columns: Columns, options: CompletenessOptions
     return Boolean(line && line.includes("SIN DATOS REGISTRADOS"));
   });
   if (withoutData.length) {
-    warnings.push(`Sistemas sin datos: ${withoutData.join(", ")}.`);
+    warnings.push(tf("Sistemas sin datos: {list}.", { list: withoutData.join(", ") }));
   }
 
   const dxItems = dx
@@ -235,7 +236,7 @@ export function checkCompleteness(columns: Columns, options: CompletenessOptions
     const coveredByAcronym = acronym.length >= 3 && planWordSet.has(acronym);
     if (!coveredByTokens && !coveredByAcronym) {
       const label = item.length > 64 ? `${item.slice(0, 61).trimEnd()}…` : item;
-      warnings.push(`Diagnóstico sin ítem en el PLAN: ${label}.`);
+      warnings.push(tf("Diagnóstico sin ítem en el PLAN: {label}.", { label }));
     }
   }
 
@@ -245,23 +246,23 @@ export function checkCompleteness(columns: Columns, options: CompletenessOptions
     .filter((line) => line.startsWith("- "));
 
   if (!dxItems.length || dx.includes("SIN DIAGNÓSTICOS REGISTRADOS")) {
-    warnings.push("DIAGNÓSTICO vacío o sin diagnósticos registrados.");
+    warnings.push(tr("DIAGNÓSTICO vacío o sin diagnósticos registrados."));
   }
   if (!planItems.length || plan.includes("SIN INDICACIONES REGISTRADAS")) {
-    warnings.push("PLAN vacío o sin indicaciones registradas.");
+    warnings.push(tr("PLAN vacío o sin indicaciones registradas."));
   }
 
   const illegible = (evo.match(/FECHA NO LEGIBLE/g) ?? []).length;
   if (illegible) {
     warnings.push(
-      `Hay ${illegible} estudio(s) con FECHA NO LEGIBLE: revisalos antes de enviar.`,
+      tf("Hay {n} estudio(s) con FECHA NO LEGIBLE: revisalos antes de enviar.", { n: illegible }),
     );
   }
 
   const pending = (`${dx}\n${evo}\n${plan}`.match(/PENDIENTE/g) ?? []).length;
   if (pending) {
     warnings.push(
-      `Hay ${pending} ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.`,
+      tf("Hay {n} ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.", { n: pending }),
     );
   }
 
@@ -490,7 +491,7 @@ export function extractJsonValue(raw: string): unknown {
     if (parsed.ok) return parsed.value;
   }
 
-  throw new OutputError("La respuesta de la IA no es un JSON válido.", raw);
+  throw new OutputError(tr("La respuesta de la IA no es un JSON válido."), raw);
 }
 
 const KEY_ALIASES: Record<ColumnKey, string[]> = {
@@ -552,7 +553,7 @@ export function parseColumns(raw: string): Columns {
   }
   if (missing.length) {
     throw new OutputError(
-      `La respuesta de la IA no trajo la(s) columna(s): ${missing.join(", ")}.`,
+      tf("La respuesta de la IA no trajo la(s) columna(s): {missing}.", { missing: missing.join(", ") }),
       raw,
     );
   }
@@ -563,7 +564,7 @@ export function parseColumnResponse(raw: string, key: ColumnKey): string {
   const record = toRecord(extractJsonValue(raw));
   const value = pickValue(record, key);
   if (!value) {
-    throw new OutputError(`La respuesta de la IA no trajo la columna "${key}".`, raw);
+    throw new OutputError(tf("La respuesta de la IA no trajo la columna \"{key}\"", { key }), raw);
   }
   return value;
 }

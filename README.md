@@ -21,7 +21,7 @@ Designed mobile-first for busy clinical rounds: one panel per bed, queue process
 - **Mobile-first UI**: sticky top block with beds + tabs, bottom action bar above Obsidian's floating navbar, large touch targets, Pixel 9-size layout, fullscreen/rotated handoff sheet.
 - **Focus mode**: a single **Menú ▾** with daily actions; less frequent actions live under **Advanced mode**. Model and active template live in **Settings → Evolución AI**.
 - **Demo case**: load a fictional example (`Cargar ejemplo`) to try the workflow without real patient data.
-- **Outputs/languages**: interface and prompts are currently in **Spanish** (targeted at Spanish-speaking clinical teams). English UI is planned; English documentation is this file.
+- **Bilingual interface**: UI in **Spanish or English** (Settings → Evolución AI → Idioma / Language; Automatic follows Obsidian, plus explicit Español/English). Clinical output language follows the active template/source text (built-in templates produce Spanish clinical notes). Mockup demo supports `?lang=en`.
 
 ## Install
 
@@ -93,13 +93,16 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
 
 - Zero runtime dependencies; the only external import is `obsidian`. Dev dependencies: TypeScript, esbuild, Vitest, Playwright.
 - Source layout:
-  - `src/main.ts` — plugin lifecycle, commands, settings, SecretStorage, chat wiring.
-  - `src/view.ts` — main `ItemView` (beds, tabs, editors, modals, mobile bar).
+  - `src/main.ts` — plugin lifecycle, commands, settings, SecretStorage (keys/migration), language application, chat wiring.
+  - `src/view.ts` — main `ItemView` (beds, tabs, editors, queue, mobile bar, menus).
+  - `src/viewModals.ts` — confirm/image/plain-text/bed-name/export modals.
   - `src/handoffView.ts` — handoff `ItemView`.
-  - `src/settings.ts` — settings model, merge logic, settings tab.
+  - `src/settingsModel.ts` — settings types, defaults, merge/sanitize, secret IDs, storage payload, key helpers.
+  - `src/settings.ts` — settings tab UI.
+  - `src/i18n.ts` — Spanish/English UI dictionary and `tr`/`tf` helpers.
   - `src/ai.ts` — OpenAI-compatible client, Gemini/OpenRouter catalogs, endpoint validation.
   - `src/core.ts`, `templates.ts`, `templateStore.ts`, `prompt.ts`, `pipeline.ts`, `guardians.ts`, `draft.ts`, `images.ts`, `notes.ts`, `handoff.ts`, `docx.ts`, `examples.ts`, `uiUtils.ts`.
-- Tests: `tests/*.test.ts` (Vitest) and `e2e/*.spec.ts` + fixtures (Playwright: desktop 1440×900, mobile Pixel 9 360×732).
+- Tests: `tests/*.test.ts` (Vitest) and `e2e/*.spec.ts` + fixtures (Playwright: desktop 1440×900, mobile Pixel 9 360×732; includes English UI check via `?lang=en`).
 - See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR; never use real patient data in tests, screenshots, or issues.
 - Release: update `manifest.json`, `package.json`, `package-lock.json`, `versions.json`, README, `CHANGELOG.md`; build; commit; tag `x.y.z` (matches manifest); push tag. The release workflow validates the tag, runs unit tests and build, creates artifact attestations, and creates a draft GitHub release with `main.js`, `manifest.json`, `styles.css`.
 
@@ -109,11 +112,18 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
 
 ## Docs
 
+English guides:
+
+- [Getting started](docs/GETTING-STARTED.md) — install, language, providers, Ollama, example case, first workflow
+- [Daily workflow](docs/WORKFLOW.md) — beds, input, processing, results, notes/drafts, backups, mobile, exports
+- [Clinical templates](docs/TEMPLATES.md) — built-in/custom templates, study routing, guardians
+- [Providers and models](docs/PROVIDERS.md) — presets, model lists, Ollama local/LAN, endpoint security, errors
+- [Ward handoff](docs/HANDOFF.md) — table columns, generation, navigation, ergonomics, `.docx`/`.md`/sharing
+- [Data and privacy](docs/DATA-AND-PRIVACY.md) — storage map, network actions, clinical-use checklist, deletion
+- [Troubleshooting & FAQ](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md)
+- [Development guide](docs/DEVELOPMENT.md) — architecture, module map, testing, i18n, CSS conventions, release, manual QA
+- [PRIVACY.md](PRIVACY.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
 - [README.es.md](README.es.md) — documentación detallada en español
-- [PRIVACY.md](PRIVACY.md) — privacy and data-flow details
-- [SECURITY.md](SECURITY.md) — reporting vulnerabilities
-- [CONTRIBUTING.md](CONTRIBUTING.md)
-- [CHANGELOG.md](CHANGELOG.md)
 
 ## License
 

@@ -1,0 +1,90 @@
+# Daily workflow
+
+## Interface overview
+
+**Desktop and mobile share the same data model.** On mobile the layout is optimized for a 360–412 px viewport:
+
+- **Sticky top block**: bed chips + **Menú ▾ / Menu ▾** + five tabs (**Datos/Data · DX · EVO · PLAN · Enviar/Send**).
+- **Bottom action bar** (mobile): stage-specific actions plus **Entrega / Handoff**, positioned above Obsidian's floating navbar using its real geometry (`--navbar-height`, `--navbar-bottom-offset`).
+- **Focus mode** (default): daily actions only; less frequent actions appear after enabling **Modo avanzado / Advanced mode** in the menu.
+- **Settings** hold the model, active template, UI language, limits, and integrations.
+
+## Beds
+
+A **bed** is one patient card with its own draft:
+
+- name (`C1`, `UTI 2`, …) and optional patient label;
+- pasted input text and attached study photos with dates;
+- three result columns (Diagnosis, Evolution, Plan);
+- processed signature (to detect changes since last run);
+- optional per-bed template override;
+- saved note reference.
+
+Actions (in **Menú ▾ / Menu ▾**):
+
+- **Basic**: Process pending, New day, Rename bed, Load example, Settings, Advanced mode.
+- **Advanced**: Template for this bed, Move left/right, Process all again, Export all, Text limits, Clear bed, Delete bed.
+
+Each chip shows a status dot: grey/empty, amber (pending or edited since processing), green (processed), red (over the configured limit). `+ Cama / + Bed` adds a new bed. The first bed cannot be deleted; at least one must remain.
+
+## Input (Datos / Data)
+
+- Patient/bed/service label (optional; updates the chip label).
+- Main text box for pasted progress notes, lab reports, discharge summaries, etc.
+- Main action: **Procesar / Process** (desktop toolbar or mobile bottom bar).
+- **Fotos · N / Photos · N** opens the gallery/file picker (not the camera). Each photo can get a study date. Photos are compressed locally before storage/upload.
+- **Límites de texto / Text limits** (advanced): per-column unit (characters or words) and maximum; 0 = no limit. Changing limits updates counters immediately.
+- Token estimate chip under the input (`≈ N input tokens (estimated) · % of context`) warns when near 82% of the model context or when the model cannot read images.
+- No dedicated paste button: use the platform's native paste (long-press on mobile, Cmd/Ctrl+V on desktop). The command **Procesar texto del portapapeles / Process clipboard text** remains available from the command palette.
+
+## Processing
+
+### Process active bed
+
+Sends the active bed's text, patient label, images, and template instructions to the selected provider. The pipeline:
+
+1. Calls the model for structured JSON (Diagnosis, Evolution, Plan) using the active clinical template.
+2. Normalizes/uppercases per column and column settings.
+3. Applies **deterministic guardians**:
+   - completeness checks (missing systems, systems with `SIN DATOS REGISTRADOS`, diagnosis without a plan item, empty sections, unreadable dates, `PENDIENTE` items);
+   - grounding checks (numbers, dates, drugs, and diagnoses not found in the source text are flagged; ungrounded items can be removed deterministically).
+4. Auto-shortens columns over their limit (one AI pass) if **Acortar automáticamente / Auto-shorten** is enabled.
+5. Saves the note to the vault if **Guardar nota en el vault / Save note in vault** is on, and stores the draft in IndexedDB.
+
+### Queue: pending / all again, stop
+
+- **Procesar pendientes / Process pending** processes only beds whose text, patient label, or photos changed since their last processing.
+- **Procesar todas de nuevo / Process all again** (advanced) reprocesses every bed with content.
+- Progress bar + status text (`Processing C2: GÓMEZ, ANA (2/3)…`); **Detener / Stop** finishes the current bed, then stops and reports how many were processed.
+- Status, progress, errors, and raw model output are outside the input area so they remain visible from any result tab on mobile.
+
+## Results: DX · EVO · PLAN
+
+- Each column has a title (configurable in Settings), a live counter (`count / limit unit · remaining/over`), an editable textarea, and a **Copiar / Copy** button (`Copiado ✓ / Copied ✓` persists until edited or reprocessed).
+- On mobile only the active column is shown; the column header Copy button is hidden in favor of the bottom bar **Copiar / Copy**.
+- **Acortar / Shorten** appears when any column exceeds its limit; it asks the model to shorten only the over-limit columns while keeping diagnoses, dates, abnormal values, drugs, and doses.
+- **Enviar / Send** shows the review checklist (collapsible) and the plain-text editor. Editing the plain text syncs back to the three columns and the patient label. **Expandir / Expand** opens the same plain text in a larger editable modal; changes apply when it closes.
+- **Enviar actions**: **Copiar todo / Copy all**, **Compartir / Share** (OS share sheet), **WhatsApp** (`wa.me`, with `–` bullets), **Correo / Email** (`mailto:`). Texts over ~2,000 characters are never silently truncated: the plugin tries the share sheet or copies the text with a warning.
+
+## Notes and drafts
+
+- **Notes**: when enabled, processing writes `Evoluciones/YY-MM-DD <bed or patient>.md` containing the three columns, source text, template, model, and attachments under `Evoluciones/adjuntos/`. Later edits/shortening update the same note.
+- **Drafts**: active/pending drafts (text, columns, patient label, photos) are stored in IndexedDB database `evolucion-ai` on the device, so closing Obsidian or Android killing the app does not lose work.
+- **Nuevo día / New day**: copies the current columns into the input as a dated base (`--- EVOLUCIÓN PREVIA (DD/MM/AAAA) ---`), clears columns/photos, and leaves the cursor at the end to paste/dictate today's changes.
+- **Limpiar cama / Clear bed**: clears text, patient label, columns, and photos of the active bed (confirmation dialog). **Borrar cama / Delete bed** removes the bed and its stored images.
+- **Exportar todo / Export all** (advanced): view/copy/share/save all processed beds as one Markdown document (`Evoluciones/... Exportar todo.md`) or WhatsApp text.
+- **Backup de camas / Beds backup** (Settings): export/import all beds with drafts, columns, and photos as JSON under `Evoluciones/Exportadas/`. Import asks for confirmation and replaces current beds.
+
+## Mobile specifics
+
+- Large touch targets: bed chips/menus 38 px, tabs 40 px, bottom bar 42 px, handoff actions 40–44 px (36 px in rotated fullscreen), bed name and **Ir → / Open →** 40 px.
+- Sticky top block: bed chips + tabs in a single sticky container; no competing sticky headers.
+- Bottom bar sits above Obsidian's floating navbar using `--navbar-height` + `--navbar-bottom-offset`; content has matching bottom padding so nothing is hidden under the navbar.
+- Empty result tabs show a guided empty state: **Procesar ahora / Process now** and **Ir a Datos / Go to Data**.
+- Pixel 9 E2E project uses a 360×732 viewport (DPR 3, touch, mobile UA). See [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Word, Markdown and sharing
+
+- **Word (.docx)**: standard Office Open XML archive (not HTML renamed to `.doc`): A4 landscape, 8 mm margins, one sheet with auto-fit font (8.5 pt → 5 pt), repeated header row, borders, and saved under `Evoluciones/YY-MM-DD Entrega de guardia.docx`. Opens in Microsoft Word, LibreOffice, Google Docs, Pages, and WPS.
+- **Nota (.md)**: `Evoluciones/YY-MM-DD Entrega de guardia.md` with YAML frontmatter and a Markdown table.
+- **Copy / WhatsApp / Email**: plain text with `–` bullets; long WhatsApp texts use the safe fallback described above.

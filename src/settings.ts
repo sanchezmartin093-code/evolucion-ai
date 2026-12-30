@@ -1,7 +1,6 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type EvolucionPlugin from "./main";
-import type { ColumnSpec } from "./core";
-import { DEFAULT_COLUMNS, PROVIDER_PRESETS, mergeColumnSpecs, providerIdFor } from "./core";
+import { DEFAULT_COLUMNS, PROVIDER_PRESETS, providerIdFor } from "./core";
 import {
   fetchQuota,
   listModels,
@@ -9,7 +8,6 @@ import {
   testConnection,
   type ModelInfo,
   type QuotaInfo,
-  type RateLimits,
 } from "./ai";
 import { exportAllData, importAllData, parseBackupJson } from "./draft";
 import { saveBackupFile } from "./notes";
@@ -17,7 +15,6 @@ import {
   DEFAULT_TEMPLATE_ID,
   builtinTemplates,
   type ClinicalTemplate,
-  type TemplateSystem,
 } from "./templates";
 import {
   DEFAULT_TEMPLATES_FOLDER,
@@ -25,300 +22,18 @@ import {
   listAllTemplates,
   saveTemplateToVault,
 } from "./templateStore";
+import { tr, tf } from "./i18n";
+import {
+  DEFAULT_SETTINGS,
+  formatSystemsEditor,
+  formatTokenCount,
+  mergeSettings,
+  parseSystemsEditor,
+  providerKeyFor,
+  providerName,
+} from "./settingsModel";
 
-export interface ProviderUsageDay {
-  date: string;
-  requests: number;
-  promptTokens: number;
-  completionTokens: number;
-}
-
-export type UsageLedger = Record<string, ProviderUsageDay>;
-
-export interface ModelsCache {
-  providerId: string;
-  fetchedAt: string;
-  models: ModelInfo[];
-}
-
-export interface StoredRateLimits {
-  providerId: string;
-  at: string;
-  limits: RateLimits;
-}
-
-export interface EvolucionSettings {
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  temperature: number;
-  columns: ColumnSpec[];
-  extraInstructions: string;
-  autoShorten: boolean;
-  leadWithChanges: boolean;
-  showClinicalDays: boolean;
-  saveNote: boolean;
-  notesFolder: string;
-  activeBedId: string;
-  providerKeys: Record<string, string>;
-  modelCache: ModelsCache | null;
-  usage: UsageLedger;
-  rateLimits: StoredRateLimits | null;
-  dailyTokenBudget: number;
-  templateId: string;
-  templatesFolder: string;
-  /** UI preferences (previously localStorage). */
-  advancedMode: boolean;
-  handoffFontSize: number;
-  handoffColWidths: number[] | null;
-}
-
-export const DEFAULT_SETTINGS: EvolucionSettings = {
-  baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-  apiKey: "",
-  model: "gemini-2.5-flash",
-  temperature: 0,
-  columns: DEFAULT_COLUMNS,
-  extraInstructions: "",
-  autoShorten: true,
-  leadWithChanges: true,
-  showClinicalDays: true,
-  saveNote: true,
-  notesFolder: "Evoluciones",
-  activeBedId: "",
-  providerKeys: {},
-  modelCache: null,
-  usage: {},
-  rateLimits: null,
-  dailyTokenBudget: 0,
-  templateId: DEFAULT_TEMPLATE_ID,
-  templatesFolder: DEFAULT_TEMPLATES_FOLDER,
-  advancedMode: false,
-  handoffFontSize: 11,
-  handoffColWidths: null,
-};
-
-function sanitizeProviderKeys(input: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!input || typeof input !== "object") return out;
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    if (typeof value === "string" && key.trim()) out[key.trim()] = value.trim();
-  }
-  return out;
-}
-
-function sanitizeUsage(input: unknown): UsageLedger {
-  const out: UsageLedger = {};
-  if (!input || typeof input !== "object") return out;
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    if (!value || typeof value !== "object") continue;
-    const record = value as Record<string, unknown>;
-    if (typeof record.date !== "string") continue;
-    out[key] = {
-      date: record.date,
-      requests: typeof record.requests === "number" ? record.requests : 0,
-      promptTokens: typeof record.promptTokens === "number" ? record.promptTokens : 0,
-      completionTokens:
-        typeof record.completionTokens === "number" ? record.completionTokens : 0,
-    };
-  }
-  return out;
-}
-
-function sanitizeModelCache(input: unknown): ModelsCache | null {
-  if (!input || typeof input !== "object") return null;
-  const record = input as Record<string, unknown>;
-  if (typeof record.providerId !== "string" || !Array.isArray(record.models)) return null;
-  const models: ModelInfo[] = [];
-  for (const raw of record.models as unknown[]) {
-    if (!raw || typeof raw !== "object") continue;
-    const item = raw as Record<string, unknown>;
-    if (typeof item.id !== "string" || !item.id) continue;
-    models.push({
-      id: item.id,
-      name: typeof item.name === "string" && item.name ? item.name : item.id,
-      provider: typeof item.provider === "string" ? item.provider : record.providerId,
-      contextWindow: typeof item.contextWindow === "number" ? item.contextWindow : undefined,
-      maxOutput: typeof item.maxOutput === "number" ? item.maxOutput : undefined,
-      vision: typeof item.vision === "boolean" ? item.vision : undefined,
-      inputPricePerM:
-        typeof item.inputPricePerM === "number" ? item.inputPricePerM : undefined,
-      outputPricePerM:
-        typeof item.outputPricePerM === "number" ? item.outputPricePerM : undefined,
-    });
-  }
-  return {
-    providerId: record.providerId,
-    fetchedAt: typeof record.fetchedAt === "string" ? record.fetchedAt : "",
-    models,
-  };
-}
-
-function sanitizeRateLimits(input: unknown): StoredRateLimits | null {
-  if (!input || typeof input !== "object") return null;
-  const record = input as Record<string, unknown>;
-  if (typeof record.providerId !== "string" || !record.limits) return null;
-  const limits = record.limits as Record<string, unknown>;
-  const out: RateLimits = {};
-  for (const key of [
-    "limitTokens",
-    "remainingTokens",
-    "limitRequests",
-    "remainingRequests",
-  ] as const) {
-    if (typeof limits[key] === "number") out[key] = limits[key] as number;
-  }
-  if (typeof limits.resetTokens === "string") out.resetTokens = limits.resetTokens;
-  if (typeof limits.resetRequests === "string") out.resetRequests = limits.resetRequests;
-  return {
-    providerId: record.providerId,
-    at: typeof record.at === "string" ? record.at : "",
-    limits: out,
-  };
-}
-
-export function mergeSettings(
-  loaded: Partial<EvolucionSettings> | null | undefined,
-): EvolucionSettings {
-  const defaults: EvolucionSettings = {
-    ...DEFAULT_SETTINGS,
-    columns: mergeColumnSpecs(null),
-    providerKeys: {},
-    usage: {},
-  };
-  if (!loaded || typeof loaded !== "object") return defaults;
-  const temperature =
-    typeof loaded.temperature === "number" && Number.isFinite(loaded.temperature)
-      ? Math.min(1, Math.max(0, loaded.temperature))
-      : defaults.temperature;
-  const budget =
-    typeof loaded.dailyTokenBudget === "number" &&
-    Number.isFinite(loaded.dailyTokenBudget) &&
-    loaded.dailyTokenBudget >= 0
-      ? Math.floor(loaded.dailyTokenBudget)
-      : defaults.dailyTokenBudget;
-  return {
-    baseUrl: typeof loaded.baseUrl === "string" ? loaded.baseUrl : defaults.baseUrl,
-    apiKey: typeof loaded.apiKey === "string" ? loaded.apiKey : defaults.apiKey,
-    model: typeof loaded.model === "string" ? loaded.model : defaults.model,
-    temperature,
-    columns: mergeColumnSpecs(loaded.columns),
-    extraInstructions:
-      typeof loaded.extraInstructions === "string"
-        ? loaded.extraInstructions
-        : defaults.extraInstructions,
-    autoShorten:
-      typeof loaded.autoShorten === "boolean" ? loaded.autoShorten : defaults.autoShorten,
-    leadWithChanges:
-      typeof loaded.leadWithChanges === "boolean"
-        ? loaded.leadWithChanges
-        : defaults.leadWithChanges,
-    showClinicalDays:
-      typeof loaded.showClinicalDays === "boolean"
-        ? loaded.showClinicalDays
-        : defaults.showClinicalDays,
-    saveNote: typeof loaded.saveNote === "boolean" ? loaded.saveNote : defaults.saveNote,
-    notesFolder:
-      typeof loaded.notesFolder === "string" && loaded.notesFolder.trim()
-        ? loaded.notesFolder.trim()
-        : defaults.notesFolder,
-    activeBedId: typeof loaded.activeBedId === "string" ? loaded.activeBedId : "",
-    providerKeys: sanitizeProviderKeys(loaded.providerKeys),
-    modelCache: sanitizeModelCache(loaded.modelCache),
-    usage: sanitizeUsage(loaded.usage),
-    rateLimits: sanitizeRateLimits(loaded.rateLimits),
-    dailyTokenBudget: budget,
-    templateId:
-      typeof loaded.templateId === "string" && loaded.templateId.trim()
-        ? loaded.templateId.trim()
-        : defaults.templateId,
-    templatesFolder:
-      typeof loaded.templatesFolder === "string" && loaded.templatesFolder.trim()
-        ? loaded.templatesFolder.trim()
-        : defaults.templatesFolder,
-    advancedMode:
-      typeof loaded.advancedMode === "boolean" ? loaded.advancedMode : defaults.advancedMode,
-    handoffFontSize:
-      typeof loaded.handoffFontSize === "number" &&
-      Number.isFinite(loaded.handoffFontSize) &&
-      loaded.handoffFontSize >= 7 &&
-      loaded.handoffFontSize <= 24
-        ? loaded.handoffFontSize
-        : defaults.handoffFontSize,
-    handoffColWidths:
-      Array.isArray(loaded.handoffColWidths) &&
-      loaded.handoffColWidths.length === 4 &&
-      loaded.handoffColWidths.every(
-        (value) => typeof value === "number" && Number.isFinite(value) && value >= 30,
-      )
-        ? loaded.handoffColWidths.slice()
-        : null,
-  };
-}
-
-/** SecretStorage id (lowercase alphanumeric + dashes) for a provider's API key. */
-export function secretIdForProvider(providerId: string): string {
-  const safe = providerId
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-  return `evolucion-ai-key-${safe || "custom"}`;
-}
-
-/** Settings payload safe to write to data.json: API keys live in Obsidian SecretStorage. */
-export function settingsForStorage(settings: EvolucionSettings): Record<string, unknown> {
-  const copy = { ...settings } as Partial<EvolucionSettings>;
-  delete copy.apiKey;
-  delete copy.providerKeys;
-  return copy as Record<string, unknown>;
-}
-
-/** Key stored for a provider; falls back to the legacy single apiKey for the active provider. */
-export function providerKeyFor(settings: EvolucionSettings, providerId?: string): string {
-  const active = providerIdFor(settings.baseUrl);
-  const id = providerId ?? active;
-  if (Object.prototype.hasOwnProperty.call(settings.providerKeys, id)) {
-    return settings.providerKeys[id] ?? "";
-  }
-  return id === active ? settings.apiKey : "";
-}
-
-export function setProviderKey(
-  settings: EvolucionSettings,
-  providerId: string,
-  key: string,
-): void {
-  const trimmed = key.trim();
-  settings.providerKeys[providerId] = trimmed;
-  if (providerIdFor(settings.baseUrl) === providerId) settings.apiKey = trimmed;
-}
-
-export function providerName(id: string): string {
-  return PROVIDER_PRESETS.find((preset) => preset.id === id)?.name ?? id;
-}
-
-export function formatTokenCount(value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value)) return "—";
-  return value.toLocaleString("es-AR");
-}
-
-export function parseSystemsEditor(text: string): TemplateSystem[] {
-  const systems: TemplateSystem[] = [];
-  for (const rawLine of text.replace(/\r\n?/g, "\n").split("\n")) {
-    const line = rawLine.trim().replace(/^[-*]\s+/, "");
-    if (!line || line.startsWith("#")) continue;
-    const colon = line.indexOf(":");
-    const name = (colon >= 0 ? line.slice(0, colon) : line).trim().toUpperCase();
-    const guide = colon >= 0 ? line.slice(colon + 1).trim() : "";
-    if (name) systems.push({ name, guide });
-  }
-  return systems;
-}
-
-export function formatSystemsEditor(systems: TemplateSystem[]): string {
-  return systems.map((system) => (system.guide ? `${system.name}: ${system.guide}` : system.name)).join("\n");
-}
+export * from "./settingsModel";
 
 export class EvolucionSettingTab extends PluginSettingTab {
   private plugin: EvolucionPlugin;
@@ -395,14 +110,14 @@ export class EvolucionSettingTab extends PluginSettingTab {
     const provider = providerIdFor(settings.baseUrl);
     const original = this.modelInfo();
     button?.setDisabled(true);
-    button?.setButtonText("Actualizando…");
+    button?.setButtonText(tr("Actualizando…"));
     try {
       const models = await listModels({
         baseUrl: settings.baseUrl,
         apiKey: providerKeyFor(settings, provider),
       });
       if (!models.length) {
-        new Notice("El proveedor no devolvió modelos.", 5000);
+        new Notice(tr("El proveedor no devolvió modelos."), 5000);
         return;
       }
       settings.modelCache = {
@@ -411,13 +126,13 @@ export class EvolucionSettingTab extends PluginSettingTab {
         models: models.slice(0, 300),
       };
       await this.plugin.saveSettings();
-      new Notice(`Modelos actualizados: ${models.length}.`, 4000);
+      new Notice(tf("Modelos actualizados: {count}.", { count: models.length }), 4000);
       this.render();
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error), 8000);
     } finally {
       button?.setDisabled(false);
-      button?.setButtonText(original.id ? "Actualizar modelos" : "Actualizar");
+      button?.setButtonText(original.id ? tr("Actualizar modelos") : tr("Actualizar"));
     }
   }
 
@@ -429,25 +144,43 @@ export class EvolucionSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     /* ---------- Primeros pasos ---------- */
-    new Setting(containerEl).setName("Primeros pasos").setHeading();
+    new Setting(containerEl).setName(tr("Primeros pasos")).setHeading();
     new Setting(containerEl)
-      .setName("Probá el plugin con datos ficticios")
+      .setName(tr("Probá el plugin con datos ficticios"))
       .setDesc(
-        "1) Elegí proveedor, pegá tu API key y tocá «Probar conexión». 2) En el panel, «Cargar ejemplo» agrega una cama con datos ficticios. 3) Tocá Procesar y revisá DX, EVO y PLAN. 4) «Entrega de guardia» arma la tabla y exporta Word (.docx). Las API keys se guardan en SecretStorage de Obsidian, no en data.json.",
+        tr("1) Elegí proveedor, pegá tu API key y tocá «Probar conexión». 2) En el panel, «Cargar ejemplo» agrega una cama con datos ficticios. 3) Tocá Procesar y revisá DX, EVO y PLAN. 4) «Entrega de guardia» arma la tabla y exporta Word (.docx). Las API keys se guardan en SecretStorage de Obsidian, no en data.json."),
       )
       .addButton((button) =>
-        button.setButtonText("Cargar ejemplo en el panel").onClick(() => {
+        button.setButtonText(tr("Cargar ejemplo en el panel")).onClick(() => {
           void this.plugin.activateView().then((view) => view?.loadExample());
         }),
       );
 
+    new Setting(containerEl)
+      .setName(tr("Idioma / Language"))
+      .setDesc(
+        tr("Elegí el idioma de la interfaz. El contenido clínico generado sigue el idioma de la plantilla y del texto original."),
+      )
+      .addDropdown((dropdown) => {
+        dropdown.addOption("auto", tr("Automático (Obsidian)"));
+        dropdown.addOption("es", tr("Español"));
+        dropdown.addOption("en", tr("English"));
+        dropdown.setValue(settings.language);
+        dropdown.onChange(async (value) => {
+          settings.language = value === "es" || value === "en" ? value : "auto";
+          await this.plugin.saveSettings();
+          this.render();
+          new Notice(tr("Idioma cambiado. Volvé a abrir las vistas de Evolución AI para aplicar el idioma."), 5000);
+        });
+      });
+
     /* ---------- API y modelo ---------- */
-    new Setting(containerEl).setName("Proveedor y modelo").setHeading();
+    new Setting(containerEl).setName(tr("Proveedor y modelo")).setHeading();
 
     new Setting(containerEl)
-      .setName("Proveedor")
+      .setName(tr("Proveedor"))
       .setDesc(
-        "Cada proveedor guarda su propia API key, URL base y modelo. Cambiá de proveedor sin volver a pegar la clave.",
+        tr("Cada proveedor guarda su propia API key, URL base y modelo. Cambiá de proveedor sin volver a pegar la clave."),
       )
       .addDropdown((dropdown) => {
         for (const preset of PROVIDER_PRESETS) dropdown.addOption(preset.id, preset.name);
@@ -464,9 +197,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("URL base del API")
+      .setName(tr("URL base del API"))
       .setDesc(
-        "Endpoint compatible con OpenAI. Debe usar https:// (solo localhost/LAN y Ollama pueden usar http://). Por defecto Google Gemini (necesita clave de Google AI Studio). Otros: OpenAI https://api.openai.com/v1 · OpenRouter https://openrouter.ai/api/v1 · Ollama local http://localhost:11434/v1 · Ollama en tu Mac desde el Pixel http://IP-DE-TU-MAC:11434/v1",
+        tr("Endpoint compatible con OpenAI. Debe usar https:// (solo localhost/LAN y Ollama pueden usar http://). Por defecto Google Gemini (necesita clave de Google AI Studio). Otros: OpenAI https://api.openai.com/v1 · OpenRouter https://openrouter.ai/api/v1 · Ollama local http://localhost:11434/v1 · Ollama en tu Mac desde el Pixel http://IP-DE-TU-MAC:11434/v1"),
       )
       .addText((text) => {
         text.inputEl.addClass("evolucion-setting-wide");
@@ -480,9 +213,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName(`API key de ${providerLabel}`)
+      .setName(tf("API key de {provider}", { provider: providerLabel }))
       .setDesc(
-        "Se guarda en el llavero seguro de Obsidian (SecretStorage), fuera de data.json y de Obsidian Sync. Dejala vacía si usás Ollama local.",
+        tr("Se guarda en el llavero seguro de Obsidian (SecretStorage), fuera de data.json y de Obsidian Sync. Dejala vacía si usás Ollama local."),
       )
       .addText((text) => {
         text.inputEl.type = "password";
@@ -498,13 +231,13 @@ export class EvolucionSettingTab extends PluginSettingTab {
 
     if (provider === "ollama") {
       new Setting(containerEl)
-        .setName("Modelos locales con Ollama (MedGemma 2)")
+        .setName(tr("Modelos locales con Ollama (MedGemma 2)"))
         .setDesc(
-          "1) Instalá Ollama y bajá el modelo: ollama pull medgemma2:e4b (4B, ~7 GB, corre con 8–12 GB de RAM) o ollama pull medgemma2:26b (MoE, ~18 GB, pide 24 GB+ de RAM). " +
-            "2) Usá «Actualizar modelos» y elegí el que quieras; «Probar conexión» verifica que responda. " +
-            "3) Subí el contexto en la app de Ollama (Settings → Context length, 16K o más) o arrancá con OLLAMA_CONTEXT_LENGTH=16384 ollama serve: por defecto usa 4K y puede cortar notas largas. " +
-            "4) Para usarlo desde el Pixel en la misma Wi-Fi: arrancá Ollama con OLLAMA_HOST=0.0.0.0 ollama serve y poné en la URL base http://IP-DE-TU-MAC:11434/v1 (sin API key). " +
-            "El modelo corre en tu equipo: los datos no salen de tu red, pero la velocidad y la calidad dependen de la RAM y del modelo elegido.",
+          tr("1) Instalá Ollama y bajá el modelo: ollama pull medgemma2:e4b (4B, ~7 GB, corre con 8–12 GB de RAM) o ollama pull medgemma2:26b (MoE, ~18 GB, pide 24 GB+ de RAM). ") +
+            tr("2) Usá «Actualizar modelos» y elegí el que quieras; «Probar conexión» verifica que responda. ") +
+            tr("3) Subí el contexto en la app de Ollama (Settings → Context length, 16K o más) o arrancá con OLLAMA_CONTEXT_LENGTH=16384 ollama serve: por defecto usa 4K y puede cortar notas largas. ") +
+            tr("4) Para usarlo desde el Pixel en la misma Wi-Fi: arrancá Ollama con OLLAMA_HOST=0.0.0.0 ollama serve y poné en la URL base http://IP-DE-TU-MAC:11434/v1 (sin API key). ") +
+            tr("El modelo corre en tu equipo: los datos no salen de tu red, pero la velocidad y la calidad dependen de la RAM y del modelo elegido."),
         );
     }
 
@@ -512,16 +245,16 @@ export class EvolucionSettingTab extends PluginSettingTab {
     const providerModels = cache && cache.providerId === provider ? cache.models : [];
     const info = this.modelInfo();
     const infoChips: string[] = [
-      `Modelo: ${settings.model || "—"}`,
-      `Contexto: ${formatTokenCount(info.contextWindow)} tokens`,
-      `Salida máxima: ${formatTokenCount(info.maxOutput)} tokens`,
-      info.vision ? "Visión: sí (lee fotos)" : "Visión: no verificada",
+      tf("Modelo: {model}", { model: settings.model || "—" }),
+      tf("Contexto: {tokens} tokens", { tokens: formatTokenCount(info.contextWindow) }),
+      tf("Salida máxima: {tokens} tokens", { tokens: formatTokenCount(info.maxOutput) }),
+      info.vision ? tr("Visión: sí (lee fotos)") : tr("Visión: no verificada"),
     ];
     new Setting(containerEl)
-      .setName("Modelo")
+      .setName(tr("Modelo"))
       .setDesc(infoChips.join(" · "))
       .addDropdown((dropdown) => {
-        dropdown.addOption("", providerModels.length ? "Elegí un modelo…" : "Actualizá la lista…");
+        dropdown.addOption("", providerModels.length ? tr("Elegí un modelo…") : tr("Actualizá la lista…"));
         for (const model of providerModels.slice(0, 200)) {
           const ctx = model.contextWindow
             ? ` · ${formatTokenCount(model.contextWindow)} ctx`
@@ -540,15 +273,15 @@ export class EvolucionSettingTab extends PluginSettingTab {
         });
       })
       .addButton((button) => {
-        button.setButtonText("Actualizar modelos").onClick(async () => {
+        button.setButtonText(tr("Actualizar modelos")).onClick(async () => {
           await this.refreshModels(button);
         });
       });
 
     new Setting(containerEl)
-      .setName("Modelo (editable)")
+      .setName(tr("Modelo (editable)"))
       .setDesc(
-        "Para leer fotos de estudios tiene que ser un modelo con visión (p. ej. gemini-2.5-flash, gpt-4o, medgemma2:e4b o medgemma2:26b en Ollama). En Ollama usá el nombre exacto que muestra ollama list.",
+        tr("Para leer fotos de estudios tiene que ser un modelo con visión (p. ej. gemini-2.5-flash, gpt-4o, medgemma2:e4b o medgemma2:26b en Ollama). En Ollama usá el nombre exacto que muestra ollama list."),
       )
       .addText((text) => {
         text.inputEl.addClass("evolucion-setting-wide");
@@ -571,12 +304,20 @@ export class EvolucionSettingTab extends PluginSettingTab {
     const tokensLines: string[] = [];
     tokensLines.push(
       todayUsage
-        ? `Consumo local de hoy: ${todayUsage.requests} solicitud(es) · ${formatTokenCount(todayUsage.promptTokens)} entrada + ${formatTokenCount(todayUsage.completionTokens)} salida = ${formatTokenCount(usedToday)} tokens.`
-        : "Consumo local de hoy: sin solicitudes registradas todavía.",
+        ? tf("Consumo local de hoy: {requests} solicitud(es) · {prompt} entrada + {completion} salida = {total} tokens.", {
+            requests: todayUsage.requests,
+            prompt: formatTokenCount(todayUsage.promptTokens),
+            completion: formatTokenCount(todayUsage.completionTokens),
+            total: formatTokenCount(usedToday),
+          })
+        : tr("Consumo local de hoy: sin solicitudes registradas todavía."),
     );
     if (budget > 0) {
       tokensLines.push(
-        `Presupuesto diario: ${formatTokenCount(budget)} tokens · restante estimado: ${formatTokenCount(Math.max(0, budget - usedToday))}.`,
+        tf("Presupuesto diario: {budget} tokens · restante estimado: {remaining}.", {
+          budget: formatTokenCount(budget),
+          remaining: formatTokenCount(Math.max(0, budget - usedToday)),
+        }),
       );
     }
     const limits = settings.rateLimits;
@@ -584,50 +325,65 @@ export class EvolucionSettingTab extends PluginSettingTab {
       const parts: string[] = [];
       if (limits.limits.remainingTokens !== undefined) {
         parts.push(
-          `${formatTokenCount(limits.limits.remainingTokens)}${limits.limits.limitTokens !== undefined ? ` / ${formatTokenCount(limits.limits.limitTokens)}` : ""} tokens restantes`,
+          tf("{remaining}{limit} tokens restantes", {
+            remaining: formatTokenCount(limits.limits.remainingTokens),
+            limit:
+              limits.limits.limitTokens !== undefined
+                ? ` / ${formatTokenCount(limits.limits.limitTokens)}`
+                : "",
+          }),
         );
       }
       if (limits.limits.remainingRequests !== undefined) {
-        parts.push(`${formatTokenCount(limits.limits.remainingRequests)} requests restantes`);
+        parts.push(tf("{remaining} requests restantes", { remaining: formatTokenCount(limits.limits.remainingRequests) }));
       }
       if (parts.length) {
-        tokensLines.push(`Último request (${limits.at || "hoy"}): ${parts.join(" · ")}.`);
+        tokensLines.push(
+          tf("Último request ({at}): {parts}.", {
+            at: limits.at || tr("hoy"),
+            parts: parts.join(" · "),
+          }),
+        );
       }
     }
     if (provider === "openrouter") {
       tokensLines.push(
         this.quotaInfo
           ? this.quotaInfo.note
-          : "OpenRouter informa saldo y crédito: usá «Consultar saldo».",
+          : tr("OpenRouter informa saldo y crédito: usá «Consultar saldo»."),
       );
     } else if (provider === "gemini") {
       tokensLines.push(
-        "Google Gemini no expone la cuota restante por API: se muestra el consumo local y tu presupuesto diario (también podes configurar RPD/TPM en tu plan de AI Studio).",
+        tr("Google Gemini no expone la cuota restante por API: se muestra el consumo local y tu presupuesto diario (también podes configurar RPD/TPM en tu plan de AI Studio)."),
       );
     } else if (provider === "ollama") {
       tokensLines.push(
-        `Modelo local: sin costo ni cuota de tokens; el único límite es la ventana de contexto del modelo (${info.contextWindow ? `${formatTokenCount(info.contextWindow)} tokens` : "desconocida: actualizá la lista de modelos"}) y la memoria de tu equipo.`,
+        tf("Modelo local: sin costo ni cuota de tokens; el único límite es la ventana de contexto del modelo ({context}) y la memoria de tu equipo.", {
+          context: info.contextWindow
+            ? tf("{tokens} tokens", { tokens: formatTokenCount(info.contextWindow) })
+            : tr("desconocida: actualizá la lista de modelos"),
+        }),
       );
     } else {
       tokensLines.push(
-        "Si el proveedor envía cabeceras x-ratelimit-* en sus respuestas, el contador de arriba se completa solo.",
+        tr("Si el proveedor envía cabeceras x-ratelimit-* en sus respuestas, el contador de arriba se completa solo."),
       );
     }
 
     const tokensBlock = containerEl.createDiv({ cls: "evolucion-setting-block" });
     new Setting(tokensBlock)
-      .setName("Tokens disponibles y consumo")
+      .setName(tr("Tokens disponibles y consumo"))
       .setDesc(tokensLines.join(" "))
       .addButton((button) => {
         if (provider === "openrouter") {
-          button.setButtonText("Consultar saldo").onClick(async () => {
+          button.setButtonText(tr("Consultar saldo")).onClick(async () => {
             button.setDisabled(true);
             try {
               this.quotaInfo = await fetchQuota({
                 baseUrl: settings.baseUrl,
                 apiKey: providerKeyFor(settings, provider),
               });
-              new Notice(this.quotaInfo?.note ?? "Sin datos de saldo.", 6000);
+              new Notice(this.quotaInfo?.note ?? tr("Sin datos de saldo."), 6000);
             } catch (error) {
               new Notice(error instanceof Error ? error.message : String(error), 8000);
             } finally {
@@ -636,16 +392,16 @@ export class EvolucionSettingTab extends PluginSettingTab {
             }
           });
         } else {
-          button.setButtonText("Actualizar modelos").onClick(async () => {
+          button.setButtonText(tr("Actualizar modelos")).onClick(async () => {
             await this.refreshModels(button);
           });
         }
       });
 
     new Setting(containerEl)
-      .setName("Presupuesto diario de tokens")
+      .setName(tr("Presupuesto diario de tokens"))
       .setDesc(
-        "Tope estimado por día para tu control (0 = sin tope). El plugin cuenta los tokens que el proveedor informa en cada respuesta.",
+        tr("Tope estimado por día para tu control (0 = sin tope). El plugin cuenta los tokens que el proveedor informa en cada respuesta."),
       )
       .addText((text) => {
         text.inputEl.type = "number";
@@ -661,8 +417,8 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Temperatura")
-      .setDesc("Qué tan creativo es el modelo. Bajo = más fiel al texto original.")
+      .setName(tr("Temperatura"))
+      .setDesc(tr("Qué tan creativo es el modelo. Bajo = más fiel al texto original."))
       .addSlider((slider) =>
         slider
           .setLimits(0, 1, 0.1)
@@ -675,20 +431,20 @@ export class EvolucionSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Probar conexión")
-      .setDesc("Envía un mensaje mínimo al modelo para verificar URL, clave y modelo.")
+      .setName(tr("Probar conexión"))
+      .setDesc(tr("Envía un mensaje mínimo al modelo para verificar URL, clave y modelo."))
       .addButton((button) => {
-        button.setButtonText("Probar").onClick(async () => {
-          const original = button.buttonEl.textContent ?? "Probar";
+        button.setButtonText(tr("Probar")).onClick(async () => {
+          const original = button.buttonEl.textContent ?? tr("Probar");
           button.setDisabled(true);
-          button.setButtonText("Probando…");
+          button.setButtonText(tr("Probando…"));
           try {
             const reply = await testConnection({
               baseUrl: settings.baseUrl,
               apiKey: providerKeyFor(settings, provider),
               model: settings.model,
             });
-            new Notice(`Conexión OK: ${reply || "(respuesta vacía)"}`, 5000);
+            new Notice(tf("Conexión OK: {reply}", { reply: reply || tr("(respuesta vacía)") }), 5000);
           } catch (error) {
             new Notice(
               error instanceof Error ? error.message : String(error),
@@ -702,21 +458,21 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     /* ---------- Plantillas ---------- */
-    new Setting(containerEl).setName("Plantillas por especialidad").setHeading();
+    new Setting(containerEl).setName(tr("Plantillas por especialidad")).setHeading();
 
     const activeTemplate = this.selectedTemplate();
     new Setting(containerEl)
-      .setName("Plantilla activa")
+      .setName(tr("Plantilla activa"))
       .setDesc(
         activeTemplate
-          ? `${activeTemplate.specialty} · ${activeTemplate.systems.length} sistemas · ${activeTemplate.builtin ? "incluida en el plugin" : `nota del vault: ${activeTemplate.path ?? activeTemplate.name}`}${activeTemplate.omitEmpty ? " · omite sistemas sin datos" : " · muestra SIN DATOS REGISTRADOS"}${activeTemplate.uppercase ? " · MAYÚSCULAS" : ""}`
-          : "Elegí la plantilla que define el orden de sistemas y las guías de la evolución.",
+          ? `${activeTemplate.specialty} · ${activeTemplate.systems.length} ${tr("sistemas")} · ${activeTemplate.builtin ? tr("incluida en el plugin") : tf("nota del vault: {path}", { path: activeTemplate.path ?? activeTemplate.name })}${activeTemplate.omitEmpty ? tr(" · omite sistemas sin datos") : tr(" · muestra SIN DATOS REGISTRADOS")}${activeTemplate.uppercase ? tr(" · MAYÚSCULAS") : ""}`
+          : tr("Elegí la plantilla que define el orden de sistemas y las guías de la evolución."),
       )
       .addDropdown((dropdown) => {
         for (const template of this.templates) {
           dropdown.addOption(
             template.id,
-            `${template.name}${template.source === "vault" ? " (vault)" : ""}`,
+            `${template.name}${template.source === "vault" ? tr("(vault)") : ""}`,
           );
         }
         dropdown.setValue(activeTemplate?.id ?? settings.templateId);
@@ -738,9 +494,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Carpeta de plantillas en el vault")
+      .setName(tr("Carpeta de plantillas en el vault"))
       .setDesc(
-        "Cada plantilla propia es una nota .md editable en esta carpeta (en la raíz de la bóveda) y se sincroniza con Obsidian Sync.",
+        tr("Cada plantilla propia es una nota .md editable en esta carpeta (en la raíz de la bóveda) y se sincroniza con Obsidian Sync."),
       )
       .addText((text) => {
         text
@@ -753,16 +509,16 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Editar o duplicar plantilla")
+      .setName(tr("Editar o duplicar plantilla"))
       .setDesc(
-        "Elegí una plantilla para editarla. Las incluidas se pueden duplicar como nota nueva; las del vault se pueden modificar o borrar.",
+        tr("Elegí una plantilla para editarla. Las incluidas se pueden duplicar como nota nueva; las del vault se pueden modificar o borrar."),
       )
       .addDropdown((dropdown) => {
         const selected = this.selectedTemplate();
         for (const template of this.templates) {
           dropdown.addOption(
             template.id,
-            `${template.name}${template.source === "vault" ? " (vault)" : ""}`,
+            `${template.name}${template.source === "vault" ? tr("(vault)") : ""}`,
           );
         }
         dropdown.setValue(selected?.id ?? settings.templateId);
@@ -779,7 +535,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
     if (draft && template) {
       const block = containerEl.createDiv({ cls: "evolucion-setting-block evolucion-template-editor" });
       new Setting(block)
-        .setName("Nombre de la plantilla")
+        .setName(tr("Nombre de la plantilla"))
         .addText((text) => {
           text.inputEl.addClass("evolucion-setting-wide");
           text.setValue(draft.name).onChange((value) => {
@@ -787,15 +543,15 @@ export class EvolucionSettingTab extends PluginSettingTab {
           });
         });
 
-      new Setting(block).setName("Especialidad").addText((text) => {
+      new Setting(block).setName(tr("Especialidad")).addText((text) => {
         text.setValue(draft.specialty).onChange((value) => {
           draft.specialty = value;
         });
       });
 
       new Setting(block)
-        .setName("Sistemas (uno por línea: SISTEMA: guía)")
-        .setDesc("El orden de las líneas es el orden en que salen en la Evolución. Ej.: HEMODINÁMICO: Estable o inestable; vasoactivos...")
+        .setName(tr("Sistemas (uno por línea: SISTEMA: guía)"))
+        .setDesc(tr("El orden de las líneas es el orden en que salen en la Evolución. Ej.: HEMODINÁMICO: Estable o inestable; vasoactivos..."))
         .addTextArea((area) => {
           area.inputEl.rows = Math.min(18, Math.max(6, template.systems.length + 2));
           area.inputEl.addClass("evolucion-setting-textarea");
@@ -805,7 +561,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
         });
 
       new Setting(block)
-        .setName("Instrucciones de la plantilla (una por línea)")
+        .setName(tr("Instrucciones de la plantilla (una por línea)"))
         .addTextArea((area) => {
           area.inputEl.rows = 3;
           area.inputEl.addClass("evolucion-setting-textarea");
@@ -815,9 +571,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
         });
 
       new Setting(block)
-        .setName("Omitir sistemas sin datos")
+        .setName(tr("Omitir sistemas sin datos"))
         .setDesc(
-          "Desactivado: escribe SIN DATOS REGISTRADOS en los sistemas vacíos. Activado: omite la línea del sistema vacío.",
+          tr("Desactivado: escribe SIN DATOS REGISTRADOS en los sistemas vacíos. Activado: omite la línea del sistema vacío."),
         )
         .addToggle((toggle) =>
           toggle.setValue(draft.omitEmpty).onChange((value) => {
@@ -826,7 +582,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
         );
 
       new Setting(block)
-        .setName("Escribir en MAYÚSCULAS")
+        .setName(tr("Escribir en MAYÚSCULAS"))
         .addToggle((toggle) =>
           toggle.setValue(draft.uppercase).onChange((value) => {
             draft.uppercase = value;
@@ -836,13 +592,13 @@ export class EvolucionSettingTab extends PluginSettingTab {
       const buildEdited = (name: string): ClinicalTemplate | null => {
         const systems = parseSystemsEditor(draft.systems);
         if (!systems.length) {
-          new Notice("La plantilla necesita al menos un sistema (uno por línea).");
+          new Notice(tr("La plantilla necesita al menos un sistema (uno por línea)."));
           return null;
         }
         return {
           id: template.source === "vault" ? template.id : `vault-${name}`,
           name,
-          specialty: draft.specialty.trim() || "Personalizada",
+          specialty: draft.specialty.trim() || tr("Personalizada"),
           description: template.description,
           systems,
           omitEmpty: draft.omitEmpty,
@@ -862,7 +618,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
 
       const actions = block.createDiv({ cls: "evolucion-setting-actions" });
       if (template.source === "vault") {
-        actions.createEl("button", { cls: "mod-cta", text: "Guardar cambios" }).addEventListener(
+        actions.createEl("button", { cls: "mod-cta", text: tr("Guardar cambios") }).addEventListener(
           "click",
           () => {
             void (async () => {
@@ -872,11 +628,11 @@ export class EvolucionSettingTab extends PluginSettingTab {
               await saveTemplateToVault(this.app, settings.templatesFolder, edited, template.path);
               await this.reloadTemplates();
               this.plugin.refreshViews();
-              new Notice(`Plantilla actualizada: ${name}`, 4000);
+              new Notice(tf("Plantilla actualizada: {name}", { name }), 4000);
             })();
           },
         );
-        actions.createEl("button", { text: "Eliminar del vault" }).addEventListener("click", () => {
+        actions.createEl("button", { text: tr("Eliminar del vault") }).addEventListener("click", () => {
           void (async () => {
             await deleteVaultTemplate(this.app, template.path ?? "");
             if (settings.templateId === template.id) settings.templateId = DEFAULT_TEMPLATE_ID;
@@ -884,13 +640,13 @@ export class EvolucionSettingTab extends PluginSettingTab {
             this.editorTemplateId = "";
             this.editorDraft = null;
             await this.reloadTemplates();
-            new Notice("Plantilla eliminada.", 4000);
+            new Notice(tr("Plantilla eliminada."), 4000);
           })();
         });
       }
       actions.createEl("button", {
         cls: "mod-cta",
-        text: "Guardar como plantilla nueva en el vault",
+        text: tr("Guardar como plantilla nueva en el vault"),
       }).addEventListener("click", () => {
         void (async () => {
           let name = draft.name.trim() || template.name;
@@ -912,11 +668,13 @@ export class EvolucionSettingTab extends PluginSettingTab {
               await this.plugin.saveSettings();
             }
             this.plugin.refreshViews();
-            new Notice(`Plantilla guardada en el vault: ${file.path}`, 5000);
+            new Notice(tf("Plantilla guardada en el vault: {path}", { path: file.path }), 5000);
             this.render();
           } catch (error) {
             new Notice(
-              `No se pudo guardar la plantilla: ${error instanceof Error ? error.message : String(error)}`,
+              tf("No se pudo guardar la plantilla: {error}", {
+                error: error instanceof Error ? error.message : String(error),
+              }),
               6000,
             );
           }
@@ -925,14 +683,14 @@ export class EvolucionSettingTab extends PluginSettingTab {
     }
 
     /* ---------- Columnas y límites ---------- */
-    new Setting(containerEl).setName("Columnas y límites").setHeading();
+    new Setting(containerEl).setName(tr("Columnas y límites")).setHeading();
     new Setting(containerEl).setDesc(
-      "Cada columna tiene su título, la instrucción que recibe la IA y su límite máximo de extensión. Límite 0 = sin límite. El contador del panel usa la unidad elegida.",
+      tr("Cada columna tiene su título, la instrucción que recibe la IA y su límite máximo de extensión. Límite 0 = sin límite. El contador del panel usa la unidad elegida."),
     ).setClass("evolucion-setting-note");
 
     settings.columns.forEach((column, index) => {
       new Setting(containerEl)
-        .setName(`Columna ${index + 1}: título`)
+        .setName(tf("Columna {n}: título", { n: index + 1 }))
         .addText((text) => {
           text.setValue(column.title).onChange(async (value) => {
             const trimmed = value.trim();
@@ -943,8 +701,8 @@ export class EvolucionSettingTab extends PluginSettingTab {
 
       const block = containerEl.createDiv({ cls: "evolucion-setting-block" });
       new Setting(block)
-        .setName("Instrucción para la IA")
-        .setDesc("Qué debe contener esta columna y con qué formato.")
+        .setName(tr("Instrucción para la IA"))
+        .setDesc(tr("Qué debe contener esta columna y con qué formato."))
         .addTextArea((area) => {
           area.inputEl.rows = 3;
           area.inputEl.addClass("evolucion-setting-textarea");
@@ -955,8 +713,8 @@ export class EvolucionSettingTab extends PluginSettingTab {
         });
 
       new Setting(containerEl)
-        .setName(`Límite de "${column.title}"`)
-        .setDesc("0 = sin límite.")
+        .setName(tf("Límite de \"{title}\"", { title: column.title }))
+        .setDesc(tr("0 = sin límite."))
         .addText((text) => {
           text.inputEl.type = "number";
           text.inputEl.min = "0";
@@ -975,8 +733,8 @@ export class EvolucionSettingTab extends PluginSettingTab {
         })
         .addDropdown((dropdown) =>
           dropdown
-            .addOption("chars", "Caracteres")
-            .addOption("words", "Palabras")
+            .addOption("chars", tr("Caracteres"))
+            .addOption("words", tr("Palabras"))
             .setValue(column.unit)
             .onChange(async (value) => {
               column.unit = value === "words" ? "words" : "chars";
@@ -985,12 +743,12 @@ export class EvolucionSettingTab extends PluginSettingTab {
         );
     });
 
-    new Setting(containerEl).setName("Opciones").setHeading();
+    new Setting(containerEl).setName(tr("Opciones")).setHeading();
 
     new Setting(containerEl)
-      .setName("Acortar automáticamente")
+      .setName(tr("Acortar automáticamente"))
       .setDesc(
-        "Si una columna supera su límite, el plugin hace una pasada extra de IA para acortarla, conservando diagnósticos, fechas, valores alterados, dosis y plan.",
+        tr("Si una columna supera su límite, el plugin hace una pasada extra de IA para acortarla, conservando diagnósticos, fechas, valores alterados, dosis y plan."),
       )
       .addToggle((toggle) =>
         toggle.setValue(settings.autoShorten).onChange(async (value) => {
@@ -1000,9 +758,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Empezar cada sistema con lo nuevo")
+      .setName(tr("Empezar cada sistema con lo nuevo"))
       .setDesc(
-        "En la Evolución, cada sistema (neurológico, hemodinámico, etc.) empieza directamente con los cambios respecto de las notas previas, si los hay; si no, con SIN CAMBIOS. Sin línea general de cambios.",
+        tr("En la Evolución, cada sistema (neurológico, hemodinámico, etc.) empieza directamente con los cambios respecto de las notas previas, si los hay; si no, con SIN CAMBIOS. Sin línea general de cambios."),
       )
       .addToggle((toggle) =>
         toggle.setValue(settings.leadWithChanges).onChange(async (value) => {
@@ -1012,9 +770,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Días clínicos")
+      .setName(tr("Días clínicos"))
       .setDesc(
-        "Agrega DÍA X DE INTERNACIÓN / DÍA X DE ANTIBIÓTICO cuando las fechas del texto lo permiten. Si el texto no alcanza, no se inventa.",
+        tr("Agrega DÍA X DE INTERNACIÓN / DÍA X DE ANTIBIÓTICO cuando las fechas del texto lo permiten. Si el texto no alcanza, no se inventa."),
       )
       .addToggle((toggle) =>
         toggle.setValue(settings.showClinicalDays).onChange(async (value) => {
@@ -1024,9 +782,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Guardar nota en el vault")
+      .setName(tr("Guardar nota en el vault"))
       .setDesc(
-        "Guarda el resultado (3 columnas en mayúsculas) junto con el texto original y las fotos adjuntas. Nombre: YY-MM-DD + cama o paciente.",
+        tr("Guarda el resultado (3 columnas en mayúsculas) junto con el texto original y las fotos adjuntas. Nombre: YY-MM-DD + cama o paciente."),
       )
       .addToggle((toggle) =>
         toggle.setValue(settings.saveNote).onChange(async (value) => {
@@ -1037,7 +795,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Carpeta de notas")
-      .setDesc("Carpeta del vault donde se guardan las notas y la subcarpeta adjuntos/.")
+      .setDesc(tr("Carpeta del vault donde se guardan las notas y la subcarpeta adjuntos/."))
       .addText((text) => {
         text
           .setPlaceholder("Evoluciones")
@@ -1052,7 +810,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
     new Setting(extraBlock)
       .setName("Instrucciones adicionales")
       .setDesc(
-        "Se agregan al final del prompt del sistema. Útil para ajustar estilo o agregar reglas propias del servicio.",
+        tr("Se agregan al final del prompt del sistema. Útil para ajustar estilo o agregar reglas propias del servicio."),
       )
       .addTextArea((area) => {
         area.inputEl.rows = 4;
@@ -1063,15 +821,15 @@ export class EvolucionSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl).setName("Backup de camas").setHeading();
+    new Setting(containerEl).setName(tr("Backup de camas")).setHeading();
 
     new Setting(containerEl)
-      .setName("Exportar camas a JSON")
+      .setName(tr("Exportar camas a JSON"))
       .setDesc(
-        "Guarda todas las camas con sus borradores, columnas y fotos en Evoluciones/Exportadas/Backup camas <fecha>.json",
+        tr("Guarda todas las camas con sus borradores, columnas y fotos en Evoluciones/Exportadas/Backup camas <fecha>.json"),
       )
       .addButton((button) =>
-        button.setButtonText("Exportar JSON").onClick(async () => {
+        button.setButtonText(tr("Exportar JSON")).onClick(async () => {
           button.setDisabled(true);
           try {
             await this.plugin.flushAllViews();
@@ -1081,7 +839,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
               createdAt: new Date(),
               json: JSON.stringify(payload, null, 2),
             });
-            new Notice(`Backup guardado: ${file.path}`, 6000);
+            new Notice(tf("Backup guardado: {path}", { path: file.path }), 6000);
           } catch (error) {
             new Notice(
               `No se pudo exportar: ${error instanceof Error ? error.message : String(error)}`,
@@ -1094,9 +852,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Importar camas desde JSON")
+      .setName(tr("Importar camas desde JSON"))
       .setDesc(
-        "Reemplaza todas las camas actuales por las del backup. Pide confirmación antes de abrir el archivo.",
+        tr("Reemplaza todas las camas actuales por las del backup. Pide confirmación antes de abrir el archivo."),
       )
       .addButton((button) => {
         let armed = false;
@@ -1111,7 +869,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
             window.clearTimeout(armTimer);
             armTimer = null;
           }
-          button.setButtonText("Importar JSON");
+          button.setButtonText(tr("Importar JSON"));
           button.buttonEl.removeClass("mod-warning");
         };
         input.addEventListener("change", () => {
@@ -1124,12 +882,14 @@ export class EvolucionSettingTab extends PluginSettingTab {
               const count = await importAllData(payload);
               this.plugin.reloadViewBeds();
               new Notice(
-                `Importadas ${count} camas. Se reemplazaron las camas actuales.`,
+                tf("Importadas {count} camas. Se reemplazaron las camas actuales.", { count }),
                 6000,
               );
             } catch (error) {
               new Notice(
-                `No se pudo importar: ${error instanceof Error ? error.message : String(error)}`,
+                tf("No se pudo importar: {error}", {
+                  error: error instanceof Error ? error.message : String(error),
+                }),
                 6000,
               );
             }
@@ -1138,7 +898,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
         button.onClick(() => {
           if (!armed) {
             armed = true;
-            button.setButtonText("¿Reemplazar camas?");
+            button.setButtonText(tr("¿Reemplazar camas?"));
             button.setWarning();
             armTimer = window.setTimeout(() => {
               armTimer = null;
@@ -1153,13 +913,13 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Restaurar columnas y opciones")
+      .setName(tr("Restaurar columnas y opciones"))
       .setDesc(
-        "Vuelve a los valores por defecto sin tocar la URL base, las claves, el modelo ni las plantillas.",
+        tr("Vuelve a los valores por defecto sin tocar la URL base, las claves, el modelo ni las plantillas."),
       )
       .addButton((button) =>
         button
-          .setButtonText("Restaurar")
+          .setButtonText(tr("Restaurar"))
           .setWarning()
           .onClick(async () => {
             const fresh = mergeSettings(null);
@@ -1173,7 +933,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
               templatesFolder: settings.templatesFolder,
             };
             await this.plugin.saveSettings();
-            new Notice("Columnas y opciones restauradas.");
+            new Notice(tr("Columnas y opciones restauradas."));
             this.render();
           }),
       );

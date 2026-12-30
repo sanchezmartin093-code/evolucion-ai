@@ -1,3 +1,4 @@
+import { tr, tf } from "./i18n";
 import type { ColumnKey, Columns } from "./core";
 import { CLINICAL_SYSTEMS, COLUMN_KEYS, normalizeColumn, stripAccents } from "./core";
 import type { ClinicalTemplate } from "./templates";
@@ -663,17 +664,17 @@ export function guardianWarnings(violations: GuardianViolation[]): string[] {
     const title = COLUMN_TITLES[violation.column];
     switch (violation.kind) {
       case "diagnosis":
-        text = `Diagnóstico sin respaldo en el texto: ${violation.token}.`;
+        text = tf("Diagnóstico sin respaldo en el texto: {token}.", { token: violation.token });
         break;
       case "medication":
-        text = `Fármaco sin respaldo en el texto (${title}): ${violation.token}.`;
+        text = tf("Fármaco sin respaldo en el texto ({title}): {token}.", { title, token: violation.token });
         break;
       case "date":
-        text = `Fecha sin respaldo en el texto (${title}): ${violation.token}.`;
+        text = tf("Fecha sin respaldo en el texto ({title}): {token}.", { title, token: violation.token });
         break;
       case "number":
       default:
-        text = `Dato numérico sin respaldo en el texto (${title}): ${violation.token}.`;
+        text = tf("Dato numérico sin respaldo en el texto ({title}): {token}.", { title, token: violation.token });
         break;
     }
     if (!seen.has(text)) {
@@ -748,11 +749,11 @@ function cleanUngrounded(
       diagnostico = "- SIN DIAGNÓSTICOS REGISTRADOS";
     }
     for (const dx of removedDx) {
-      removed.push(`Diagnóstico sin respaldo: ${dx}`);
+      removed.push(tf("Diagnóstico sin respaldo: {dx}", { dx }));
       const keptPlan: string[] = [];
       for (const line of plan.split(/\r?\n/)) {
         if (line.trim().startsWith("- ") && planLineMatchesDx(line, dx)) {
-          removed.push(`Ítem de plan sin respaldo: ${line.trim().replace(/^-\s*/, "")}`);
+          removed.push(tf("Ítem de plan sin respaldo: {item}", { item: line.trim().replace(/^-\s*/, "") }));
           continue;
         }
         keptPlan.push(line);
@@ -769,7 +770,7 @@ function cleanUngrounded(
     for (const line of evolucion.split(/\r?\n/)) {
       const trimmed = line.trim();
       if (trimmed.startsWith("*") && studyLinesToRemove.has(trimmed)) {
-        removed.push(`Estudio sin respaldo: ${trimmed.replace(/^\*+\s*/, "")}`);
+        removed.push(tf("Estudio sin respaldo: {study}", { study: trimmed.replace(/^\*+\s*/, "") }));
         continue;
       }
       kept.push(line);
@@ -808,7 +809,7 @@ export function sanitizeColumns(opts: SanitizeOptions): SanitizeResult {
   const routed = routeStudies(columns.evolucion, opts.template ?? null);
   if (routed !== columns.evolucion) {
     columns = { ...columns, evolucion: routed };
-    corrected.push("Estudios reubicados en su sistema");
+    corrected.push(tr("Estudios reubicados en su sistema"));
   }
 
   const days = computeClinicalDays(opts.source, today);

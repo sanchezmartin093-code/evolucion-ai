@@ -1,6 +1,7 @@
-import { Notice, Plugin, TFile } from "obsidian";
+import { Notice, Plugin, TFile, getLanguage } from "obsidian";
 import type { ChatMessage, ColumnKey, ColumnSpec, Columns } from "./core";
 import { PROVIDER_PRESETS, providerIdFor } from "./core";
+import { resolveUiLanguage, setUiLanguage, tf, tr } from "./i18n";
 import {
   EvolucionSettingTab,
   mergeSettings,
@@ -51,6 +52,7 @@ export default class EvolucionPlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    this.applyLanguage();
     await this.refreshTemplates();
 
     this.registerView(
@@ -62,17 +64,17 @@ export default class EvolucionPlugin extends Plugin {
       (leaf) => new HandoffView(leaf, this),
     );
 
-    this.addRibbonIcon("stethoscope", "Evolución AI", () => {
+    this.addRibbonIcon("stethoscope", tr("Evolución AI"), () => {
       void this.activateView();
     });
 
-    this.addRibbonIcon("clipboard-list", "Entrega de guardia", () => {
+    this.addRibbonIcon("clipboard-list", tr("Entrega de guardia"), () => {
       void this.activateHandoffView();
     });
 
     this.addCommand({
       id: "open",
-      name: "Abrir Evolución AI",
+      name: tr("Abrir Evolución AI"),
       callback: () => {
         void this.activateView();
       },
@@ -80,7 +82,7 @@ export default class EvolucionPlugin extends Plugin {
 
     this.addCommand({
       id: "open-handoff",
-      name: "Abrir entrega de guardia",
+      name: tr("Abrir entrega de guardia"),
       callback: () => {
         void this.activateHandoffView();
       },
@@ -88,7 +90,7 @@ export default class EvolucionPlugin extends Plugin {
 
     this.addCommand({
       id: "process-clipboard",
-      name: "Procesar texto del portapapeles",
+      name: tr("Procesar texto del portapapeles"),
       callback: () => {
         void this.processClipboard();
       },
@@ -184,7 +186,9 @@ export default class EvolucionPlugin extends Plugin {
         storage.setSecret(secretIdForProvider(providerId), key.trim());
       } catch (error) {
         new Notice(
-          `No se pudo guardar la API key en SecretStorage: ${error instanceof Error ? error.message : String(error)}`,
+          tf("No se pudo guardar la API key en SecretStorage: {error}", {
+            error: error instanceof Error ? error.message : String(error),
+          }),
           7000,
         );
       }
@@ -192,7 +196,12 @@ export default class EvolucionPlugin extends Plugin {
     void this.saveSettings();
   }
 
+  applyLanguage(): void {
+    setUiLanguage(resolveUiLanguage(this.settings.language, getLanguage()));
+  }
+
   async saveSettings(): Promise<void> {
+    this.applyLanguage();
     await this.saveData(settingsForStorage(this.settings));
     this.refreshViews();
   }
@@ -248,7 +257,7 @@ export default class EvolucionPlugin extends Plugin {
       }
     ).setting;
     if (!setting) {
-      new Notice("Abrí Ajustes → Evolución AI.", 5000);
+      new Notice(tr("Abrí Ajustes → Evolución AI."), 5000);
       return;
     }
     setting.open();
@@ -390,7 +399,9 @@ export default class EvolucionPlugin extends Plugin {
         savedAttachments = saved.attachments;
       } catch (error) {
         new Notice(
-          `No se pudo guardar la nota: ${error instanceof Error ? error.message : String(error)}`,
+          tf("No se pudo guardar la nota: {error}", {
+            error: error instanceof Error ? error.message : String(error),
+          }),
           6000,
         );
       }
@@ -470,13 +481,13 @@ export default class EvolucionPlugin extends Plugin {
       text = await navigator.clipboard.readText();
     } catch {
       new Notice(
-        "No se pudo leer el portapapeles. Copia el texto y pégalo en el panel de Evolución AI.",
+        tr("No se pudo leer el portapapeles. Copia el texto y pégalo en el panel de Evolución AI."),
         6000,
       );
       return;
     }
     if (!text.trim()) {
-      new Notice("El portapapeles está vacío.");
+      new Notice(tr("El portapapeles está vacío."));
       return;
     }
     const view = await this.activateView();

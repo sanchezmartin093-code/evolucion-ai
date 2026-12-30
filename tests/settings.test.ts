@@ -6,7 +6,7 @@ import {
   setProviderKey,
   settingsForStorage,
   type EvolucionSettings,
-} from "../src/settings";
+} from "../src/settingsModel";
 
 describe("settings: prefs, secrets and storage", () => {
   it("sanitizes UI preference fields and defaults them", () => {

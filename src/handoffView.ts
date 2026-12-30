@@ -20,6 +20,7 @@ import {
   shareTextNative,
   whatsappIconSvg,
 } from "./uiUtils";
+import { tr, tf } from "./i18n";
 
 export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 
@@ -139,7 +140,7 @@ export class HandoffView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Entrega de guardia";
+    return tr("Entrega de guardia");
   }
 
   getIcon(): string {
@@ -198,27 +199,27 @@ export class HandoffView extends ItemView {
     const titles = head.createDiv({ cls: "evolucion-handoff-titles" });
     const title = titles.createDiv({ cls: "evolucion-handoff-title" });
     setIcon(title.createSpan({ cls: "evolucion-handoff-title-icon" }), "clipboard-list");
-    title.createSpan({ text: "ENTREGA DE GUARDIA" });
+    title.createSpan({ text: tr("ENTREGA DE GUARDIA") });
     const subrow = titles.createDiv({ cls: "evolucion-handoff-subrow" });
     this.dateEl = subrow.createDiv({ cls: "evolucion-handoff-date" });
     this.summaryEl = subrow.createDiv({ cls: "evolucion-handoff-summary" });
     const headActions = head.createDiv({ cls: "evolucion-handoff-headactions" });
     this.backBtn = makeButton(headActions, {
-      text: "Volver",
+      text: tr("Volver"),
       icon: "arrow-left",
-      title: "Volver a Evolución AI para seguir editando",
+      title: tr("Volver a Evolución AI para seguir editando"),
     });
     this.backBtn.addClass("evolucion-handoff-back");
     this.rotateBtn = makeButton(headActions, {
-      text: "Girar",
+      text: tr("Girar"),
       icon: "rotate-cw",
-      title: "Girar la hoja para verla horizontal",
+      title: tr("Girar la hoja para verla horizontal"),
     });
     this.rotateBtn.addClass("evolucion-handoff-rotate-btn", "evolucion-hidden");
     this.fullscreenBtn = makeButton(headActions, {
-      text: "Ampliar",
+      text: tr("Ampliar"),
       icon: "maximize-2",
-      title: "Ver la hoja a pantalla completa (en horizontal)",
+      title: tr("Ver la hoja a pantalla completa (en horizontal)"),
     });
     this.fullscreenBtn.addClass("evolucion-handoff-fullscreen-btn");
     this.refreshBtn = headActions.createEl("button", {
@@ -226,8 +227,8 @@ export class HandoffView extends ItemView {
       text: "↻",
       attr: {
         type: "button",
-        title: "Actualizar: volver a leer las camas",
-        "aria-label": "Actualizar camas",
+        title: tr("Actualizar: volver a leer las camas"),
+        "aria-label": tr("Actualizar camas"),
       },
     });
 
@@ -236,21 +237,21 @@ export class HandoffView extends ItemView {
       cls: "evolucion-handoff-filter",
       attr: {
         type: "search",
-        placeholder: "Buscar…",
-        "aria-label": "Buscar cama, paciente o texto editado",
+        placeholder: tr("Buscar…"),
+        "aria-label": tr("Buscar cama, paciente o texto editado"),
         spellcheck: "false",
       },
     });
     this.generateBtn = makeButton(actions, {
-      text: "Generar",
+      text: tr("Generar"),
       icon: "sparkles",
       cls: "mod-cta evolucion-handoff-btn",
-      title: "Generar con IA las filas faltantes o desactualizadas",
+      title: tr("Generar con IA las filas faltantes o desactualizadas"),
     });
     this.wordBtn = makeButton(actions, {
-      text: "Word",
+      text: tr("Word"),
       icon: "download",
-      title: "Exportar a Word (.docx estándar): A4 horizontal, márgenes estrechos, una hoja",
+      title: tr("Exportar a Word (.docx estándar): A4 horizontal, márgenes estrechos, una hoja"),
     });
     this.wordBtn.addClass("evolucion-handoff-word");
     this.moreBtn = actions.createEl("button", {
@@ -258,42 +259,42 @@ export class HandoffView extends ItemView {
       text: "⋯",
       attr: {
         type: "button",
-        title: "Más acciones",
-        "aria-label": "Más acciones",
+        title: tr("Más acciones"),
+        "aria-label": tr("Más acciones"),
         "aria-haspopup": "true",
         "aria-expanded": "false",
       },
     });
     this.moreMenu = actions.createDiv({ cls: "evolucion-handoff-more" });
     this.regenBtn = makeButton(this.moreMenu, {
-      text: "Regenerar todas",
+      text: tr("Regenerar todas"),
       icon: "refresh-cw",
-      title: "Volver a generar con IA todas las camas, incluso las que ya están al día",
+      title: tr("Volver a generar con IA todas las camas, incluso las que ya están al día"),
     });
     this.regenBtn.addClass("evolucion-handoff-regen");
     this.copyBtn = makeButton(this.moreMenu, {
-      text: "Copiar",
+      text: tr("Copiar"),
       icon: "copy",
-      title: "Copiar la entrega como texto",
+      title: tr("Copiar la entrega como texto"),
     });
     this.copyBtn.addClass("evolucion-handoff-copy");
     this.waBtn = makeButton(this.moreMenu, {
       text: "WhatsApp",
       icon: "whatsapp",
-      title: "Compartir la entrega por WhatsApp (con guiones)",
+      title: tr("Compartir la entrega por WhatsApp (con guiones)"),
     });
     this.waBtn.addClass("evolucion-handoff-wa");
     this.noteBtn = makeButton(this.moreMenu, {
-      text: "Nota",
+      text: tr("Nota"),
       icon: "file-text",
-      title: "Guardar la entrega como nota en la carpeta de evoluciones",
+      title: tr("Guardar la entrega como nota en la carpeta de evoluciones"),
     });
     this.noteBtn.addClass("evolucion-handoff-note");
     this.fontSelect = this.moreMenu.createEl("select", {
       cls: "evolucion-handoff-fontselect evolucion-handoff-fontsel",
       attr: {
-        "aria-label": "Tamaño de letra (px)",
-        title: "Tamaño de letra en píxeles",
+        "aria-label": tr("Tamaño de letra (px)"),
+        title: tr("Tamaño de letra en píxeles"),
       },
     });
     for (const size of FONT_SIZES) {
@@ -339,17 +340,17 @@ export class HandoffView extends ItemView {
     });
     const headCells: HTMLElement[] = [];
     headCells.push(
-      headRow.createEl("th", { cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" }),
+      headRow.createEl("th", { cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: tr("Cama") }),
     );
     for (const column of COLUMNS) {
-      headCells.push(headRow.createEl("th", { cls: "evolucion-handoff-th", text: column.label }));
+      headCells.push(headRow.createEl("th", { cls: "evolucion-handoff-th", text: tr(column.label) }));
     }
     for (let index = 0; index < 4; index++) {
       const handle = headCells[index].createDiv({
         cls: "evolucion-handoff-resizer",
         attr: {
-          title: "Arrastrá para cambiar el ancho de la columna (doble toque: restablecer)",
-          "aria-label": "Cambiar ancho de columna",
+          title: tr("Arrastrá para cambiar el ancho de la columna (doble toque: restablecer)"),
+          "aria-label": tr("Cambiar ancho de columna"),
           "data-col": String(index),
         },
       });
@@ -418,7 +419,7 @@ export class HandoffView extends ItemView {
         this.fullscreen = false;
         this.shellEl.classList.remove("is-fullscreen");
         this.contentEl.removeClass("is-handoff-expanded");
-        setButtonContent(this.fullscreenBtn, "maximize-2", "Ampliar");
+        setButtonContent(this.fullscreenBtn, "maximize-2", tr("Ampliar"));
         this.updateRotateVisibility();
         this.resizeAllCells();
       }
@@ -557,7 +558,7 @@ export class HandoffView extends ItemView {
     this.rotated = false;
     this.shellEl.classList.remove("is-fullscreen", "is-rotated");
     this.contentEl.removeClass("is-handoff-expanded");
-    setButtonContent(this.fullscreenBtn, "maximize-2", "Ampliar");
+    setButtonContent(this.fullscreenBtn, "maximize-2", tr("Ampliar"));
     this.updateRotateVisibility();
     this.leaveFullscreenQuietly();
     this.resizeAllCells();
@@ -567,7 +568,7 @@ export class HandoffView extends ItemView {
     if (!this.fullscreen) return;
     this.rotated = !this.rotated;
     this.shellEl.classList.toggle("is-rotated", this.rotated);
-    setButtonContent(this.rotateBtn, "rotate-cw", this.rotated ? "Normal" : "Girar");
+    setButtonContent(this.rotateBtn, "rotate-cw", this.rotated ? tr("Normal") : tr("Girar"));
     if (this.rotated) {
       try {
         this.orientationApi()?.unlock?.();
@@ -594,7 +595,7 @@ export class HandoffView extends ItemView {
     if (this.rotated && window.innerWidth > window.innerHeight) {
       this.rotated = false;
       this.shellEl.classList.remove("is-rotated");
-      setButtonContent(this.rotateBtn, "rotate-cw", "Girar");
+      setButtonContent(this.rotateBtn, "rotate-cw", tr("Girar"));
     }
     this.updateRotateVisibility();
     this.resizeAllCells();
@@ -618,7 +619,7 @@ export class HandoffView extends ItemView {
     }
     this.beds = await listBeds();
     this.renderRows();
-    if (this.dateEl) this.dateEl.setText(`HOY ${formatDayLabel(new Date())}`);
+    if (this.dateEl) this.dateEl.setText(tf("HOY {date}", { date: formatDayLabel(new Date()) }));
     this.applyFilter();
     this.updateRotateVisibility();
   }
@@ -636,10 +637,17 @@ export class HandoffView extends ItemView {
         text,
       });
     };
-    chip(`${beds.length} CAMA${beds.length === 1 ? "" : "S"}`);
-    if (pending) chip(`${pending} A GENERAR`, "is-pending");
-    if (outdated) chip(`${outdated} DESACTUALIZADA${outdated === 1 ? "" : "S"}`, "is-outdated");
-    if (withContent.length && !pending && !outdated) chip("AL DÍA", "is-ok");
+    chip(beds.length === 1 ? tf("{n} CAMA", { n: beds.length }) : tf("{n} CAMAS", { n: beds.length }));
+    if (pending) chip(tf("{n} A GENERAR", { n: pending }), "is-pending");
+    if (outdated) {
+      chip(
+        outdated === 1
+          ? tf("{n} DESACTUALIZADA", { n: outdated })
+          : tf("{n} DESACTUALIZADAS", { n: outdated }),
+        "is-outdated",
+      );
+    }
+    if (withContent.length && !pending && !outdated) chip(tr("AL DÍA"), "is-ok");
   }
 
   private renderRows(): void {
@@ -662,8 +670,8 @@ export class HandoffView extends ItemView {
         attr: {
           type: "text",
           value: bed.name,
-          title: "Editar nombre de la cama",
-          "aria-label": `Nombre de la cama ${bed.name}`,
+          title: tr("Editar nombre de la cama"),
+          "aria-label": tf("Nombre de la cama {name}", { name: bed.name }),
           spellcheck: "false",
         },
       });
@@ -684,11 +692,11 @@ export class HandoffView extends ItemView {
 
       const openRow = bedCell.createEl("button", {
         cls: "evolucion-handoff-open-row",
-        text: "Ir →",
+        text: tr("Ir →"),
         attr: {
           type: "button",
-          title: `Abrir este paciente en Evolución AI: ${bed.name}`,
-          "aria-label": `Abrir ${bed.name} en Evolución AI`,
+          title: tf("Abrir este paciente en Evolución AI: {name}", { name: bed.name }),
+          "aria-label": tf("Abrir {name} en Evolución AI", { name: bed.name }),
         },
       });
       openRow.disabled = this.busy;
@@ -704,13 +712,13 @@ export class HandoffView extends ItemView {
           cls: "evolucion-handoff-field",
           attr: { "data-field": column.key },
         });
-        field.createDiv({ cls: "evolucion-handoff-label", text: column.label });
+        field.createDiv({ cls: "evolucion-handoff-label", text: tr(column.label) });
         const area = field.createEl("textarea", {
           cls: "evolucion-handoff-cell",
           attr: {
             spellcheck: "false",
             rows: "1",
-            "aria-label": `${column.title} de ${bed.name}`,
+            "aria-label": tf("{title} de {bed}", { title: tr(column.title), bed: bed.name }),
             placeholder: "SIN DATOS",
           },
         });
@@ -728,7 +736,7 @@ export class HandoffView extends ItemView {
       emptyRow.createEl("td", {
         cls: "evolucion-handoff-empty",
         attr: { colspan: "5" },
-        text: "No hay camas todavía. Agregá camas en Evolución AI.",
+        text: tr("No hay camas todavía. Agregá camas en Evolución AI."),
       });
     }
     this.updateSummary();
@@ -834,10 +842,10 @@ export class HandoffView extends ItemView {
         );
       if (!targets.length) {
         const message = onlyBedId
-          ? "Esa cama no tiene datos para regenerar."
+          ? tr("Esa cama no tiene datos para regenerar.")
           : beds.some(hasContent)
-            ? "La entrega ya está al día: usá “Regenerar todas” si querés forzarla."
-            : "No hay camas con datos para generar.";
+            ? tr("La entrega ya está al día: usá “Regenerar todas” si querés forzarla.")
+            : tr("No hay camas con datos para generar.");
         this.setStatus(message);
         new Notice(message, 4000);
         return;
@@ -845,26 +853,30 @@ export class HandoffView extends ItemView {
       const errors: string[] = [];
       for (let index = 0; index < targets.length; index++) {
         const bed = targets[index];
-        this.setStatus(`Generando ${bed.name} (${index + 1}/${targets.length})…`);
+        this.setStatus(tf("Generando {name} ({index}/{total})…", { name: bed.name, index: index + 1, total: targets.length }));
         try {
           const data = await this.plugin.generateHandoff(bed);
           bed.handoff = data;
           await saveBed(bed);
         } catch (error) {
-          errors.push(`${bed.name}: ${error instanceof Error ? error.message : String(error)}`);
+          errors.push(tf("{name}: {error}", { name: bed.name, error: error instanceof Error ? error.message : String(error) }));
         }
       }
       await this.reload();
       const ok = targets.length - errors.length;
       if (errors.length) {
         this.setStatus(
-          `Entrega generada: ${ok}/${targets.length}. Errores: ${errors.join(" | ")}`,
+          tf("Entrega generada: {ok}/{total}. Errores: {errors}", {
+            ok,
+            total: targets.length,
+            errors: errors.join(" | "),
+          }),
           true,
         );
-        new Notice(`Entrega generada con errores: ${errors.length}.`, 8000);
+        new Notice(tf("Entrega generada con errores: {n}.", { n: errors.length }), 8000);
       } else {
-        this.setStatus(`Entrega generada: ${ok}/${targets.length} camas.`);
-        new Notice(`Entrega generada: ${ok} cama(s).`, 5000);
+        this.setStatus(tf("Entrega generada: {ok}/{total} camas.", { ok, total: targets.length }));
+        new Notice(tf("Entrega generada: {ok} cama(s).", { ok }), 5000);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -880,17 +892,17 @@ export class HandoffView extends ItemView {
     const text = buildHandoffPlainText(this.collectRows(), new Date());
     const ok = await copyText(text);
     if (!ok) {
-      new Notice("No se pudo copiar. Seleccioná el texto y copialo a mano.", 5000);
+      new Notice(tr("No se pudo copiar. Seleccioná el texto y copialo a mano."), 5000);
       return;
     }
-    new Notice("Entrega copiada.", 3000);
+    new Notice(tr("Entrega copiada."), 3000);
   }
 
   private async openWhatsApp(): Promise<void> {
     await this.flushPending();
     const text = whatsAppDashes(buildHandoffPlainText(this.collectRows(), new Date()));
     if (text.length > WHATSAPP_TEXT_LIMIT) {
-      if (await shareTextNative(text, "Entrega de guardia")) return;
+      if (await shareTextNative(text, tr("Entrega de guardia"))) return;
       const copied = await copyText(text);
       const message = longTextNotice(copied);
       this.setStatus(message, !copied);
@@ -964,7 +976,7 @@ export class HandoffView extends ItemView {
       }
       this.statusEl.empty();
       const link = this.statusEl.createEl("a", {
-        text: `Word guardado: ${file.path}`,
+        text: tf("Word guardado: {path}", { path: file.path }),
         href: "#",
       });
       link.addEventListener("click", (event) => {
@@ -975,11 +987,11 @@ export class HandoffView extends ItemView {
           // ignore
         }
       });
-      const hint = opened || shared ? "" : " — abrilo o compartilo desde la carpeta Evoluciones";
-      new Notice(`Word (.docx) guardado (A4 horizontal, 1 hoja): ${file.path}${hint}`, 8000);
+      const hint = opened || shared ? "" : tr(" — abrilo o compartilo desde la carpeta Evoluciones");
+      new Notice(tf("Word (.docx) guardado (A4 horizontal, 1 hoja): {path}{hint}", { path: file.path, hint }), 8000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.setStatus(`No se pudo exportar a Word: ${message}`, true);
+      this.setStatus(tf("No se pudo exportar a Word: {message}", { message }), true);
       new Notice(message, 6000);
     }
   }
@@ -995,17 +1007,17 @@ export class HandoffView extends ItemView {
       });
       this.statusEl.empty();
       const link = this.statusEl.createEl("a", {
-        text: `Nota guardada: ${file.path}`,
+        text: tf("Nota guardada: {path}", { path: file.path }),
         href: "#",
       });
       link.addEventListener("click", (event) => {
         event.preventDefault();
         void this.app.workspace.getLeaf(true).openFile(file as TFile);
       });
-      new Notice(`Entrega guardada: ${file.path}`, 5000);
+      new Notice(tf("Entrega guardada: {path}", { path: file.path }), 5000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.setStatus(`No se pudo guardar la nota: ${message}`, true);
+      this.setStatus(tf("No se pudo guardar la nota: {message}", { message }), true);
       new Notice(message, 6000);
     }
   }

@@ -1,4 +1,4 @@
-import { App, ItemView, Menu, Modal, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import type EvolucionPlugin from "./main";
 import type { ColumnKey, ColumnSpec, Columns } from "./core";
 import {
@@ -49,9 +49,16 @@ import {
   WHATSAPP_TEXT_LIMIT,
   copyText,
   longTextNotice,
-  shareTextNative,
   whatsappIconSvg,
 } from "./uiUtils";
+import {
+  BedNameModal,
+  ConfirmModal,
+  ExportAllModal,
+  ImagePreviewModal,
+  PlainTextModal,
+} from "./viewModals";
+import { tr, tf } from "./i18n";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
@@ -66,282 +73,6 @@ interface ColumnBox {
   counterEl: HTMLElement;
   textEl: HTMLTextAreaElement;
   copyBtn: HTMLButtonElement;
-}
-
-class ConfirmModal extends Modal {
-  private modalTitle: string;
-  private message: string;
-  private confirmLabel: string;
-  private onConfirm: () => void;
-  private onCancel?: () => void;
-  private confirmed = false;
-
-  constructor(
-    app: App,
-    title: string,
-    message: string,
-    confirmLabel: string,
-    onConfirm: () => void,
-    onCancel?: () => void,
-  ) {
-    super(app);
-    this.modalTitle = title;
-    this.message = message;
-    this.confirmLabel = confirmLabel;
-    this.onConfirm = onConfirm;
-    this.onCancel = onCancel;
-  }
-
-  onOpen(): void {
-    this.titleEl.setText(this.modalTitle);
-    this.modalEl.addClass("evolucion-bed-modal");
-    this.contentEl.createEl("p", { cls: "evolucion-confirm-text", text: this.message });
-    const row = this.contentEl.createDiv({ cls: "evolucion-bed-modal-actions" });
-    const confirm = row.createEl("button", { cls: "mod-warning", text: this.confirmLabel });
-    const cancel = row.createEl("button", { text: "Cancelar" });
-    confirm.addEventListener("click", () => {
-      this.confirmed = true;
-      this.close();
-      this.onConfirm();
-    });
-    cancel.addEventListener("click", () => this.close());
-    cancel.focus();
-  }
-
-  onClose(): void {
-    const cancelled = !this.confirmed;
-    this.contentEl.empty();
-    if (cancelled) this.onCancel?.();
-  }
-}
-
-class ImagePreviewModal extends Modal {
-  private image: PendingImage;
-
-  constructor(app: App, image: PendingImage) {
-    super(app);
-    this.image = image;
-  }
-
-  onOpen(): void {
-    this.titleEl.setText(this.image.name);
-    this.modalEl.addClass("evolucion-lightbox-modal");
-    const body = this.contentEl.createDiv({ cls: "evolucion-lightbox" });
-    const img = body.createEl("img", {
-      attr: {
-        src: this.image.dataUrl,
-        alt: this.image.name,
-        title: "Clic para ampliar o reducir",
-      },
-    });
-    img.addEventListener("click", () => {
-      img.classList.toggle("is-zoomed");
-    });
-    if (this.image.date) {
-      body.createDiv({
-        cls: "evolucion-lightbox-caption",
-        text: `Fecha del estudio: ${this.image.date}`,
-      });
-    }
-  }
-
-  onClose(): void {
-    this.contentEl.empty();
-  }
-}
-
-class PlainTextModal extends Modal {
-  private text: string;
-  private onApply?: (text: string) => void;
-  private area?: HTMLTextAreaElement;
-
-  constructor(app: App, text: string, onApply?: (text: string) => void) {
-    super(app);
-    this.text = text;
-    this.onApply = onApply;
-  }
-
-  onOpen(): void {
-    this.titleEl.setText("Texto plano editable");
-    this.modalEl.addClass("evolucion-plain-modal");
-    const body = this.contentEl.createDiv({ cls: "evolucion-plain-modal-body" });
-    const area = body.createEl("textarea", {
-      cls: "evolucion-plain-modal-text",
-      attr: { spellcheck: "false", "aria-label": "Texto plano completo editable" },
-    });
-    area.value = this.text;
-    this.area = area;
-    body.createDiv({
-      cls: "evolucion-plain-modal-hint",
-      text: "Podés editar acá: al cerrar se actualizan las columnas.",
-    });
-    const row = body.createDiv({ cls: "evolucion-plain-modal-actions" });
-    const copyBtn = row.createEl("button", {
-      cls: "mod-cta",
-      text: "Copiar todo",
-    });
-    const shareBtn = row.createEl("button", { text: "Compartir" });
-    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
-      shareBtn.addClass("evolucion-hidden");
-    }
-    shareBtn.addEventListener("click", () => {
-      void shareTextNative(area.value, "Evolución").then((ok) => {
-        if (!ok) new Notice("No se pudo abrir el menú de compartir.", 4000);
-      });
-    });
-    copyBtn.addEventListener("click", () => {
-      void (async () => {
-        const ok = await copyText(area.value);
-        if (!ok) {
-          new Notice(
-            "No se pudo copiar automáticamente. Selecciona el texto y copialo a mano.",
-            5000,
-          );
-          return;
-        }
-        copyBtn.setText("¡Copiado!");
-        new Notice("Texto plano copiado.");
-        window.setTimeout(() => copyBtn.setText("Copiar todo"), 1500);
-      })();
-    });
-  }
-
-  onClose(): void {
-    const next = this.area?.value ?? this.text;
-    this.area = undefined;
-    this.contentEl.empty();
-    if (next !== this.text) this.onApply?.(next);
-  }
-}
-
-class BedNameModal extends Modal {
-  private modalTitle: string;
-  private initial: string;
-  private onSubmit: (value: string) => void;
-
-  constructor(app: App, title: string, initial: string, onSubmit: (value: string) => void) {
-    super(app);
-    this.modalTitle = title;
-    this.initial = initial;
-    this.onSubmit = onSubmit;
-  }
-
-  onOpen(): void {
-    this.titleEl.setText(this.modalTitle);
-    this.modalEl.addClass("evolucion-bed-modal");
-    const input = this.contentEl.createEl("input", {
-      cls: "evolucion-patient-input",
-      attr: { type: "text", "aria-label": "Nombre de la cama", spellcheck: "false" },
-    });
-    input.value = this.initial;
-    const row = this.contentEl.createDiv({ cls: "evolucion-bed-modal-actions" });
-    const save = row.createEl("button", { cls: "mod-cta", text: "Guardar" });
-    const cancel = row.createEl("button", { text: "Cancelar" });
-    const submit = (): void => {
-      const value = input.value.trim();
-      if (!value) {
-        new Notice("Escribí un nombre para la cama.");
-        return;
-      }
-      this.close();
-      this.onSubmit(value);
-    };
-    save.addEventListener("click", () => submit());
-    cancel.addEventListener("click", () => this.close());
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        submit();
-      }
-    });
-    input.focus();
-    input.select();
-  }
-
-  onClose(): void {
-    this.contentEl.empty();
-  }
-}
-
-class ExportAllModal extends Modal {
-  private text: string;
-
-  constructor(app: App, text: string) {
-    super(app);
-    this.text = text;
-  }
-
-  onOpen(): void {
-    this.titleEl.setText("Exportar todas las camas");
-    this.modalEl.addClass("evolucion-export-modal");
-    const body = this.contentEl.createDiv({ cls: "evolucion-export-body" });
-    body.createDiv({
-      cls: "evolucion-export-sub",
-      text: "Todas las camas con evolución procesada, una debajo de la otra. Copiá todo, compartí o mandá por WhatsApp.",
-    });
-    const area = body.createEl("textarea", {
-      cls: "evolucion-export-text",
-      attr: { spellcheck: "false", "aria-label": "Todas las camas" },
-    });
-    area.value = this.text;
-    area.readOnly = true;
-
-    const actions = body.createDiv({ cls: "evolucion-export-actions" });
-    const copyBtn = actions.createEl("button", { cls: "mod-cta", text: "Copiar todo" });
-    const waBtn = actions.createEl("button", {
-      cls: "evolucion-wa-btn",
-      attr: { type: "button", title: "Compartir todas las camas por WhatsApp" },
-    });
-    waBtn.appendChild(whatsappIconSvg());
-    waBtn.createSpan({ text: "WhatsApp" });
-    const shareBtn = actions.createEl("button", { text: "Compartir" });
-    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
-      shareBtn.addClass("evolucion-hidden");
-    }
-
-    copyBtn.addEventListener("click", () => {
-      void (async () => {
-        const ok = await copyText(this.text);
-        if (!ok) {
-          new Notice("No se pudo copiar automáticamente. Seleccioná el texto y copialo a mano.", 5000);
-          return;
-        }
-        copyBtn.setText("¡Copiado!");
-        new Notice("Copiado.");
-        window.setTimeout(() => copyBtn.setText("Copiar todo"), 1500);
-      })();
-    });
-
-    waBtn.addEventListener("click", () => {
-      void (async () => {
-        const text = whatsAppDashes(this.text.trim());
-        if (!text) return;
-        if (text.length > WHATSAPP_TEXT_LIMIT) {
-          if (await shareTextNative(text, "Evoluciones")) return;
-          const copied = await copyText(text);
-          new Notice(longTextNotice(copied), 7000);
-          return;
-        }
-        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-      })();
-    });
-
-    shareBtn.addEventListener("click", () => {
-      void (async () => {
-        try {
-          await navigator.share({ title: "Evoluciones", text: this.text });
-        } catch (error) {
-          if (!(error instanceof DOMException && error.name === "AbortError")) {
-            new Notice("No se pudo abrir el menú de compartir.", 4000);
-          }
-        }
-      })();
-    });
-  }
-
-  onClose(): void {
-    this.contentEl.empty();
-  }
 }
 
 export class EvolucionView extends ItemView {
@@ -423,7 +154,7 @@ export class EvolucionView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Evolución AI";
+    return tr("Evolución AI");
   }
 
   getIcon(): string {
@@ -459,8 +190,8 @@ export class EvolucionView extends ItemView {
     this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
     const stopInline = feedback.createEl("button", {
       cls: "evolucion-stop-btn evolucion-hidden",
-      text: "Detener",
-      attr: { type: "button", title: "Detener la cola al terminar la cama actual" },
+      text: tr("Detener"),
+      attr: { type: "button", title: tr("Detener la cola al terminar la cama actual") },
     });
     this.stopBtns.push(stopInline);
     this.registerDomEvent(stopInline, "click", () => this.requestStopAll());
@@ -479,7 +210,7 @@ export class EvolucionView extends ItemView {
     intro.createDiv({ cls: "evolucion-heading", text: "PEGAR TODAS LAS EVOLUCIONES" });
     intro.createDiv({
       cls: "evolucion-sub",
-      text: "Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien.",
+      text: tr("Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien."),
     });
 
     const patientRow = inputWrap.createDiv({ cls: "evolucion-patient" });
@@ -491,8 +222,8 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-patient-input",
       attr: {
         type: "text",
-        placeholder: "Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA",
-        "aria-label": "Paciente, cama o servicio",
+        placeholder: tr("Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA"),
+        "aria-label": tr("Paciente, cama o servicio"),
         spellcheck: "false",
       },
     });
@@ -501,7 +232,7 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-input",
       attr: {
         placeholder:
-          "Pega aquí todas las evoluciones, notas e informes del paciente (texto plano, desordenado está bien). También puedes adjuntar solo fotos de estudios.",
+          tr("Pega aquí todas las evoluciones, notas e informes del paciente (texto plano, desordenado está bien). También puedes adjuntar solo fotos de estudios."),
         spellcheck: "false",
       },
     });
@@ -509,27 +240,27 @@ export class EvolucionView extends ItemView {
     const toolbar = inputWrap.createDiv({ cls: "evolucion-toolbar" });
     this.processBtn = toolbar.createEl("button", {
       cls: "mod-cta",
-      text: "Procesar",
+      text: tr("Procesar"),
     });
-    this.attachBtn = toolbar.createEl("button", { text: "Adjuntar fotos" });
-    this.shortenBtn = toolbar.createEl("button", { text: "Acortar" });
+    this.attachBtn = toolbar.createEl("button", { text: tr("Adjuntar fotos") });
+    this.shortenBtn = toolbar.createEl("button", { text: tr("Acortar") });
     this.processAllBtn = toolbar.createEl("button", {
-      text: "Procesar todas",
+      text: tr("Procesar todas"),
       cls: "evolucion-advanced-only",
     });
-    this.processAllBtn.setAttribute("title", "Procesar en cola las camas pendientes");
+    this.processAllBtn.setAttribute("title", tr("Procesar en cola las camas pendientes"));
     this.exportAllBtn = toolbar.createEl("button", {
-      text: "Exportar todo",
+      text: tr("Exportar todo"),
       cls: "evolucion-advanced-only",
     });
-    this.exportAllBtn.setAttribute("title", "Ver, copiar o guardar como .md todas las camas");
-    this.handoffToolbarBtn = toolbar.createEl("button", { text: "Entrega de guardia" });
+    this.exportAllBtn.setAttribute("title", tr("Ver, copiar o guardar como .md todas las camas"));
+    this.handoffToolbarBtn = toolbar.createEl("button", { text: tr("Entrega de guardia") });
     this.handoffToolbarBtn.setAttribute(
       "title",
-      "Abrir la entrega de guardia (resumen de todas las camas)",
+      tr("Abrir la entrega de guardia (resumen de todas las camas)"),
     );
     this.limitsToggleBtn = toolbar.createEl("button", {
-      text: "Límites de texto",
+      text: tr("Límites de texto"),
       cls: "evolucion-advanced-only",
     });
     this.limitsToggleBtn.setAttribute("aria-expanded", "false");
@@ -549,20 +280,20 @@ export class EvolucionView extends ItemView {
     this.emptyStateEl = output.createDiv({ cls: "evolucion-empty-state" });
     this.emptyStateEl.createDiv({
       cls: "evolucion-empty-title",
-      text: "Todavía no procesaste esta cama",
+      text: tr("Todavía no procesaste esta cama"),
     });
     this.emptyStateEl.createDiv({
       cls: "evolucion-empty-sub",
-      text: "Cargá el texto o las fotos y tocá Procesar; o volvé a Datos para completarlos.",
+      text: tr("Cargá el texto o las fotos y tocá Procesar; o volvé a Datos para completarlos."),
     });
     const emptyActions = this.emptyStateEl.createDiv({ cls: "evolucion-empty-actions" });
     const emptyProcess = emptyActions.createEl("button", {
       cls: "mod-cta",
-      text: "Procesar ahora",
+      text: tr("Procesar ahora"),
       attr: { type: "button" },
     });
     const emptyData = emptyActions.createEl("button", {
-      text: "Ir a Datos",
+      text: tr("Ir a Datos"),
       attr: { type: "button" },
     });
     this.registerDomEvent(emptyProcess, "click", () => {
@@ -582,12 +313,12 @@ export class EvolucionView extends ItemView {
       const counterEl = titles.createDiv({ cls: "evolucion-counter" });
       const copyBtn = head.createEl("button", {
         cls: "evolucion-copy",
-        text: "Copiar",
+        text: tr("Copiar"),
       });
       const textEl = col.createEl("textarea", {
         cls: "evolucion-col-text",
         attr: {
-          placeholder: "El resultado aparece acá…",
+          placeholder: tr("El resultado aparece acá…"),
           spellcheck: "false",
         },
       });
@@ -624,15 +355,15 @@ export class EvolucionView extends ItemView {
     const plainActions = plainHead.createDiv({ cls: "evolucion-plain-actions" });
     this.plainCopyBtn = plainActions.createEl("button", {
       cls: "evolucion-copy evolucion-plain-copy-all",
-      text: "Copiar todo",
+      text: tr("Copiar todo"),
       attr: { type: "button" },
     });
     this.plainShareBtn = plainActions.createEl("button", {
       cls: "evolucion-copy evolucion-icon-action",
       attr: {
         type: "button",
-        title: "Compartir con las apps del teléfono",
-        "aria-label": "Compartir",
+        title: tr("Compartir con las apps del teléfono"),
+        "aria-label": tr("Compartir"),
       },
     });
     setIcon(this.plainShareBtn, "share-2");
@@ -640,8 +371,8 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-copy evolucion-icon-action",
       attr: {
         type: "button",
-        title: "Ver el texto plano completo",
-        "aria-label": "Ver el texto plano completo",
+        title: tr("Ver el texto plano completo"),
+        "aria-label": tr("Ver el texto plano completo"),
       },
     });
     setIcon(this.plainExpandBtn, "maximize-2");
@@ -649,8 +380,8 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-copy evolucion-icon-action",
       attr: {
         type: "button",
-        title: "Compartir por WhatsApp",
-        "aria-label": "Compartir por WhatsApp",
+        title: tr("Compartir por WhatsApp"),
+        "aria-label": tr("Compartir por WhatsApp"),
       },
     });
     this.waBtn.appendChild(whatsappIconSvg());
@@ -658,8 +389,8 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-copy evolucion-icon-action",
       attr: {
         type: "button",
-        title: "Compartir por correo",
-        "aria-label": "Compartir por correo",
+        title: tr("Compartir por correo"),
+        "aria-label": tr("Compartir por correo"),
       },
     });
     setIcon(this.mailBtn, "mail");
@@ -667,7 +398,7 @@ export class EvolucionView extends ItemView {
     this.plainTextEl = plain.createEl("textarea", {
       cls: "evolucion-plain-text",
       attr: {
-        placeholder: "Acá aparece el texto plano; podés editarlo y se actualizan las columnas…",
+        placeholder: tr("Acá aparece el texto plano; podés editarlo y se actualizan las columnas…"),
         spellcheck: "false",
         "aria-label": "Texto plano editable",
       },
@@ -770,7 +501,7 @@ export class EvolucionView extends ItemView {
     await this.flushActiveBed();
     const order = this.beds.reduce((max, bed) => Math.max(max, bed.order), 0) + 1;
     const bed = createBed(nextBedName(this.beds), order);
-    bed.name = "Ejemplo";
+    bed.name = tr("Ejemplo");
     bed.patient = EXAMPLE_PATIENT;
     bed.input = EXAMPLE_INPUT;
     this.beds.push(bed);
@@ -788,7 +519,7 @@ export class EvolucionView extends ItemView {
       // ignore
     }
     this.inputEl.scrollTop = this.inputEl.scrollHeight;
-    new Notice("Ejemplo cargado (datos ficticios). Configurá tu API key y tocá Procesar.", 6000);
+    new Notice(tr("Ejemplo cargado (datos ficticios). Configurá tu API key y tocá Procesar."), 6000);
   }
 
   async setInput(text: string): Promise<void> {
@@ -828,19 +559,19 @@ export class EvolucionView extends ItemView {
     this.keyBannerEl = banner;
     banner.createDiv({
       cls: "evolucion-key-text",
-      text: "Falta configurar la API key para procesar.",
+      text: tr("Falta configurar la API key para procesar."),
     });
     const actions = banner.createDiv({ cls: "evolucion-key-actions" });
     const btn = actions.createEl("button", {
       cls: "evolucion-key-btn",
-      text: "Configurar API key",
+      text: tr("Configurar API key"),
       attr: { type: "button" },
     });
     this.registerDomEvent(btn, "click", () => this.plugin.openSettings());
     const exampleBtn = actions.createEl("button", {
       cls: "evolucion-key-btn",
-      text: "Cargar ejemplo",
-      attr: { type: "button", title: "Cargar un caso ficticio para probar el panel sin datos reales" },
+      text: tr("Cargar ejemplo"),
+      attr: { type: "button", title: tr("Cargar un caso ficticio para probar el panel sin datos reales") },
     });
     this.registerDomEvent(exampleBtn, "click", () => {
       void this.loadExample();
@@ -853,16 +584,16 @@ export class EvolucionView extends ItemView {
     this.bedsEl = bar;
     this.bedsTabsEl = bar.createDiv({
       cls: "evolucion-beds-tabs",
-      attr: { role: "tablist", "aria-label": "Camas" },
+      attr: { role: "tablist", "aria-label": tr("Camas") },
     });
     const actions = bar.createDiv({ cls: "evolucion-beds-actions" });
     this.menuBtn = actions.createEl("button", {
       cls: "evolucion-icon-btn evolucion-menu-btn",
-      text: "Menú ▾",
+      text: tr("Menú ▾"),
       attr: {
         type: "button",
-        title: "Menú: cama, ronda, procesar, exportar, ajustes y modo avanzado",
-        "aria-label": "Menú principal",
+        title: tr("Menú: cama, ronda, procesar, exportar, ajustes y modo avanzado"),
+        "aria-label": tr("Menú principal"),
       },
     });
     this.registerDomEvent(this.menuBtn, "click", (event) => this.openMainMenu(event));
@@ -871,14 +602,14 @@ export class EvolucionView extends ItemView {
   private buildNav(parent: HTMLElement): void {
     const nav = parent.createDiv({
       cls: "evolucion-nav",
-      attr: { role: "tablist", "aria-label": "Navegación de Evolución AI" },
+      attr: { role: "tablist", "aria-label": tr("Navegación de Evolución AI") },
     });
     const items: Array<[NavTab, string, string]> = [
-      ["entrada", "Datos", "Carga de datos: pegar notas y fotos"],
-      ["diagnostico", "DX", "Diagnóstico"],
-      ["evolucion", "EVO", "Evolución"],
+      ["entrada", tr("Datos"), "Carga de datos: pegar notas y fotos"],
+      ["diagnostico", "DX", tr("Diagnóstico")],
+      ["evolucion", "EVO", tr("Evolución")],
       ["plan", "PLAN", "Plan"],
-      ["todo", "Enviar", "Para revisar y texto plano"],
+      ["todo", tr("Enviar"), tr("Para revisar y texto plano")],
     ];
     for (const [id, label, title] of items) {
       const btn = nav.createEl("button", {
@@ -900,37 +631,37 @@ export class EvolucionView extends ItemView {
     const cargar = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-cargar" });
     this.barAttachBtn = cargar.createEl("button", {
       cls: "evolucion-bar-btn",
-      text: "Fotos",
+      text: tr("Fotos"),
       attr: { type: "button", title: "Adjuntar fotos de estudios" },
     });
     this.barProcessBtn = cargar.createEl("button", {
       cls: "evolucion-bar-btn mod-cta",
-      text: "Procesar",
+      text: tr("Procesar"),
       attr: { type: "button" },
     });
     const resultado = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-resultado" });
     this.barShortenBtn = resultado.createEl("button", {
       cls: "evolucion-bar-btn",
-      text: "Acortar",
+      text: tr("Acortar"),
       attr: { type: "button" },
     });
     this.barCopyBtn = resultado.createEl("button", {
       cls: "evolucion-bar-btn mod-cta",
-      text: "Copiar",
+      text: tr("Copiar"),
       attr: { type: "button" },
     });
     this.barShareBtn = resultado.createEl("button", {
       cls: "evolucion-bar-btn",
-      text: "Compartir",
+      text: tr("Compartir"),
       attr: { type: "button" },
     });
     this.barHandoffBtn = bar.createEl("button", {
       cls: "evolucion-bar-btn evolucion-bar-handoff",
-      text: "Entrega",
+      text: tr("Entrega"),
       attr: {
         type: "button",
-        title: "Abrir la entrega de guardia (resumen de todas las camas)",
-        "aria-label": "Entrega de guardia",
+        title: tr("Abrir la entrega de guardia (resumen de todas las camas)"),
+        "aria-label": tr("Entrega de guardia"),
       },
     });
     this.registerDomEvent(this.barHandoffBtn, "click", () => {
@@ -938,7 +669,7 @@ export class EvolucionView extends ItemView {
     });
     const stop = bar.createEl("button", {
       cls: "evolucion-bar-btn evolucion-stop-btn evolucion-hidden",
-      text: "Detener",
+      text: tr("Detener"),
       attr: { type: "button" },
     });
     this.stopBtns.push(stop);
@@ -985,7 +716,7 @@ export class EvolucionView extends ItemView {
     this.plugin.settings.advancedMode = this.advancedMode;
     void this.plugin.saveSettings();
     this.shellEl?.classList.toggle("is-advanced", this.advancedMode);
-    new Notice(this.advancedMode ? "Modo avanzado activado." : "Modo enfocado activado.", 2500);
+    new Notice(this.advancedMode ? tr("Modo avanzado activado.") : tr("Modo enfocado activado."), 2500);
   }
 
   private openMainMenu(event: MouseEvent): void {
@@ -995,7 +726,7 @@ export class EvolucionView extends ItemView {
     this.showMenu(event, (menu) => {
       menu.addItem((item) =>
         item
-          .setTitle("Procesar pendientes")
+          .setTitle(tr("Procesar pendientes"))
           .setIcon("play")
           .setDisabled(this.busy)
           .onClick(() => {
@@ -1004,21 +735,21 @@ export class EvolucionView extends ItemView {
       );
       menu.addItem((item) =>
         item
-          .setTitle("Nuevo día")
+          .setTitle(tr("Nuevo día"))
           .setIcon("sunrise")
           .setDisabled(this.busy)
           .onClick(() => this.startNewDay()),
       );
       menu.addItem((item) =>
         item
-          .setTitle("Renombrar cama")
+          .setTitle(tr("Renombrar cama"))
           .setIcon("pencil")
           .setDisabled(this.busy)
           .onClick(() => this.openRenameBed()),
       );
       menu.addItem((item) =>
         item
-          .setTitle("Cargar ejemplo (datos ficticios)")
+          .setTitle(tr("Cargar ejemplo (datos ficticios)"))
           .setIcon("flask-conical")
           .setDisabled(this.busy)
           .onClick(() => {
@@ -1029,7 +760,7 @@ export class EvolucionView extends ItemView {
         menu.addSeparator();
         menu.addItem((item) =>
           item
-            .setTitle("Plantilla de esta cama…")
+            .setTitle(tr("Plantilla de esta cama…"))
             .setIcon("layout-template")
             .onClick((evt) => this.openTemplateMenu(evt as MouseEvent, true)),
         );
@@ -1050,7 +781,7 @@ export class EvolucionView extends ItemView {
         menu.addSeparator();
         menu.addItem((item) =>
           item
-            .setTitle("Procesar todas de nuevo")
+            .setTitle(tr("Procesar todas de nuevo"))
             .setIcon("refresh-cw")
             .setDisabled(this.busy)
             .onClick(() => {
@@ -1059,7 +790,7 @@ export class EvolucionView extends ItemView {
         );
         menu.addItem((item) =>
           item
-            .setTitle("Exportar todo")
+            .setTitle(tr("Exportar todo"))
             .setIcon("file-output")
             .setDisabled(this.busy)
             .onClick(() => {
@@ -1068,21 +799,21 @@ export class EvolucionView extends ItemView {
         );
         menu.addItem((item) =>
           item
-            .setTitle("Límites de texto")
+            .setTitle(tr("Límites de texto"))
             .setIcon("sliders-horizontal")
             .onClick(() => this.openLimitsFromMenu()),
         );
         menu.addSeparator();
         menu.addItem((item) =>
           item
-            .setTitle("Limpiar cama")
+            .setTitle(tr("Limpiar cama"))
             .setIcon("eraser")
             .setDisabled(this.busy)
             .onClick(() => this.requestClearBed()),
         );
         menu.addItem((item) =>
           item
-            .setTitle("Borrar cama")
+            .setTitle(tr("Borrar cama"))
             .setIcon("trash")
             .setDisabled(this.busy)
             .onClick(() => this.requestDeleteBed()),
@@ -1092,20 +823,20 @@ export class EvolucionView extends ItemView {
       if (this.needsKey()) {
         menu.addItem((item) =>
           item
-            .setTitle("Configurar API key")
+            .setTitle(tr("Configurar API key"))
             .setIcon("key")
             .onClick(() => this.plugin.openSettings()),
         );
       }
       menu.addItem((item) =>
         item
-          .setTitle("Ajustes del plugin (modelo y plantilla)")
+          .setTitle(tr("Ajustes del plugin (modelo y plantilla)"))
           .setIcon("settings")
           .onClick(() => this.plugin.openSettings()),
       );
       menu.addItem((item) =>
         item
-          .setTitle(advanced ? "Modo avanzado (activo)" : "Modo avanzado")
+          .setTitle(advanced ? tr("Modo avanzado (activo)") : tr("Modo avanzado"))
           .setChecked(advanced)
           .onClick(() => this.toggleAdvancedMode()),
       );
@@ -1121,34 +852,34 @@ export class EvolucionView extends ItemView {
     this.showMenu(event, (menu) => {
       menu.addItem((item) =>
         item
-          .setTitle(bedScoped ? "Plantilla de esta cama" : "Plantilla clínica global")
+          .setTitle(bedScoped ? tr("Plantilla de esta cama") : tr("Plantilla clínica global"))
           .setDisabled(true),
       );
       menu.addSeparator();
       if (bedScoped) {
         menu.addItem((item) =>
           item
-            .setTitle(`Usar la global (${this.plugin.templateFor(settings.templateId).name})`)
+            .setTitle(tf("Usar la global ({name})", { name: this.plugin.templateFor(settings.templateId).name }))
             .setChecked(!bed?.templateId)
             .onClick(async () => {
               if (!bed) return;
               bed.templateId = undefined;
               await saveBed(bed);
               this.updateChecklist();
-              new Notice(`Esta cama usa la plantilla global: ${this.plugin.templateFor().name}`);
+              new Notice(tf("Esta cama usa la plantilla global: {name}", { name: this.plugin.templateFor().name }));
             }),
         );
       }
       for (const template of this.plugin.templates) {
         menu.addItem((item) =>
           item
-            .setTitle(`${template.name}${template.source === "vault" ? " (vault)" : ""}`)
+            .setTitle(`${template.name}${template.source === "vault" ? tr("(vault)") : ""}`)
             .setChecked(template.id === activeId)
             .onClick(async () => {
               if (bedScoped && bed) {
                 bed.templateId = template.id;
                 await saveBed(bed);
-                new Notice(`Plantilla de ${bed.name}: ${template.name}`);
+                new Notice(tf("Plantilla de {bed}: {template}", { bed: bed.name, template: template.name }));
               } else {
                 settings.templateId = template.id;
                 await this.plugin.saveSettings();
@@ -1160,7 +891,7 @@ export class EvolucionView extends ItemView {
       menu.addSeparator();
       menu.addItem((item) =>
         item
-          .setTitle("Administrar plantillas…")
+          .setTitle(tr("Administrar plantillas…"))
           .setIcon("settings")
           .onClick(() => this.plugin.openSettings()),
       );
@@ -1187,20 +918,29 @@ export class EvolucionView extends ItemView {
     }
     const info = this.currentModelInfo();
     const ctx = info.contextWindow
-      ? ` · ${((approx / info.contextWindow) * 100).toFixed(1).replace(".", ",")} % de ${formatTokenCount(info.contextWindow)}`
+      ? tf(" · {pct} % de {ctx}", {
+          pct: ((approx / info.contextWindow) * 100).toFixed(1),
+          ctx: formatTokenCount(info.contextWindow),
+        })
       : "";
     const warnings: string[] = [];
     if (info.contextWindow && approx > info.contextWindow * 0.8) {
-      warnings.push("cerca del límite de contexto del modelo");
+      warnings.push(tr("cerca del límite de contexto del modelo"));
     }
     if (images > 0 && info.vision === false) {
-      warnings.push("este modelo no lee fotos");
+      warnings.push(tr("este modelo no lee fotos"));
     }
     const warn = warnings.length ? ` · ⚠ ${warnings.join(" · ")}` : "";
-    this.tokenChipEl.setText(`≈ ${formatTokenCount(approx)} tokens de entrada (estimado)${ctx}${warn}`);
+    this.tokenChipEl.setText(
+      tf("≈ {tokens} tokens de entrada (estimado){ctx}{warn}", {
+        tokens: formatTokenCount(approx),
+        ctx,
+        warn,
+      }),
+    );
   }
 
-  /** Model info from the last "Actualizar modelos" cache (Ollama /api/show, OpenRouter, etc.), else curated. */
+  /** Model info from the last refreshed models cache (Ollama /api/show, OpenRouter, etc.), else curated. */
   private currentModelInfo(): ModelInfo {
     const settings = this.plugin.settings;
     const provider = this.providerId();
@@ -1316,8 +1056,8 @@ export class EvolucionView extends ItemView {
     }
     const add = this.bedsTabsEl.createEl("button", {
       cls: "evolucion-bed evolucion-bed-add",
-      text: "+ Cama",
-      attr: { type: "button", title: "Agregar una cama nueva" },
+      text: tr("+ Cama"),
+      attr: { type: "button", title: tr("Agregar una cama nueva") },
     });
     add.addEventListener("click", () => {
       this.addBed();
@@ -1507,7 +1247,7 @@ export class EvolucionView extends ItemView {
     if (this.busy) return;
     const bed = this.activeBed();
     if (!bed) return;
-    new BedNameModal(this.app, "Renombrar cama", bed.name, (value) => {
+    new BedNameModal(this.app, tr("Renombrar cama"), bed.name, (value) => {
       bed.name = value;
       void saveBed(bed);
       this.renderBedTabs();
@@ -1519,7 +1259,7 @@ export class EvolucionView extends ItemView {
     const bed = this.activeBed();
     if (!bed) return;
     if (this.beds.length <= 1) {
-      new Notice("Tiene que quedar al menos una cama.");
+      new Notice(tr("Tiene que quedar al menos una cama."));
       return;
     }
     const label = bedChipLabel({
@@ -1528,9 +1268,9 @@ export class EvolucionView extends ItemView {
     });
     new ConfirmModal(
       this.app,
-      "Borrar cama",
-      `Se borra ${label} con su borrador, columnas y fotos. Esta acción no se puede deshacer.`,
-      "Borrar",
+      tr("Borrar cama"),
+      tf("Se borra {label} con su borrador, columnas y fotos. Esta acción no se puede deshacer.", { label }),
+      tr("Borrar"),
       () => {
         void this.deleteActiveBed();
       },
@@ -1551,7 +1291,7 @@ export class EvolucionView extends ItemView {
     this.rememberActiveBed();
     this.renderBedTabs();
     await this.loadActiveBed();
-    new Notice(`Cama borrada: ${bed.name}`, 4000);
+    new Notice(tf("Cama borrada: {name}", { name: bed.name }), 4000);
   }
 
   private requestClearBed(): void {
@@ -1564,9 +1304,9 @@ export class EvolucionView extends ItemView {
     });
     new ConfirmModal(
       this.app,
-      "Limpiar cama",
-      `Se borran el texto, el paciente, las columnas y las fotos de ${label}.`,
-      "Limpiar",
+      tr("Limpiar cama"),
+      tf("Se borran el texto, el paciente, las columnas y las fotos de {label}.", { label }),
+      tr("Limpiar"),
       () => {
         void this.clearActiveBed();
       },
@@ -1606,7 +1346,7 @@ export class EvolucionView extends ItemView {
     this.updateTokenChip();
     this.updateChecklist();
     this.updateEmptyState();
-    new Notice(`Cama limpia: ${bed.name}.`, 3500);
+    new Notice(tf("Cama limpia: {name}.", { name: bed.name }), 3500);
   }
 
   private startNewDay(): void {
@@ -1619,7 +1359,7 @@ export class EvolucionView extends ItemView {
       formatDayLabel(new Date()),
     );
     if (!base) {
-      new Notice("Todavía no hay evolución procesada para pasar como base.");
+      new Notice(tr("Todavía no hay evolución procesada para pasar como base."));
       return;
     }
     if (this.draftTimer !== null) {
@@ -1658,7 +1398,7 @@ export class EvolucionView extends ItemView {
     this.inputEl.scrollTop = this.inputEl.scrollHeight;
     this.updateTokenChip();
     new Notice(
-      "Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy.",
+      tr("Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy."),
       6000,
     );
   }
@@ -1675,7 +1415,7 @@ export class EvolucionView extends ItemView {
       this.plugin.settings.columns,
     );
     if (!text.trim()) {
-      new Notice("No hay evoluciones procesadas para exportar.");
+      new Notice(tr("No hay evoluciones procesadas para exportar."));
       return;
     }
     new ExportAllModal(this.app, text).open();
@@ -1744,11 +1484,11 @@ export class EvolucionView extends ItemView {
     const head = this.limitsPanel.createDiv({ cls: "evolucion-limits-head" });
     head.createDiv({
       cls: "evolucion-limits-title",
-      text: "LÍMITES DE TEXTO POR COLUMNA",
+      text: tr("LÍMITES DE TEXTO POR COLUMNA"),
     });
     const resetBtn = head.createEl("button", {
       cls: "evolucion-limits-reset",
-      text: "Restaurar",
+      text: tr("Restaurar"),
       attr: { type: "button" },
     });
     const grid = this.limitsPanel.createDiv({ cls: "evolucion-limits-grid" });
@@ -1766,16 +1506,16 @@ export class EvolucionView extends ItemView {
           type: "number",
           min: "0",
           step: "1",
-          "aria-label": `Límite de ${column.title}`,
+          "aria-label": tf("Límite de {title}", { title: column.title }),
         },
       });
       limitEl.value = String(column.limit);
       const unitEl = row.createEl("select", {
         cls: "evolucion-limit-unit",
-        attr: { "aria-label": `Unidad del límite de ${column.title}` },
+        attr: { "aria-label": tf("Unidad del límite de {title}", { title: column.title }) },
       });
-      unitEl.createEl("option", { text: "caracteres", attr: { value: "chars" } });
-      unitEl.createEl("option", { text: "palabras", attr: { value: "words" } });
+      unitEl.createEl("option", { text: tr("caracteres"), attr: { value: "chars" } });
+      unitEl.createEl("option", { text: tr("palabras"), attr: { value: "words" } });
       unitEl.value = column.unit;
       this.limitRows.set(key, { labelEl, limitEl, unitEl });
 
@@ -1797,7 +1537,7 @@ export class EvolucionView extends ItemView {
 
     this.limitsPanel.createDiv({
       cls: "evolucion-limits-hint",
-      text: "0 = sin límite. Se aplica al instante; si una columna queda por encima, usá Acortar.",
+      text: tr("0 = sin límite. Se aplica al instante; si una columna queda por encima, usá Acortar."),
     });
 
     this.registerDomEvent(this.limitsToggleBtn, "click", () => {
@@ -1819,7 +1559,7 @@ export class EvolucionView extends ItemView {
           this.updateCounter(column.key);
         }
         await this.plugin.saveSettings();
-        new Notice("Límites restaurados: 500 / 2.500 / 1.000 caracteres.", 4000);
+        new Notice(tr("Límites restaurados: 500 / 2.500 / 1.000 caracteres."), 4000);
       })();
     });
   }
@@ -1832,24 +1572,36 @@ export class EvolucionView extends ItemView {
     const box = this.boxes.get(key);
     if (!box) return;
     const spec = this.spec(key);
-    const unitLabel = spec.unit === "words" ? "palabras" : "caracteres";
+    const unitLabel = spec.unit === "words" ? tr("palabras") : tr("caracteres");
     const status = limitStatus(box.textEl.value, spec.limit, spec.unit);
     const counter = box.counterEl;
     counter.removeClass("is-ok", "is-warn", "is-over");
     let tabStatus: ShareState = "ok";
 
     if (!spec.limit || spec.limit <= 0) {
-      counter.setText(`${status.count} ${unitLabel} · sin límite`);
+      counter.setText(
+        tf("{count} {unit} · sin límite", { count: status.count, unit: unitLabel }),
+      );
       counter.addClass("is-ok");
     } else if (status.over > 0) {
       counter.setText(
-        `${status.count} / ${spec.limit} ${unitLabel} · SOBRAN ${status.over}`,
+        tf("{count} / {limit} {unit} · SOBRAN {over}", {
+          count: status.count,
+          limit: spec.limit,
+          unit: unitLabel,
+          over: status.over,
+        }),
       );
       counter.addClass("is-over");
       tabStatus = "over";
     } else {
       counter.setText(
-        `${status.count} / ${spec.limit} ${unitLabel} · FALTAN ${status.remaining}`,
+        tf("{count} / {limit} {unit} · FALTAN {remaining}", {
+          count: status.count,
+          limit: spec.limit,
+          unit: unitLabel,
+          remaining: status.remaining,
+        }),
       );
       const warnThreshold = Math.max(1, Math.ceil(spec.limit * 0.1));
       const warn = status.remaining <= warnThreshold;
@@ -1972,12 +1724,12 @@ export class EvolucionView extends ItemView {
     if (!warnings.length) {
       this.setTabStatus("todo", "ok");
       this.checklistEl.addClass("is-ok");
-      this.reviewChipTextEl.setText("SIN OBSERVACIONES");
+      this.reviewChipTextEl.setText(tr("SIN OBSERVACIONES"));
     } else {
       this.setTabStatus("todo", "warn");
       this.checklistEl.addClass("is-warn");
       this.reviewChipTextEl.setText(
-        `${warnings.length} ${warnings.length === 1 ? "OBSERVACIÓN" : "OBSERVACIONES"}`,
+        `${warnings.length} ${warnings.length === 1 ? tr("OBSERVACIÓN") : tr("OBSERVACIONES")}`,
       );
       const list = this.reviewBodyEl.createEl("ul", { cls: "evolucion-checklist-list" });
       for (const warning of warnings) list.createEl("li", { text: warning });
@@ -1990,11 +1742,11 @@ export class EvolucionView extends ItemView {
     if (!box) return;
     if (copied) {
       this.copiedKeys.add(key);
-      box.copyBtn.setText("Copiado ✓");
+      box.copyBtn.setText(tr("Copiado ✓"));
       box.copyBtn.addClass("is-copied");
     } else {
       this.copiedKeys.delete(key);
-      box.copyBtn.setText("Copiar");
+      box.copyBtn.setText(tr("Copiar"));
       box.copyBtn.removeClass("is-copied");
     }
   }
@@ -2011,13 +1763,13 @@ export class EvolucionView extends ItemView {
     const warnings = guardianWarnings(this.ungroundedNow());
     if (!warnings.length) return Promise.resolve(true);
     const shown = warnings.slice(0, 4).join(" ");
-    const more = warnings.length > 4 ? ` (y ${warnings.length - 4} más)` : "";
+    const more = warnings.length > 4 ? tf(" (y {n} más)", { n: warnings.length - 4 }) : "";
     return new Promise((resolve) => {
       new ConfirmModal(
         this.app,
-        "Datos sin respaldo en el texto",
-        `${shown}${more} ¿Querés ${actionLabel} igual?`,
-        "Sí, continuar",
+        tr("Datos sin respaldo en el texto"),
+        tf("{shown}{more} ¿Querés {action} igual?", { shown, more, action: tr(actionLabel) }),
+        tr("Sí, continuar"),
         () => resolve(true),
         () => resolve(false),
       ).open();
@@ -2025,7 +1777,7 @@ export class EvolucionView extends ItemView {
   }
 
   private flashCopied(button: HTMLButtonElement, original: string): void {
-    button.setText("¡Copiado!");
+    button.setText(tr("¡Copiado!"));
     button.addClass("is-copied");
     window.setTimeout(() => {
       button.setText(original);
@@ -2044,27 +1796,27 @@ export class EvolucionView extends ItemView {
   private async copyPlain(): Promise<void> {
     const text = this.buildPlainText();
     if (!text.trim()) {
-      new Notice("No hay texto para copiar todavía.");
+      new Notice(tr("No hay texto para copiar todavía."));
       return;
     }
     if (!(await this.confirmIfUngrounded("copiar el texto plano"))) return;
     const ok = await copyText(text);
     if (!ok) {
       new Notice(
-        "No se pudo copiar automáticamente. Selecciona el texto y copialo a mano.",
+        tr("No se pudo copiar automáticamente. Selecciona el texto y copialo a mano."),
         5000,
       );
       return;
     }
-    this.flashCopied(this.plainCopyBtn, "Copiar todo");
-    this.flashCopied(this.barCopyBtn, "Copiar");
-    new Notice("Texto plano copiado.");
+    this.flashCopied(this.plainCopyBtn, tr("Copiar todo"));
+    this.flashCopied(this.barCopyBtn, tr("Copiar"));
+    new Notice(tr("Texto plano copiado."));
   }
 
   private shareTitle(): string {
     const bed = this.activeBed();
     const short = shortPatientName(this.patientEl?.value ?? "").toUpperCase();
-    return [bed?.name, short].filter(Boolean).join(" — ") || "Evolución";
+    return [bed?.name, short].filter(Boolean).join(" — ") || tr("Evolución");
   }
 
   private async tryShare(text: string, title: string): Promise<boolean> {
@@ -2081,7 +1833,7 @@ export class EvolucionView extends ItemView {
   private async sharePlain(): Promise<void> {
     const text = this.buildPlainText();
     if (!text.trim()) {
-      new Notice("No hay texto para compartir todavía.");
+      new Notice(tr("No hay texto para compartir todavía."));
       return;
     }
     if (!(await this.confirmIfUngrounded("compartir"))) return;
@@ -2089,8 +1841,8 @@ export class EvolucionView extends ItemView {
     const ok = await copyText(text);
     new Notice(
       ok
-        ? "No se pudo abrir el menú de compartir; el texto quedó copiado."
-        : "No se pudo abrir el menú de compartir.",
+        ? tr("No se pudo abrir el menú de compartir; el texto quedó copiado.")
+        : tr("No se pudo abrir el menú de compartir."),
       5000,
     );
   }
@@ -2099,7 +1851,7 @@ export class EvolucionView extends ItemView {
     void (async () => {
       const raw = this.buildPlainText().trim();
       if (!raw) {
-        new Notice("No hay texto para enviar todavía.");
+        new Notice(tr("No hay texto para enviar todavía."));
         return;
       }
       if (!(await this.confirmIfUngrounded("enviar"))) return;
@@ -2118,7 +1870,7 @@ export class EvolucionView extends ItemView {
     void (async () => {
       const text = this.buildPlainText().trim();
       if (!text) {
-        new Notice("No hay texto para enviar todavía.");
+        new Notice(tr("No hay texto para enviar todavía."));
         return;
       }
       if (!(await this.confirmIfUngrounded("enviar"))) return;
@@ -2142,8 +1894,8 @@ export class EvolucionView extends ItemView {
     this.barHandoffBtn.disabled = busy;
     this.handoffToolbarBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);
-    this.processBtn.setText(busy ? "Procesando…" : "Procesar");
-    this.barProcessBtn.setText(busy ? "Procesando…" : "Procesar");
+    this.processBtn.setText(busy ? tr("Procesando…") : tr("Procesar"));
+    this.barProcessBtn.setText(busy ? tr("Procesando…") : tr("Procesar"));
   }
 
   private setQueueRunning(running: boolean): void {
@@ -2154,7 +1906,7 @@ export class EvolucionView extends ItemView {
   private requestStopAll(): void {
     if (!this.queueRunning) return;
     this.stopRequested = true;
-    this.setStatus("Se detiene al terminar la cama actual…");
+    this.setStatus(tr("Se detiene al terminar la cama actual…"));
   }
 
   private setProgress(done: number | null, total = 0): void {
@@ -2193,7 +1945,7 @@ export class EvolucionView extends ItemView {
   private showSaved(file: TFile): void {
     this.savedEl.empty();
     const link = this.savedEl.createEl("a", {
-      text: `Nota guardada: ${file.path}`,
+      text: tf("Nota guardada: {path}", { path: file.path }),
       href: "#",
     });
     link.addEventListener("click", (event) => {
@@ -2205,19 +1957,19 @@ export class EvolucionView extends ItemView {
   private renderThumbs(): void {
     this.thumbsEl.empty();
     const count = this.images.length;
-    this.barAttachBtn?.setText(count ? `Fotos · ${count}` : "Fotos");
+    this.barAttachBtn?.setText(count ? tf("Fotos · {count}", { count }) : tr("Fotos"));
     for (const image of this.images) {
       const card = this.thumbsEl.createDiv({ cls: "evolucion-thumb" });
       const photo = card.createDiv({ cls: "evolucion-thumb-photo" });
       photo.createEl("img", { attr: { src: image.dataUrl, alt: image.name } });
-      photo.setAttribute("title", "Clic para ampliar la foto");
+      photo.setAttribute("title", tr("Clic para ampliar la foto"));
       photo.addEventListener("click", () => {
         new ImagePreviewModal(this.app, image).open();
       });
       const removeBtn = card.createEl("button", {
         cls: "evolucion-thumb-remove",
         text: "×",
-        attr: { "aria-label": "Quitar imagen", type: "button" },
+        attr: { "aria-label": tr("Quitar imagen"), type: "button" },
       });
       removeBtn.addEventListener("click", () => {
         this.images = this.images.filter((item) => item.id !== image.id);
@@ -2235,7 +1987,7 @@ export class EvolucionView extends ItemView {
       const dateEl = card.createEl("input", {
         attr: {
           type: "date",
-          "aria-label": "Fecha de realización del estudio",
+          "aria-label": tr("Fecha de realización del estudio"),
         },
       });
       dateEl.value = image.date;
@@ -2259,15 +2011,15 @@ export class EvolucionView extends ItemView {
       for (let index = 0; index < files.length; index++) {
         const file = files[index];
         if (this.images.length >= MAX_IMAGES) {
-          new Notice(`Máximo ${MAX_IMAGES} imágenes por procesamiento.`, 5000);
+          new Notice(tf("Máximo {max} imágenes por procesamiento.", { max: MAX_IMAGES }), 5000);
           break;
         }
-        this.setStatus(`Preparando foto ${index + 1}/${files.length}…`);
+        this.setStatus(tf("Preparando foto {i}/{total}…", { i: index + 1, total: files.length }));
         try {
           const dataUrl = await compressImageFile(file);
           const image: PendingImage = {
             id: `${Date.now().toString(36).padStart(8, "0")}-${Math.random().toString(36).slice(2, 8)}`,
-            name: file.name || "imagen",
+            name: file.name || tr("imagen"),
             dataUrl,
             date: "",
           };
@@ -2277,7 +2029,7 @@ export class EvolucionView extends ItemView {
           added++;
         } catch (error) {
           new Notice(
-            `No se pudo leer ${file.name}: ${error instanceof Error ? error.message : String(error)}`,
+            tf("No se pudo leer {name}: {error}", { name: file.name, error: error instanceof Error ? error.message : String(error) }),
             5000,
           );
         }
@@ -2308,7 +2060,7 @@ export class EvolucionView extends ItemView {
     if (this.busy) return;
     const text = this.inputEl.value.trim();
     if (!text && this.images.length === 0) {
-      new Notice("Pega el texto o adjunta al menos una foto de estudio.");
+      new Notice(tr("Pega el texto o adjunta al menos una foto de estudio."));
       return;
     }
 
@@ -2319,8 +2071,8 @@ export class EvolucionView extends ItemView {
     const model = this.plugin.settings.model;
     this.setStatus(
       this.images.length
-        ? `Procesando con ${model} (texto + ${this.images.length} imagen(es))…`
-        : `Procesando con ${model}…`,
+        ? tf("Procesando con {model} (texto + {n} imagen(es))…", { model, n: this.images.length })
+        : tf("Procesando con {model}…", { model }),
     );
 
     try {
@@ -2346,25 +2098,25 @@ export class EvolucionView extends ItemView {
       this.setStage("resultado");
       this.setResultTab("evolucion");
 
-      const parts: string[] = ["Evolución lista."];
+      const parts: string[] = [tr("Evolución lista.")];
       if (result.shortened.length) {
         parts.push(
-          `Se acortó: ${result.shortened.map((key) => this.spec(key).title).join(", ")}.`,
+          tf("Se acortó: {list}.", { list: result.shortened.map((key) => this.spec(key).title).join(", ") }),
         );
       }
       if (result.remainingOver.length) {
         parts.push(
-          `Sigue excediendo el límite: ${result.remainingOver.map((key) => this.spec(key).title).join(", ")}. Probá "Acortar" o editá a mano.`,
+          tf("Sigue excediendo el límite: {list}. Probá «Acortar» o editá a mano.", { list: result.remainingOver.map((key) => this.spec(key).title).join(", ") }),
         );
       }
       if (result.guardians.removed.length) {
         const shown = result.guardians.removed.slice(0, 2).join("; ");
-        const more = result.guardians.removed.length > 2 ? ` y ${result.guardians.removed.length - 2} más` : "";
-        parts.push(`Guardianes quitaron datos sin respaldo: ${shown}${more}.`);
+        const more = result.guardians.removed.length > 2 ? tf(" y {n} más", { n: result.guardians.removed.length - 2 }) : "";
+        parts.push(tf("Guardianes quitaron datos sin respaldo: {shown}{more}.", { shown, more }));
       }
       if (result.guardians.violations.length) {
         const shown = guardianWarnings(result.guardians.violations).slice(0, 2).join(" ");
-        parts.push(`Quedan datos sin respaldo en el texto (revisalos antes de copiar): ${shown}`);
+        parts.push(tf("Quedan datos sin respaldo en el texto (revisalos antes de copiar): {shown}", { shown }));
       }
       const review = result.guardians.violations.length > 0 || result.remainingOver.length > 0;
       new Notice(parts.join(" "), review ? 9000 : 5000);
@@ -2394,8 +2146,8 @@ export class EvolucionView extends ItemView {
     if (!targets.length) {
       new Notice(
         mode === "pending"
-          ? "No hay camas pendientes: todas están procesadas con el texto actual."
-          : "No hay camas con texto o fotos para procesar.",
+          ? tr("No hay camas pendientes: todas están procesadas con el texto actual.")
+          : tr("No hay camas con texto o fotos para procesar."),
       );
       return;
     }
@@ -2414,7 +2166,7 @@ export class EvolucionView extends ItemView {
       for (const { bed, images } of targets) {
         index++;
         if (this.stopRequested) break;
-        this.setStatus(`Procesando ${bedChipLabel(bed)} (${index}/${targets.length})…`);
+        this.setStatus(tf("Procesando {bed} ({i}/{total})…", { bed: bedChipLabel(bed), i: index, total: targets.length }));
         try {
           const result = await this.plugin.runPipeline(
             bed.input,
@@ -2431,13 +2183,13 @@ export class EvolucionView extends ItemView {
           await saveBed(bed);
           processed++;
           if (result.guardians.removed.length) {
-            guardianNotes.push(`${bed.name}: se quitó ${result.guardians.removed.length} dato(s) sin respaldo`);
+            guardianNotes.push(tf("{bed}: se quitó {n} dato(s) sin respaldo", { bed: bed.name, n: result.guardians.removed.length }));
           }
           if (result.guardians.violations.length) {
-            guardianNotes.push(`${bed.name}: ${result.guardians.violations.length} dato(s) sin respaldo para revisar`);
+            guardianNotes.push(tf("{bed}: {n} dato(s) sin respaldo para revisar", { bed: bed.name, n: result.guardians.violations.length }));
           }
         } catch (error) {
-          errors.push(`${bed.name}: ${error instanceof Error ? error.message : String(error)}`);
+          errors.push(tf("{bed}: {error}", { bed: bed.name, error: error instanceof Error ? error.message : String(error) }));
         }
         this.setProgress(Math.min(index, targets.length), targets.length);
       }
@@ -2449,12 +2201,12 @@ export class EvolucionView extends ItemView {
       this.setBusy(false);
     }
 
-    const summary = [`Procesadas ${processed} de ${targets.length} camas.`];
+    const summary = [tf("Procesadas {done} de {total} camas.", { done: processed, total: targets.length })];
     if (this.stopRequested && processed + errors.length < targets.length) {
-      summary.push("Detenida por pedido.");
+      summary.push(tr("Detenida por pedido."));
     }
-    if (errors.length) summary.push(`Con error: ${errors.join(" · ")}`);
-    if (guardianNotes.length) summary.push(`Guardianes: ${guardianNotes.join(" · ")}.`);
+    if (errors.length) summary.push(tf("Con error: {errors}", { errors: errors.join(" · ") }));
+    if (guardianNotes.length) summary.push(tf("Guardianes: {notes}.", { notes: guardianNotes.join(" · ") }));
     new Notice(summary.join(" "), errors.length || guardianNotes.length ? 10000 : 5000);
   }
 
@@ -2467,7 +2219,7 @@ export class EvolucionView extends ItemView {
       return limitStatus(box.textEl.value, spec.limit, spec.unit).over > 0;
     });
     if (!keys.length) {
-      new Notice("Ninguna columna supera su límite.");
+      new Notice(tr("Ninguna columna supera su límite."));
       return;
     }
 
@@ -2479,7 +2231,7 @@ export class EvolucionView extends ItemView {
         const box = this.boxes.get(key);
         if (!box) continue;
         const spec = this.spec(key);
-        this.setStatus(`Acortando ${spec.title}…`);
+        this.setStatus(tf("Acortando {title}…", { title: spec.title }));
         const current = box.textEl.value;
         const next = await this.plugin.shortenText(
           key,
@@ -2505,7 +2257,7 @@ export class EvolucionView extends ItemView {
         }
         await this.plugin.syncBedNote(bed);
       }
-      new Notice("Acortado. Revisá el resultado antes de copiar.", 5000);
+      new Notice(tr("Acortado. Revisá el resultado antes de copiar."), 5000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.setStatus(message, true);
@@ -2522,20 +2274,20 @@ export class EvolucionView extends ItemView {
     if (!box) return;
     const text = box.textEl.value.trim().toUpperCase();
     if (!text) {
-      new Notice("No hay texto para copiar todavía.");
+      new Notice(tr("No hay texto para copiar todavía."));
       return;
     }
     if (!(await this.confirmIfUngrounded("copiar"))) return;
     const ok = await copyText(text);
     if (!ok) {
       new Notice(
-        "No se pudo copiar automáticamente. Selecciona el texto y copialo a mano.",
+        tr("No se pudo copiar automáticamente. Selecciona el texto y copialo a mano."),
         5000,
       );
       return;
     }
     this.markCopied(key, true);
-    this.flashCopied(this.barCopyBtn, "Copiar");
-    new Notice(`${this.spec(key).title} copiado.`);
+    this.flashCopied(this.barCopyBtn, tr("Copiar"));
+    new Notice(tf("{title} copiado.", { title: this.spec(key).title }));
   }
 }

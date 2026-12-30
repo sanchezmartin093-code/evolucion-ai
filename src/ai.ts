@@ -1,6 +1,7 @@
 import { requestUrl } from "obsidian";
 import type { ChatMessage } from "./core";
 import { providerIdFor } from "./core";
+import { tr, tf } from "./i18n";
 
 export class AIError extends Error {
   constructor(
@@ -178,17 +179,17 @@ export function isOllamaEndpoint(baseUrl: string): boolean {
 /** Rejects remote plain-HTTP endpoints so clinical data never travels unencrypted. */
 export function assertSecureEndpoint(baseUrl: string): void {
   const trimmed = baseUrl.trim();
-  if (!trimmed) throw new AIError("Falta la URL base del proveedor en Ajustes.");
+  if (!trimmed) throw new AIError(tr("Falta la URL base del proveedor en Ajustes."));
   let protocol = "";
   try {
     protocol = new URL(trimmed).protocol;
   } catch {
-    throw new AIError("La URL base del proveedor no es válida (debe empezar con https://).");
+    throw new AIError(tr("La URL base del proveedor no es válida (debe empezar con https://)."));
   }
   if (protocol === "https:") return;
   if (protocol === "http:" && isLocalEndpoint(trimmed)) return;
   throw new AIError(
-    "La URL base debe usar https:// para proteger los datos clínicos. Solo localhost, Ollama local o direcciones de tu red (LAN) pueden usar http://.",
+    tr("La URL base debe usar https:// para proteger los datos clínicos. Solo localhost, Ollama local o direcciones de tu red (LAN) pueden usar http://."),
   );
 }
 
@@ -249,15 +250,15 @@ export function errorDetail(text: string): string {
 }
 
 function statusHint(status: number, detail = ""): string {
-  if (status === 401 || status === 403) return " Revisá la API key en Ajustes.";
+  if (status === 401 || status === 403) return tr(" Revisá la API key en Ajustes.");
   if (
     status === 400 &&
     /(api key|authorization|unauthorized|invalid.*key|missing.*key)/i.test(detail)
   ) {
-    return " Revisá la API key en Ajustes.";
+    return tr(" Revisá la API key en Ajustes.");
   }
-  if (status === 404) return " Revisá la URL base y el nombre del modelo en Ajustes.";
-  if (status === 429) return " Límite de uso o cuota agotada; probá más tarde o revisá tu plan.";
+  if (status === 404) return tr(" Revisá la URL base y el nombre del modelo en Ajustes.");
+  if (status === 429) return tr(" Límite de uso o cuota agotada; probá más tarde o revisá tu plan.");
   return "";
 }
 
@@ -358,11 +359,11 @@ export async function chatWithMeta(
 ): Promise<ChatResult> {
   assertSecureEndpoint(cfg.baseUrl);
   const url = chatEndpoint(cfg.baseUrl);
-  if (!url) throw new AIError("Falta la URL base del proveedor en Ajustes.");
-  if (!cfg.model.trim()) throw new AIError("Falta el nombre del modelo en Ajustes.");
+  if (!url) throw new AIError(tr("Falta la URL base del proveedor en Ajustes."));
+  if (!cfg.model.trim()) throw new AIError(tr("Falta el nombre del modelo en Ajustes."));
   if (!cfg.apiKey.trim() && isRemoteProvider(cfg.baseUrl)) {
     throw new AIError(
-      "Falta la API key. Andá a Ajustes → Evolución AI → API key, pegala y probá de nuevo.",
+      tr("Falta la API key. Andá a Ajustes → Evolución AI → API key, pegala y probá de nuevo."),
     );
   }
 
@@ -394,14 +395,16 @@ export async function chatWithMeta(
         () =>
           new AIError(
             local
-              ? `El modelo local tardó más de ${Math.round(timeoutMs / 1000)} s en responder. Puede estar cargando en memoria o sin contexto suficiente; probá de nuevo o usá un modelo más chico.`
-              : `El proveedor tardó más de ${Math.round(timeoutMs / 1000)} s en responder. Revisá la conexión y reintentá.`,
+              ? tf("El modelo local tardó más de {n} s en responder. Puede estar cargando en memoria o sin contexto suficiente; probá de nuevo o usá un modelo más chico.", { n: Math.round(timeoutMs / 1000) })
+              : tf("El proveedor tardó más de {n} s en responder. Revisá la conexión y reintentá.", { n: Math.round(timeoutMs / 1000) }),
           ),
       );
     } catch (error) {
       if (error instanceof AIError) throw error;
       throw new AIError(
-        `No se pudo conectar con el proveedor (${error instanceof Error ? error.message : String(error)}). Revisá la conexión y la URL base.`,
+        tf("No se pudo conectar con el proveedor ({error}). Revisá la conexión y la URL base.", {
+          error: error instanceof Error ? error.message : String(error),
+        }),
       );
     }
   };
@@ -421,7 +424,11 @@ export async function chatWithMeta(
   if (res.status >= 400) {
     const detail = errorDetail(res.text);
     throw new AIError(
-      `Error del proveedor (${res.status}): ${detail}${statusHint(res.status, detail)}`,
+      tf("Error del proveedor ({status}): {detail}{hint}", {
+        status: res.status,
+        detail,
+        hint: statusHint(res.status, detail),
+      }),
       res.text.slice(0, 2000),
     );
   }
@@ -431,14 +438,14 @@ export async function chatWithMeta(
     data = res.json;
   } catch {
     throw new AIError(
-      "El proveedor devolvió una respuesta que no es JSON.",
+      tr("El proveedor devolvió una respuesta que no es JSON."),
       res.text.slice(0, 2000),
     );
   }
 
   const text = extractContent(data);
   if (!text) {
-    throw new AIError("El modelo no devolvió texto.", JSON.stringify(data).slice(0, 2000));
+    throw new AIError(tr("El modelo no devolvió texto."), JSON.stringify(data).slice(0, 2000));
   }
   const meta: ChatMeta = {};
   const usage = extractUsage(data);
@@ -504,7 +511,7 @@ async function postJson(
   } catch (error) {
     throw error instanceof AIError
       ? error
-      : new AIError(`No se pudo conectar con el proveedor (${error instanceof Error ? error.message : String(error)}).`);
+      : new AIError(tf("No se pudo conectar con el proveedor ({error}).", { error: error instanceof Error ? error.message : String(error) }));
   }
   let data: unknown;
   try {
@@ -525,12 +532,14 @@ async function getJson(
     res = await withTimeout(
       requestUrl({ url, method: "GET", headers, throw: false }),
       timeoutMs,
-      () => new AIError(`El proveedor tardó más de ${Math.round(timeoutMs / 1000)} s en listar modelos.`),
+      () => new AIError(tf("El proveedor tardó más de {n} s en listar modelos.", { n: Math.round(timeoutMs / 1000) })),
     );
   } catch (error) {
     if (error instanceof AIError) throw error;
     throw new AIError(
-      `No se pudo conectar con el proveedor (${error instanceof Error ? error.message : String(error)}).`,
+      tf("No se pudo conectar con el proveedor ({error}).", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
     );
   }
   let data: unknown;
@@ -545,7 +554,11 @@ async function getJson(
 function failModels(status: number, text: string): AIError {
   const detail = errorDetail(text);
   return new AIError(
-    `No se pudieron listar los modelos (${status}): ${detail}${statusHint(status, detail)}`,
+    tf("No se pudieron listar los modelos ({status}): {detail}{hint}", {
+      status,
+      detail,
+      hint: statusHint(status, detail),
+    }),
     text.slice(0, 2000),
   );
 }
@@ -688,13 +701,13 @@ async function enrichOllamaModels(root: string, models: ModelInfo[]): Promise<Mo
 /** Lists available models for the configured provider, including context limits when the API exposes them. */
 export async function listModels(cfg: { baseUrl: string; apiKey: string }): Promise<ModelInfo[]> {
   const baseUrl = cfg.baseUrl.trim();
-  if (!baseUrl) throw new AIError("Falta la URL base del proveedor en Ajustes.");
+  if (!baseUrl) throw new AIError(tr("Falta la URL base del proveedor en Ajustes."));
   assertSecureEndpoint(baseUrl);
   const provider = providerIdFor(baseUrl);
   const key = cfg.apiKey.trim();
 
   if (/generativelanguage\.googleapis\.com/i.test(baseUrl)) {
-    if (!key) throw new AIError("Falta la API key de Google AI Studio en Ajustes.");
+    if (!key) throw new AIError(tr("Falta la API key de Google AI Studio en Ajustes."));
     const prefix = /^(https:\/\/generativelanguage\.googleapis\.com\/[^/]+\/)/i.exec(baseUrl);
     const root = prefix ? prefix[1] : "https://generativelanguage.googleapis.com/v1beta/";
     const url = `${root}models?pageSize=1000&key=${encodeURIComponent(key)}`;
@@ -734,14 +747,18 @@ export async function fetchQuota(cfg: {
 }): Promise<QuotaInfo | null> {
   if (!/openrouter\.ai/i.test(cfg.baseUrl)) return null;
   assertSecureEndpoint(cfg.baseUrl);
-  if (!cfg.apiKey.trim()) throw new AIError("Falta la API key de OpenRouter en Ajustes.");
+  if (!cfg.apiKey.trim()) throw new AIError(tr("Falta la API key de OpenRouter en Ajustes."));
   const res = await getJson("https://openrouter.ai/api/v1/key", {
     Authorization: `Bearer ${cfg.apiKey.trim()}`,
   });
   if (res.status >= 400) {
     const detail = errorDetail(res.text);
     throw new AIError(
-      `No se pudo consultar la cuota (${res.status}): ${detail}${statusHint(res.status, detail)}`,
+      tf("No se pudo consultar la cuota ({status}): {detail}{hint}", {
+        status: res.status,
+        detail,
+        hint: statusHint(res.status, detail),
+      }),
     );
   }
   const data = ((res.data as { data?: Record<string, unknown> })?.data ?? {}) as Record<
@@ -754,13 +771,16 @@ export async function fetchQuota(cfg: {
   const freeTier = typeof data.is_free_tier === "boolean" ? data.is_free_tier : undefined;
   let note: string;
   if (remaining !== undefined) {
-    note = `Saldo restante: US$ ${remaining.toFixed(2)}${limit !== undefined ? ` de US$ ${limit.toFixed(2)}` : ""}.`;
+    note = tf("Saldo restante: US$ {remaining}{limit}.", {
+      remaining: remaining.toFixed(2),
+      limit: limit !== undefined ? tf(" de US$ {limit}", { limit: limit.toFixed(2) }) : "",
+    });
   } else if (limit === undefined) {
-    note = "Sin límite de crédito configurado en OpenRouter.";
+    note = tr("Sin límite de crédito configurado en OpenRouter.");
   } else {
-    note = "OpenRouter no informó el saldo restante.";
+    note = tr("OpenRouter no informó el saldo restante.");
   }
-  if (used !== undefined) note += ` Usado: US$ ${used.toFixed(2)}.`;
+  if (used !== undefined) note += tf(" Usado: US$ {used}.", { used: used.toFixed(2) });
   return {
     provider: "openrouter",
     limitUsd: limit,

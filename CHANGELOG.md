@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.0 — 2026-12-30
+
+### Added
+- **Bilingual UI (Spanish / English)**: Settings → Evolución AI → **Idioma / Language** with Automatic (follows Obsidian), Español, and English. `tr`/`tf` helpers with a typed source dictionary in `src/i18n.ts`; notices, menus, modals, settings, handoff view, errors, and guardian warnings are localized. UI language changes apply in Settings immediately; reopen panels/handoff views to refresh their labels.
+- **English mockup** via `?lang=en` or the language item in **Menú ▾** (generated `mockup/i18n.js`), with E2E coverage for the English interface.
+- **Expanded English documentation**: docs/GETTING-STARTED, WORKFLOW, TEMPLATES, PROVIDERS, HANDOFF, DATA-AND-PRIVACY, TROUBLESHOOTING, FAQ, and DEVELOPMENT guides; updated English README and Spanish README with language notes.
+- Unit tests for i18n (language resolution, dictionary completeness for all `tr`/`tf` keys, translations).
+
+### Refactored
+- Split settings model/merge/secrets helpers into `src/settingsModel.ts`; `src/settings.ts` now only contains the settings tab UI (re-exports model for compatibility).
+- Extracted all modals from `src/view.ts` into `src/viewModals.ts` (confirm, image preview, plain-text editor, bed name, export all).
+- Added `src/i18n.ts` and translated errors/warnings in `core`, `guardians`, `ai`, `draft`, `images`, `handoff`, `uiUtils`, `main`, `view`, `handoffView`, and settings.
+- Mockup localization generated from the same dictionary as the plugin.
+
+### Fixed
+- i18n-related message consistency (counters, token estimate, confirmations, generation/export/status messages, API/quota errors).
+- (from 1.0.0) SecretStorage keys, HTTPS-only remote endpoints, settings-based prefs, synthetic example, CI, release validation, privacy/security docs.
+
 ## 1.0.0 — 2026-12-30
 
 First public-release candidate.

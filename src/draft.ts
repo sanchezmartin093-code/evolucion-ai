@@ -1,4 +1,5 @@
 import type { Columns } from "./core";
+import { tr } from "./i18n";
 import type { HandoffData } from "./handoff";
 
 export interface DraftImage {
@@ -364,14 +365,14 @@ export function parseBackupJson(text: string): BackupPayload {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error("El archivo no es un JSON válido.");
+    throw new Error(tr("El archivo no es un JSON válido."));
   }
   if (!raw || typeof raw !== "object") {
-    throw new Error("El archivo no tiene el formato de backup de Evolución AI.");
+    throw new Error(tr("El archivo no tiene el formato de backup de Evolución AI."));
   }
   const data = raw as Record<string, unknown>;
   if (data.app !== "evolucion-ai" || !Array.isArray(data.beds)) {
-    throw new Error("El archivo no es un backup de Evolución AI.");
+    throw new Error(tr("El archivo no es un backup de Evolución AI."));
   }
   const beds: BedRecord[] = [];
   for (const item of data.beds as unknown[]) {
@@ -435,7 +436,7 @@ export function parseBackupJson(text: string): BackupPayload {
     }
     beds.push(record);
   }
-  if (!beds.length) throw new Error("El backup no contiene camas.");
+  if (!beds.length) throw new Error(tr("El backup no contiene camas."));
 
   const images: BackupImage[] = [];
   if (Array.isArray(data.images)) {
@@ -505,7 +506,7 @@ export async function exportAllData(): Promise<BackupPayload> {
 export async function importAllData(payload: BackupPayload): Promise<number> {
   const db = await openDb();
   if (!db) {
-    throw new Error("El almacenamiento local (IndexedDB) no está disponible en este dispositivo.");
+    throw new Error(tr("El almacenamiento local (IndexedDB) no está disponible en este dispositivo."));
   }
   try {
     const tx = db.transaction([BED_STORE, IMAGE_STORE, LEGACY_META_STORE], "readwrite");

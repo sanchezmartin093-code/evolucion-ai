@@ -1,4 +1,5 @@
 import type { Columns } from "./core";
+import { tr } from "./i18n";
 import { extractJsonValue, normalizeColumn, shortPatientName, stripAccents } from "./core";
 import { createStoredZip } from "./docx";
 
@@ -223,10 +224,10 @@ export function parseHandoffResponse(
   try {
     value = extractJsonValue(raw);
   } catch {
-    throw new Error("La respuesta de la IA para la entrega no es un JSON válido.");
+    throw new Error(tr("La respuesta de la IA para la entrega no es un JSON válido."));
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("La respuesta de la IA para la entrega no tiene el formato esperado.");
+    throw new Error(tr("La respuesta de la IA para la entrega no tiene el formato esperado."));
   }
   const record = value as Record<string, unknown>;
   const nested =

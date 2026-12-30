@@ -10,7 +10,7 @@
     plan: { limit: 1000, unit: "chars" }
   };
   var KEYS = ["diagnostico", "evolucion", "plan"];
-  var TITLES = { diagnostico: "Diagnóstico", evolucion: "Evolución", plan: "Plan" };
+  var TITLES = { diagnostico: T("Diagnóstico"), evolucion: T("Evolución"), plan: "Plan" };
 
   var INPUT = "16/12: TAC control muestra mejoría del infiltrado. Continúa cefalosporina de 3ra + macrólido. Pasa a sala.\n" +
     "11/12 guardia: ingreso x dolor torácico opresivo. Se interna en observación.\n" +
@@ -371,7 +371,7 @@
     var cfg = LIMITS[key];
     var text = areaOf(key).value;
     var count = countUnits(text, cfg.unit);
-    var label = cfg.unit === "words" ? "palabras" : "caracteres";
+    var label = cfg.unit === "words" ? T("palabras") : T("caracteres");
     var header = counterOf(key);
     header.classList.remove("is-ok", "is-warn", "is-over");
     var tabStatus = "ok";
@@ -411,14 +411,14 @@
     var missing = systems.filter(function (s) {
       return evoFlat.indexOf("- " + stripAccents(s)) === -1;
     });
-    if (missing.length) warnings.push("Falta(n) en EVOLUCIÓN: " + missing.join(", ") + ".");
+    if (missing.length) warnings.push(TF("Falta(n) en EVOLUCIÓN: {missing}.", { missing: missing.join(", ") }));
 
     var sinDatos = systems.filter(function (s) {
       var norm = stripAccents(s);
       var line = evoLines.filter(function (l) { return stripAccents(l).indexOf("- " + norm) === 0; })[0];
       return line && line.indexOf("SIN DATOS REGISTRADOS") !== -1;
     });
-    if (sinDatos.length) warnings.push("Sistemas sin datos: " + sinDatos.join(", ") + ".");
+    if (sinDatos.length) warnings.push(TF("Sistemas sin datos: {list}.", { list: sinDatos.join(", ") }));
 
     var dxItems = dx.split("\n").map(function (l) { return l.trim(); })
       .filter(function (l) { return l.indexOf("- ") === 0; })
@@ -448,19 +448,19 @@
       var okAcronym = acronym.length >= 3 && !!planWordSet[acronym];
       if (!okTokens && !okAcronym) {
         var label = item.length > 64 ? item.slice(0, 61).trim() + "…" : item;
-        warnings.push("Diagnóstico sin ítem en el PLAN: " + label + ".");
+        warnings.push(TF("Diagnóstico sin ítem en el PLAN: {label}.", { label }));
       }
     });
 
-    if (!dxItems.length || dx.indexOf("SIN DIAGNÓSTICOS REGISTRADOS") !== -1) warnings.push("DIAGNÓSTICO vacío o sin diagnósticos registrados.");
+    if (!dxItems.length || dx.indexOf("SIN DIAGNÓSTICOS REGISTRADOS") !== -1) warnings.push(T("DIAGNÓSTICO vacío o sin diagnósticos registrados."));
     var planItems = plan.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l.indexOf("- ") === 0; });
-    if (!planItems.length || plan.indexOf("SIN INDICACIONES REGISTRADAS") !== -1) warnings.push("PLAN vacío o sin indicaciones registradas.");
+    if (!planItems.length || plan.indexOf("SIN INDICACIONES REGISTRADAS") !== -1) warnings.push(T("PLAN vacío o sin indicaciones registradas."));
 
     var illegible = (evo.match(/FECHA NO LEGIBLE/g) || []).length;
-    if (illegible) warnings.push("Hay " + illegible + " estudio(s) con FECHA NO LEGIBLE: revisalos antes de enviar.");
+    if (illegible) warnings.push(TF("Hay {n} estudio(s) con FECHA NO LEGIBLE: revisalos antes de enviar.", { n: illegible }));
 
     var pending = ((dx + "\n" + evo + "\n" + plan).match(/PENDIENTE/g) || []).length;
-    if (pending) warnings.push("Hay " + pending + " ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.");
+    if (pending) warnings.push(TF("Hay {n} ítem(s) marcados PENDIENTE: verificá si siguen pendientes y su fecha.", { n: pending }));
 
     return warnings;
   }
@@ -478,8 +478,8 @@
     var text = document.createElement("span");
     text.className = "evolucion-review-text";
     text.textContent = warnings.length
-      ? warnings.length + " " + (warnings.length === 1 ? "OBSERVACIÓN" : "OBSERVACIONES")
-      : "SIN OBSERVACIONES";
+      ? warnings.length + " " + (warnings.length === 1 ? T("OBSERVACIÓN") : T("OBSERVACIONES"))
+      : T("SIN OBSERVACIONES");
     chip.appendChild(text);
     var caret = document.createElement("span");
     caret.className = "evolucion-review-caret";
@@ -544,10 +544,10 @@
   function markCopied(key, value) {
     var btn = col(key).querySelector(".evolucion-copy");
     if (value) {
-      btn.textContent = "Copiado ✓";
+      btn.textContent = T("Copiado ✓");
       btn.classList.add("is-copied");
     } else {
-      btn.textContent = "Copiar";
+      btn.textContent = T("Copiar");
       btn.classList.remove("is-copied");
     }
   }
@@ -581,14 +581,14 @@
   }
 
   function flashBarCopy() {
-    barCopy.textContent = "¡Copiado!";
+    barCopy.textContent = T("¡Copiado!");
     if (flashTimer) clearTimeout(flashTimer);
-    flashTimer = setTimeout(function () { barCopy.textContent = "Copiar"; }, 1500);
+    flashTimer = setTimeout(function () { barCopy.textContent = T("Copiar"); }, 1500);
   }
 
   function copyColumn(key) {
     var text = areaOf(key).value.trim().toUpperCase();
-    if (!text) { showToast("No hay texto para copiar todavía."); return; }
+    if (!text) { showToast(T("No hay texto para copiar todavía.")); return; }
     copyViaClipboard(text, function () {
       markCopied(key, true);
       flashBarCopy();
@@ -598,13 +598,13 @@
 
   function copyPlain() {
     var text = buildPlainText();
-    if (!text.trim()) { showToast("No hay texto para copiar todavía."); return; }
+    if (!text.trim()) { showToast(T("No hay texto para copiar todavía.")); return; }
     copyViaClipboard(text, function () {
-      copyPlainBtn.textContent = "¡Copiado!";
+      copyPlainBtn.textContent = T("¡Copiado!");
       copyPlainBtn.classList.add("is-copied");
-      showToast("Texto plano copiado.");
+      showToast(T("Texto plano copiado."));
       setTimeout(function () {
-        copyPlainBtn.textContent = "Copiar todo";
+        copyPlainBtn.textContent = T("Copiar todo");
         copyPlainBtn.classList.remove("is-copied");
       }, 1500);
     });
@@ -618,17 +618,17 @@
   function shareTitle() {
     var bed = beds[activeBed];
     var short = shortPatient(patientEl.value).toUpperCase();
-    return [bed ? bed.name : "", short].filter(Boolean).join(" — ") || "Evolución";
+    return [bed ? bed.name : "", short].filter(Boolean).join(" — ") || T("Evolución");
   }
 
   function fallbackShare(text) {
     copyViaClipboard(text, function () {
-      showToast("No se pudo abrir el menú de compartir; el texto quedó copiado.");
+      showToast(T("No se pudo abrir el menú de compartir; el texto quedó copiado."));
     });
   }
 
   function shareText(text, title) {
-    if (!text.trim()) { showToast("No hay texto para compartir todavía."); return; }
+    if (!text.trim()) { showToast(T("No hay texto para compartir todavía.")); return; }
     if (typeof navigator.share === "function") {
       navigator.share({ title: title, text: text }).then(function () {}, function (error) {
         if (error && error.name === "AbortError") return;
@@ -645,7 +645,7 @@
 
   function sharePlain() {
     var text = buildPlainText();
-    if (!text.trim()) { showToast("No hay texto para compartir todavía."); return; }
+    if (!text.trim()) { showToast(T("No hay texto para compartir todavía.")); return; }
     shareText(text, shareTitle());
   }
 
@@ -732,8 +732,8 @@
     var add = document.createElement("button");
     add.type = "button";
     add.className = "evolucion-bed evolucion-bed-add";
-    add.textContent = "+ Cama";
-    add.title = "Agregar una cama nueva";
+    add.textContent = T("+ Cama");
+    add.title = T("Agregar una cama nueva");
     add.addEventListener("click", addBed);
     bedsTabsEl.appendChild(add);
   }
@@ -847,7 +847,7 @@
 
   function confirmRename() {
     var value = renameInput.value.trim();
-    if (!value) { showToast("Escribí un nombre para la cama."); return; }
+    if (!value) { showToast(T("Escribí un nombre para la cama.")); return; }
     var cb = renameCallback;
     closeRenameOverlay();
     if (cb) cb(value);
@@ -909,7 +909,7 @@
     advancedMode = !advancedMode;
     try { localStorage.setItem("evolucion-advanced-mode", advancedMode ? "1" : "0"); } catch (e) { /* ignore */ }
     shell.classList.toggle("is-advanced", advancedMode);
-    showToast(advancedMode ? "Modo avanzado activado." : "Modo enfocado activado.");
+    showToast(advancedMode ? T("Modo avanzado activado.") : T("Modo enfocado activado."));
   }
 
   function openMainMenu() {
@@ -917,29 +917,30 @@
     if (!bed) return;
     var index = activeBed;
     var items = [
-      { title: "Procesar pendientes", disabled: busy, onClick: function () { void processAll("pending"); } },
-      { title: "Nuevo día", disabled: busy, onClick: startNewDay },
-      { title: "Renombrar cama", disabled: busy, onClick: openRenameOverlay }
+      { title: T("Procesar pendientes"), disabled: busy, onClick: function () { void processAll("pending"); } },
+      { title: T("Nuevo día"), disabled: busy, onClick: startNewDay },
+      { title: T("Renombrar cama"), disabled: busy, onClick: openRenameOverlay }
     ];
     if (advancedMode) {
       items.push({ sep: true });
-      items.push({ title: "Plantilla de esta cama", disabled: busy, onClick: function () { showToast("En el plugin abre el menú de plantillas de la cama."); } });
-      items.push({ title: "Mover a la izquierda", disabled: busy || index <= 0, onClick: function () { moveBed(-1); } });
-      items.push({ title: "Mover a la derecha", disabled: busy || index >= beds.length - 1, onClick: function () { moveBed(1); } });
+      items.push({ title: T("Plantilla de esta cama"), disabled: busy, onClick: function () { showToast("En el plugin abre el menú de plantillas de la cama."); } });
+      items.push({ title: T("Mover a la izquierda"), disabled: busy || index <= 0, onClick: function () { moveBed(-1); } });
+      items.push({ title: T("Mover a la derecha"), disabled: busy || index >= beds.length - 1, onClick: function () { moveBed(1); } });
       items.push({ sep: true });
-      items.push({ title: "Procesar todas de nuevo", disabled: busy, onClick: function () { void processAll("all"); } });
-      items.push({ title: "Exportar todo", disabled: busy, onClick: openExportAll });
-      items.push({ title: "Límites de texto", onClick: openLimitsFromMenu });
+      items.push({ title: T("Procesar todas de nuevo"), disabled: busy, onClick: function () { void processAll("all"); } });
+      items.push({ title: T("Exportar todo"), disabled: busy, onClick: openExportAll });
+      items.push({ title: T("Límites de texto"), onClick: openLimitsFromMenu });
       items.push({ sep: true });
-      items.push({ title: "Limpiar cama", disabled: busy, onClick: requestClearBed });
-      items.push({ title: "Borrar cama", disabled: busy, onClick: requestDeleteBed });
+      items.push({ title: T("Limpiar cama"), disabled: busy, onClick: requestClearBed });
+      items.push({ title: T("Borrar cama"), disabled: busy, onClick: requestDeleteBed });
     }
     items.push({ sep: true });
     if (NOKEY_PARAM) {
-      items.push({ title: "Configurar API key", onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
+      items.push({ title: T("Configurar API key"), onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
     }
-    items.push({ title: "Ajustes del plugin (modelo y plantilla)", onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI (Modelo y Plantilla activa)."); } });
-    items.push({ title: advancedMode ? "Modo avanzado (activo)" : "Modo avanzado", onClick: toggleAdvancedMode });
+    items.push({ title: T("Ajustes del plugin (modelo y plantilla)"), onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI (Modelo y Plantilla activa)."); } });
+    items.push({ title: window.__MOCK_LANG === "en" ? "Español (interfaz)" : "English (interface)", onClick: function () { window.toggleMockLanguage(); } });
+    items.push({ title: advancedMode ? T("Modo avanzado (activo)") : T("Modo avanzado"), onClick: toggleAdvancedMode });
     showMockMenu(menuBtn, items);
   }
 
@@ -959,8 +960,8 @@
     busy = value;
     busyButtons.forEach(function (btn) { if (btn) btn.disabled = value; });
     bedsBar.classList.toggle("is-busy", value);
-    processBtn.textContent = value ? "Procesando…" : "Procesar";
-    barProcess.textContent = value ? "Procesando…" : "Procesar";
+    processBtn.textContent = value ? T("Procesando…") : T("Procesar");
+    barProcess.textContent = value ? T("Procesando…") : T("Procesar");
   }
 
   function setQueueVisible(running) {
@@ -971,7 +972,7 @@
   function requestStopAll() {
     if (!queueRunning) return;
     stopRequested = true;
-    statusEl.textContent = "Se detiene al terminar la cama actual…";
+    statusEl.textContent = T("Se detiene al terminar la cama actual…");
   }
 
   function setProgress(done, total) {
@@ -991,9 +992,9 @@
     var bed = beds[activeBed];
     if (!bed) return;
     openConfirm(
-      "Limpiar cama",
+      T("Limpiar cama"),
       "Se borran el texto, el paciente, las columnas y las fotos de " + bedChip({ name: bed.name, patient: patientEl.value }) + ".",
-      "Limpiar",
+      T("Limpiar"),
       clearActiveBed
     );
   }
@@ -1020,12 +1021,12 @@
 
   function requestDeleteBed() {
     if (busy) return;
-    if (beds.length <= 1) { showToast("Tiene que quedar al menos una cama."); return; }
+    if (beds.length <= 1) { showToast(T("Tiene que quedar al menos una cama.")); return; }
     var bed = beds[activeBed];
     openConfirm(
-      "Borrar cama",
+      T("Borrar cama"),
       "Se borra " + bedChip({ name: bed.name, patient: patientEl.value }) + " con su borrador, columnas y fotos. Esta acción no se puede deshacer.",
-      "Borrar",
+      T("Borrar"),
       function () {
         if (busy) return;
         var removed = beds.splice(activeBed, 1)[0];
@@ -1046,7 +1047,7 @@
       var text = areaOf(key).value.trim().toUpperCase();
       if (text) sections.push(TITLES[key].toUpperCase() + "\n" + text);
     });
-    if (!sections.length) { showToast("Todavía no hay evolución procesada para pasar como base."); return; }
+    if (!sections.length) { showToast(T("Todavía no hay evolución procesada para pasar como base.")); return; }
     var base = "--- EVOLUCIÓN PREVIA (30/12/2026) ---\n" + sections.join("\n\n");
     KEYS.forEach(function (key) { areaOf(key).value = ""; markCopied(key, false); });
     thumbsEl.innerHTML = "";
@@ -1062,7 +1063,7 @@
     setStage("cargar");
     inputEl.focus();
     inputEl.scrollTop = inputEl.scrollHeight;
-    showToast("Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy.");
+    showToast(T("Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy."));
   }
 
   /* ---------- Procesar ---------- */
@@ -1072,7 +1073,7 @@
     var hasText = inputEl.value.trim().length > 0;
     var photos = thumbsEl.querySelectorAll(".evolucion-thumb").length;
     if (!hasText && !photos) {
-      showToast("Pega el texto o adjunta al menos una foto de estudio.");
+      showToast(T("Pega el texto o adjunta al menos una foto de estudio."));
       return;
     }
     snapshotActiveBed();
@@ -1092,7 +1093,7 @@
       setStage("resultado");
       setResultTab("evolucion");
       updateActiveChip();
-      showToast("Evolución lista.");
+      showToast(T("Evolución lista."));
     }, 1200);
   }
 
@@ -1105,7 +1106,7 @@
       return isPending(bed);
     });
     if (!targets.length) {
-      showToast(mode === "pending" ? "No hay camas pendientes: todas están procesadas con el texto actual." : "No hay camas con texto o fotos para procesar.");
+      showToast(mode === "pending" ? T("No hay camas pendientes: todas están procesadas con el texto actual.") : T("No hay camas con texto o fotos para procesar."));
       return;
     }
     setBusy(true);
@@ -1142,7 +1143,7 @@
       if (!cfg.limit || cfg.limit <= 0) return false;
       return countUnits(areaOf(key).value, cfg.unit) > cfg.limit;
     });
-    if (!keys.length) { showToast("Ninguna columna supera su límite."); return; }
+    if (!keys.length) { showToast(T("Ninguna columna supera su límite.")); return; }
     setBusy(true);
     statusEl.textContent = "Acortando " + keys.map(function (key) { return TITLES[key]; }).join(", ") + "…";
     setTimeout(function () {
@@ -1157,7 +1158,7 @@
       snapshotActiveBed();
       statusEl.textContent = "";
       setBusy(false);
-      showToast("Acortado. Revisá el resultado antes de copiar.");
+      showToast(T("Acortado. Revisá el resultado antes de copiar."));
     }, 900);
   }
 
@@ -1184,7 +1185,7 @@
   function openExportAll() {
     if (busy) return;
     var text = buildAllBedsTextMock();
-    if (!text.trim()) { showToast("No hay evoluciones procesadas para exportar."); return; }
+    if (!text.trim()) { showToast(T("No hay evoluciones procesadas para exportar.")); return; }
     exportAllTextEl.value = text;
     exportAllStatusEl.textContent = "";
     exportAllEl.hidden = false;
@@ -1337,7 +1338,7 @@
       var nameInput = row.querySelector(".hm-name-input");
       var areas = row.querySelectorAll(".hm-cell");
       rows.push({
-        name: (nameInput && nameInput.value.trim()) || "CAMA",
+        name: (nameInput && nameInput.value.trim()) || T("CAMA"),
         cells: {
           afiliacion: (areas[0] && areas[0].value) || "",
           diagnosticos: (areas[1] && areas[1].value) || "",
@@ -1432,7 +1433,7 @@
     }
     var titleSize = fontSize + 2.5;
     var cols = [8, 22, 22, 22, 26].map(function (pct) { return '<col style="width:' + pct + '%">'; }).join("");
-    var headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"].map(function (label) { return "<th>" + escapeMockHtml(label) + "</th>"; }).join("");
+    var headers = [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Planes")].map(function (label) { return "<th>" + escapeMockHtml(label) + "</th>"; }).join("");
     var bodyRows = rows.map(function (row) {
       var cells = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento, row.cells.planes]
         .map(function (text) { return "<td>" + mockHtmlMultiline(text) + "</td>"; })
@@ -1623,7 +1624,7 @@
       used += width;
       widths.push(width);
     }
-    var headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"];
+    var headers = [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Planes")];
     var headerRow = "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" + headers.map(function (label, index) {
       return mockDocxCell(widths[index], label, halfPoints, { header: true });
     }).join("") + "</w:tr>";
@@ -1659,7 +1660,7 @@
       { name: "[Content_Types].xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>') },
       { name: "_rels/.rels", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>') },
       { name: "word/document.xml", data: encoder.encode(documentXml) },
-      { name: "word/styles.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="es-AR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>') },
+      { name: "word/styles.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="es-AR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId=T("Normal")><w:name w:val=T("Normal")/><w:qFormat/></w:style></w:styles>') },
       { name: "word/_rels/document.xml.rels", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
       { name: "docProps/core.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Entrega de guardia — 30/12/2026</dc:title><dc:creator>Evolución AI</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + iso + "</dcterms:modified></cp:coreProperties>") },
       { name: "docProps/app.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Evolución AI</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged><AppVersion>16.0000</AppVersion></Properties>') }
@@ -1684,7 +1685,7 @@
     var head = document.createElement("tr");
     head.className = "hm-head";
     var headCells = [];
-    ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"].forEach(function (label) {
+    [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Planes")].forEach(function (label) {
       var th = document.createElement("th");
       th.className = "hm-th";
       th.textContent = label;
@@ -1695,8 +1696,8 @@
       var resizer = document.createElement("div");
       resizer.className = "hm-resizer";
       resizer.setAttribute("data-col", String(i));
-      resizer.title = "Arrastrá para cambiar el ancho de la columna (doble toque: restablecer)";
-      resizer.setAttribute("aria-label", "Cambiar ancho de columna");
+      resizer.title = T("Arrastrá para cambiar el ancho de la columna (doble toque: restablecer)");
+      resizer.setAttribute("aria-label", T("Cambiar ancho de columna"));
       setupHmResizer(resizer, i);
       headCells[i].appendChild(resizer);
     }
@@ -1736,8 +1737,8 @@
       nameInput.className = "hm-name-input";
       nameInput.value = bed.name;
       nameInput.spellcheck = false;
-      nameInput.setAttribute("title", "Editar nombre de la cama");
-      nameInput.setAttribute("aria-label", "Nombre de la cama " + bed.name);
+      nameInput.setAttribute("title", T("Editar nombre de la cama"));
+      nameInput.setAttribute("aria-label", TF("Nombre de la cama {name}", { name: bed.name }));
       nameInput.addEventListener("input", function () {
         var cleaned = nameInput.value.trim();
         if (!cleaned) return;
@@ -1748,9 +1749,9 @@
       var openRowBtn = document.createElement("button");
       openRowBtn.type = "button";
       openRowBtn.className = "hm-open";
-      openRowBtn.textContent = "Ir →";
-      openRowBtn.title = "Abrir este paciente en Evolución AI: " + bed.name;
-      openRowBtn.setAttribute("aria-label", "Abrir " + bed.name + " en Evolución AI");
+      openRowBtn.textContent = T("Ir →");
+      openRowBtn.title = TF("Abrir este paciente en Evolución AI: {name}", { name: bed.name });
+      openRowBtn.setAttribute("aria-label", TF("Abrir {name} en Evolución AI", { name: bed.name }));
       openRowBtn.addEventListener("click", function () {
         closeHandoffMock();
         if (activeBed !== index) {
@@ -1777,11 +1778,11 @@
         field.setAttribute("data-field", key);
         var label = document.createElement("div");
         label.className = "hm-label";
-        label.textContent = { afiliacion: "Datos de afiliación", diagnosticos: "Diagnósticos", tratamiento: "Tratamiento", planes: "Planes" }[key];
+        label.textContent = { afiliacion: T("Datos de afiliación"), diagnosticos: T("Diagnósticos"), tratamiento: T("Tratamiento"), planes: T("Planes") }[key];
         var area = document.createElement("textarea");
         area.className = "hm-cell";
         area.spellcheck = false;
-        area.setAttribute("aria-label", label.textContent + " de " + bed.name);
+        area.setAttribute("aria-label", TF("{title} de {bed}", { title: label.textContent, bed: bed.name }));
         area.value = cells[key];
         area.addEventListener("input", function () { autoResizeHandoffCell(area); });
         field.appendChild(label);
@@ -1792,7 +1793,7 @@
     });
     handoffMockEl.classList.remove("is-rotated");
     var fullBtn = $("handoffMockFull");
-    if (fullBtn) fullBtn.textContent = "Ampliar";
+    if (fullBtn) fullBtn.textContent = T("Ampliar");
     if (handoffMockFilter) handoffMockFilter.value = "";
     handoffMockEl.hidden = false;
     applyMockFont(Number(handoffFontSelect && handoffFontSelect.value) || HANDOFF_FONT_DEFAULT);
@@ -1916,7 +1917,7 @@
   var handoffGenBtn = $("handoffMockGen");
   if (handoffGenBtn) {
     handoffGenBtn.addEventListener("click", function () {
-      showToast("Generando con IA…");
+      showToast(T("Generando con IA…"));
       setTimeout(function () {
         openHandoffMock();
         showToast("Entrega generada (demo): 3 camas.");
@@ -1935,16 +1936,16 @@
     handoffCopyBtn.addEventListener("click", function () {
       var text = buildHandoffMockPlain();
       copyViaClipboard(text, function () {
-        handoffCopyBtn.textContent = "¡Copiado!";
+        handoffCopyBtn.textContent = T("¡Copiado!");
         handoffCopyBtn.classList.add("mod-cta");
         showToast("Entrega copiada al portapapeles (" + text.length + " caracteres).");
         setTimeout(function () {
-          handoffCopyBtn.textContent = "Copiar";
+          handoffCopyBtn.textContent = T("Copiar");
           handoffCopyBtn.classList.remove("mod-cta");
         }, 1500);
       }, function () {
         handoffCopyBtn.textContent = "Sin portapapeles";
-        setTimeout(function () { handoffCopyBtn.textContent = "Copiar"; }, 1800);
+        setTimeout(function () { handoffCopyBtn.textContent = T("Copiar"); }, 1800);
       });
     });
   }
@@ -1955,9 +1956,9 @@
       if (!rows.length) { showToast("No hay camas para compartir."); return; }
       var text = whatsAppDashes(buildHandoffMockPlain());
       if (text.length > 1900) {
-        if (typeof navigator.share === "function") { shareText(text, "Entrega de guardia"); return; }
+        if (typeof navigator.share === "function") { shareText(text, T("Entrega de guardia")); return; }
         copyViaClipboard(text, function () {
-          showToast("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp.");
+          showToast(T("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp."));
         });
         return;
       }
@@ -2098,7 +2099,7 @@
   if (handoffFullBtn) {
     handoffFullBtn.addEventListener("click", function () {
       var rotated = handoffMockEl.classList.toggle("is-rotated");
-      handoffFullBtn.textContent = rotated ? "Normal" : "Ampliar";
+      handoffFullBtn.textContent = rotated ? T("Normal") : T("Ampliar");
       refreshHmLayout();
       setTimeout(refreshHmLayout, 40);
       setTimeout(refreshHmLayout, 380);
@@ -2108,7 +2109,7 @@
     if (!handoffMockEl || handoffMockEl.hidden) return;
     if (handoffMockEl.classList.contains("is-rotated") && window.innerWidth > window.innerHeight) {
       handoffMockEl.classList.remove("is-rotated");
-      if (handoffFullBtn) handoffFullBtn.textContent = "Ampliar";
+      if (handoffFullBtn) handoffFullBtn.textContent = T("Ampliar");
     }
     refreshHmLayout();
   });
@@ -2118,19 +2119,19 @@
   $("exportAllCopy").addEventListener("click", function () {
     var btn = $("exportAllCopy");
     copyViaClipboard(exportAllTextEl.value, function () {
-      btn.textContent = "¡Copiado!";
+      btn.textContent = T("¡Copiado!");
       showToast("Copiado.");
-      setTimeout(function () { btn.textContent = "Copiar todo"; }, 1500);
+      setTimeout(function () { btn.textContent = T("Copiar todo"); }, 1500);
     });
   });
   $("exportAllWhatsApp").addEventListener("click", function () {
     var text = exportAllTextEl.value.trim();
-    if (!text) { showToast("No hay evoluciones procesadas para exportar."); return; }
+    if (!text) { showToast(T("No hay evoluciones procesadas para exportar.")); return; }
     var dashed = whatsAppDashes(text);
     if (dashed.length > 1900) {
       if (typeof navigator.share === "function") { shareText(dashed, "Evoluciones"); return; }
       copyViaClipboard(dashed, function () {
-        showToast("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp.");
+        showToast(T("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp."));
       });
       return;
     }
@@ -2162,9 +2163,9 @@
   $("plainExpandCopy").addEventListener("click", function () {
     var btn = $("plainExpandCopy");
     copyViaClipboard(plainExpandTextEl.value, function () {
-      btn.textContent = "¡Copiado!";
-      showToast("Texto plano copiado.");
-      setTimeout(function () { btn.textContent = "Copiar todo"; }, 1500);
+      btn.textContent = T("¡Copiado!");
+      showToast(T("Texto plano copiado."));
+      setTimeout(function () { btn.textContent = T("Copiar todo"); }, 1500);
     });
   });
 
@@ -2203,12 +2204,12 @@
 
   waBtn.addEventListener("click", function () {
     var raw = buildPlainText().trim();
-    if (!raw) { showToast("No hay texto para enviar todavía."); return; }
+    if (!raw) { showToast(T("No hay texto para enviar todavía.")); return; }
     var text = whatsAppDashes(raw);
     if (text.length > 1900) {
       if (typeof navigator.share === "function") { shareText(text, shareTitle()); return; }
       copyViaClipboard(text, function () {
-        showToast("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp.");
+        showToast(T("El texto supera ~2.000 caracteres: WhatsApp podría cortarlo. Quedó copiado; pegalo en WhatsApp."));
       });
       return;
     }
@@ -2217,7 +2218,7 @@
   });
   mailBtn.addEventListener("click", function () {
     var raw = buildPlainText().trim();
-    if (!raw) { showToast("No hay texto para enviar todavía."); return; }
+    if (!raw) { showToast(T("No hay texto para enviar todavía.")); return; }
     window.open("mailto:?subject=" + encodeURIComponent(shareTitle()) + "&body=" + encodeURIComponent(raw), "_blank");
     showToast("Abriendo el correo con asunto " + shareTitle() + "…");
   });
@@ -2266,7 +2267,7 @@
       updateCounter(key);
     });
     syncLimitControls();
-    showToast("Límites restaurados: 500 / 2.500 / 1.000 caracteres.");
+    showToast(T("Límites restaurados: 500 / 2.500 / 1.000 caracteres."));
   });
 
   [stopInline, barStop].forEach(function (btn) { btn.addEventListener("click", requestStopAll); });
@@ -2302,8 +2303,8 @@
 
   function updateAttachLabel() {
     var count = thumbsEl ? thumbsEl.querySelectorAll(".evolucion-thumb").length : 0;
-    if (barAttach) barAttach.textContent = count ? "Fotos · " + count : "Fotos";
-    if (attachBtn) attachBtn.textContent = count ? "Adjuntar fotos · " + count : "Adjuntar fotos";
+    if (barAttach) barAttach.textContent = count ? TF("Fotos · {count}", { count }) : T("Fotos");
+    if (attachBtn) attachBtn.textContent = count ? TF("Adjuntar fotos · {count}", { count }) : T("Adjuntar fotos");
   }
   var emptyProcessBtn = $("emptyProcess");
   var emptyDataBtn = $("emptyData");
