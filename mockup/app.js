@@ -571,8 +571,6 @@
     [sharePlainBtn, barShare, $("exportAllShare")].forEach(function (el) {
       el.classList.toggle("evolucion-hidden", !canShare);
     });
-    waBtn.classList.toggle("evolucion-hidden", canShare);
-    mailBtn.classList.toggle("evolucion-hidden", canShare);
   }
 
   /* ---------- Camas ---------- */
