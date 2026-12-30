@@ -39,7 +39,7 @@ test.describe("styles.css real (fixture sin mockup)", () => {
         expect(hit, `${id} clicable (${theme})`).toBe(true);
       }
       await page.locator("#shell").evaluate((el) => (el as HTMLElement).dataset.stage = "cargar");
-      for (const id of ["#barPaste", "#barAttach", "#barProcess"]) {
+      for (const id of ["#barAttach", "#barProcess"]) {
         const box = (await page.locator(id).boundingBox())!;
         expect(box.height).toBeGreaterThanOrEqual(40);
       }

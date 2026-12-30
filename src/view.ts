@@ -353,7 +353,6 @@ export class EvolucionView extends ItemView {
   private processBtn!: HTMLButtonElement;
   private shortenBtn!: HTMLButtonElement;
   private attachBtn!: HTMLButtonElement;
-  private pasteBtn!: HTMLButtonElement;
   private limitsToggleBtn!: HTMLButtonElement;
   private limitsPanel!: HTMLElement;
   private fileInputEl!: HTMLInputElement;
@@ -406,7 +405,6 @@ export class EvolucionView extends ItemView {
   private plainEditTimer: number | null = null;
   private skipPlainSync = false;
   private barHandoffBtn!: HTMLButtonElement;
-  private barPasteBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
   private barProcessBtn!: HTMLButtonElement;
   private barShortenBtn!: HTMLButtonElement;
@@ -537,8 +535,6 @@ export class EvolucionView extends ItemView {
       cls: "mod-cta",
       text: "Procesar",
     });
-    this.pasteBtn = toolbar.createEl("button", { text: "+ Pegar" });
-    this.pasteBtn.setAttribute("title", "Pegar el portapapeles al final del texto");
     this.attachBtn = toolbar.createEl("button", { text: "Adjuntar fotos" });
     this.shortenBtn = toolbar.createEl("button", { text: "Acortar" });
     this.processAllBtn = toolbar.createEl("button", { text: "Procesar todas" });
@@ -737,9 +733,6 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.processBtn, "click", () => {
       void this.process();
     });
-    this.registerDomEvent(this.pasteBtn, "click", () => {
-      void this.pasteFromClipboard();
-    });
     this.registerDomEvent(this.attachBtn, "click", () => {
       this.fileInputEl.click();
     });
@@ -926,11 +919,6 @@ export class EvolucionView extends ItemView {
       attr: { role: "toolbar", "aria-label": "Acciones" },
     });
     const cargar = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-cargar" });
-    this.barPasteBtn = cargar.createEl("button", {
-      cls: "evolucion-bar-btn",
-      text: "+ Pegar",
-      attr: { type: "button" },
-    });
     this.barAttachBtn = cargar.createEl("button", {
       cls: "evolucion-bar-btn",
       text: "Fotos",
@@ -977,9 +965,6 @@ export class EvolucionView extends ItemView {
     this.stopBtns.push(stop);
     this.registerDomEvent(stop, "click", () => this.requestStopAll());
 
-    this.registerDomEvent(this.barPasteBtn, "click", () => {
-      void this.pasteFromClipboard();
-    });
     this.registerDomEvent(this.barAttachBtn, "click", () => {
       this.fileInputEl.click();
     });
@@ -2273,41 +2258,6 @@ export class EvolucionView extends ItemView {
     })();
   }
 
-  private async pasteFromClipboard(): Promise<void> {
-    if (this.busy) return;
-    let text = "";
-    try {
-      if (!navigator.clipboard?.readText) throw new Error("no clipboard");
-      text = await navigator.clipboard.readText();
-    } catch {
-      new Notice(
-        "No se pudo leer el portapapeles. Mantené presionado en el cuadro y elegí Pegar.",
-        5000,
-      );
-      this.inputEl.focus();
-      return;
-    }
-    if (!text.trim()) {
-      new Notice("El portapapeles está vacío.");
-      return;
-    }
-    const current = this.inputEl.value.replace(/\s+$/, "");
-    this.inputEl.value = current ? `${current}\n\n${text.trim()}` : text.trim();
-    this.setStage("cargar");
-    this.inputEl.focus();
-    const end = this.inputEl.value.length;
-    try {
-      this.inputEl.setSelectionRange(end, end);
-    } catch {
-      // ignore
-    }
-    this.inputEl.scrollTop = this.inputEl.scrollHeight;
-    this.updateActiveChipLabel();
-    this.updateTokenChip();
-    this.scheduleDraftSave();
-    new Notice("Pegado.", 2500);
-  }
-
   private setBusy(busy: boolean): void {
     this.busy = busy;
     this.processBtn.disabled = busy;
@@ -2315,8 +2265,6 @@ export class EvolucionView extends ItemView {
     this.shortenBtn.disabled = busy;
     this.attachBtn.disabled = busy;
     this.exportAllBtn.disabled = busy;
-    this.pasteBtn.disabled = busy;
-    this.barPasteBtn.disabled = busy;
     this.barAttachBtn.disabled = busy;
     this.barProcessBtn.disabled = busy;
     this.barShortenBtn.disabled = busy;

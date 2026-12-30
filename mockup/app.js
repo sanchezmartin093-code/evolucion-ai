@@ -189,7 +189,6 @@
   var savedLinkEl = $("savedLink");
   var toastEl = $("toast");
   var processBtn = $("processBtn");
-  var pasteBtn = $("pasteBtn");
   var processAllBtn = $("processAllBtn");
   var shortenBtn = $("shortenBtn");
   var attachBtn = $("attachBtn");
@@ -207,7 +206,6 @@
   var mailBtn = $("mailBtn");
   var copyPlainBtn = $("copyPlain");
   var sharePlainBtn = $("sharePlain");
-  var barPaste = $("barPaste");
   var barAttach = $("barAttach");
   var barProcess = $("barProcess");
   var barShorten = $("barShorten");
@@ -948,7 +946,7 @@
 
   /* ---------- Estado ocupado / progreso ---------- */
 
-  var busyButtons = [processBtn, processAllBtn, shortenBtn, pasteBtn, attachBtn, exportAllBtn, barPaste, barAttach, barProcess, barShorten, barCopy, barShare, $("barHandoff"), $("handoffBtn"), $("quickHandoff")];
+  var busyButtons = [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, barShare, $("barHandoff"), $("handoffBtn"), $("quickHandoff")];
 
   function setBusy(value) {
     busy = value;
@@ -1154,28 +1152,6 @@
       setBusy(false);
       showToast("Acortado. Revisá el resultado antes de copiar.");
     }, 900);
-  }
-
-  function pasteFromClipboard() {
-    if (busy) return;
-    if (!navigator.clipboard || !navigator.clipboard.readText) {
-      showToast("No se pudo leer el portapapeles. Mantené presionado en el cuadro y elegí Pegar.");
-      inputEl.focus();
-      return;
-    }
-    navigator.clipboard.readText().then(function (text) {
-      if (!text.trim()) { showToast("El portapapeles está vacío."); return; }
-      var current = inputEl.value.replace(/\s+$/, "");
-      inputEl.value = current ? current + "\n\n" + text.trim() : text.trim();
-      setStage("cargar");
-      inputEl.focus();
-      inputEl.scrollTop = inputEl.scrollHeight;
-      updateActiveChip();
-      showToast("Pegado.");
-    }, function () {
-      showToast("No se pudo leer el portapapeles. Mantené presionado en el cuadro y elegí Pegar.");
-      inputEl.focus();
-    });
   }
 
   /* ---------- Exportar todas las camas ---------- */
@@ -1724,8 +1700,6 @@
   processAllBtn.addEventListener("click", function () { void processAll("pending"); });
   shortenBtn.addEventListener("click", shortenOverLimit);
   barShorten.addEventListener("click", shortenOverLimit);
-  pasteBtn.addEventListener("click", pasteFromClipboard);
-  barPaste.addEventListener("click", pasteFromClipboard);
   attachBtn.addEventListener("click", function () { showToast("En el plugin real abre la galería / archivos (no la cámara)."); });
   barAttach.addEventListener("click", function () { showToast("En el plugin real abre la galería / archivos (no la cámara)."); });
   exportAllBtn.addEventListener("click", openExportAll);
@@ -1941,7 +1915,7 @@
     shareText(exportAllTextEl.value, "Evoluciones");
   });
 
-  [processBtn, processAllBtn, shortenBtn, pasteBtn, attachBtn, exportAllBtn, barPaste, barAttach, barProcess, barShorten, barCopy, barShare].forEach(function (btn) {
+  [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, barShare].forEach(function (btn) {
     btn.disabled = false;
   });
 

@@ -152,7 +152,9 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       expect(barBox.y).toBeGreaterThan(500);
       const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
       expect(topbar.y).toBeLessThanOrEqual(60);
-      const buttons = ["#barPaste", "#barAttach", "#barProcess", "#barHandoff"];
+      await expect(page.locator("#barPaste")).toHaveCount(0);
+      await expect(page.locator("#pasteBtn")).toHaveCount(0);
+      const buttons = ["#barAttach", "#barProcess", "#barHandoff"];
       for (const id of buttons) {
         const btn = page.locator(id);
         await expect(btn).toBeVisible();
