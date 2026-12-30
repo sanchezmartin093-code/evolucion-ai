@@ -974,32 +974,35 @@
     inset: 0;
     z-index: 60;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
   }
   .plain-expand[hidden] { display: none; }
-  .plain-expand-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.66); }
+  .plain-expand-backdrop { display: none; }
   .plain-expand-card {
     position: relative;
     z-index: 1;
     box-sizing: border-box;
-    width: min(900px, 94vw);
-    max-height: 660px;
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    background: #262626;
-    border: 1px solid #474747;
-    border-radius: 10px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-    padding: 10px 12px 12px;
+    gap: 10px;
+    background: #1e1e1e;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 14px calc(12px + env(safe-area-inset-bottom, 0px));
     color: var(--text-normal);
   }
-  .plain-expand-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .plain-expand-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 auto; }
   .plain-expand-title {
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.04em;
     color: var(--text-normal);
@@ -1009,22 +1012,24 @@
   }
   .plain-expand-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
   .plain-expand-text {
+    flex: 1 1 auto;
     width: 100%;
     box-sizing: border-box;
-    height: 520px;
+    height: auto;
+    min-height: 0;
     resize: none;
     font-family: var(--font-monospace);
-    font-size: 12.5px;
+    font-size: 13px;
     line-height: 1.5;
     white-space: pre-wrap;
     color: var(--text-normal);
     background: var(--background-primary);
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-s);
-    padding: 10px 12px;
+    padding: 12px 14px;
   }
   .plain-expand-text:focus { border-color: var(--interactive-accent); outline: none; }
-  .plain-expand-hint { text-align: center; font-size: 10px; color: #8a8a8a; }
+  .plain-expand-hint { text-align: center; font-size: 10.5px; color: #8a8a8a; flex: 0 0 auto; }
 
   .evolucion-col-text {
     flex: 1 1 auto;
@@ -1162,7 +1167,7 @@
     .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar { display: flex; }
     .evolucion-shell[data-stage="resultado"] .evolucion-bar-resultado { display: flex; }
     .evolucion-bar-btn.evolucion-hidden { display: none; }
-    .plain-expand-text { height: 420px; font-size: 14px; }
+    .plain-expand-text { font-size: 16px; }
     .export-all-text { height: 380px; font-size: 12.5px; }
     .mock-card-actions button { height: 42px; padding: 0 14px; font-size: 13px; }
     .mock-card-actions button.mod-warning { height: 42px; padding: 0 14px; font-size: 13px; }
@@ -1450,7 +1455,7 @@
         </div>
       </div>
       <textarea id="plainExpandText" class="plain-expand-text" readonly spellcheck="false" aria-label="Texto plano completo"></textarea>
-      <div class="plain-expand-hint">Editable en las columnas · Esc o clic afuera para cerrar</div>
+      <div class="plain-expand-hint">Editable en las columnas · Esc para cerrar</div>
     </div>
   </div>
 
