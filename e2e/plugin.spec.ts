@@ -240,6 +240,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#attachBtn")).toHaveText("Attach photos · 2");
     await expect(page.locator("#barHandoff")).toHaveText("Handoff");
     await expect(page.locator("#handoffBtn")).toHaveText("Ward handoff");
+    await expect(page.locator("#introExampleBtn")).toHaveText("Load example");
+    await expect(page.locator(".evolucion-heading")).toHaveText("PREVIOUS EVOLUTIONS");
 
     await clickVisible(page, ["#barProcess", "#processBtn"]);
     await expect(page.locator("#toast")).toContainText("Evolution ready.", { timeout: 8_000 });
@@ -852,7 +854,17 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(input.scrollH).toBeLessThanOrEqual(input.clientH + 2);
     expect(input.height).toBeGreaterThan(150); // grows with the pasted note instead of scrolling inside
     await expect(page.locator(".evolucion-heading")).toBeVisible();
-    await expect(page.locator(".evolucion-heading")).toHaveText("PEGAR TODAS LAS EVOLUCIONES");
+    await expect(page.locator(".evolucion-heading")).toHaveText("EVOLUCIONES PREVIAS");
+    await expect(page.locator(".evolucion-sub")).toBeVisible();
+    await expect(page.locator(".evolucion-sub")).toContainText(
+      "Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.",
+    );
+    await expect(page.locator("#introExampleBtn")).toBeVisible();
+    await expect(page.locator("#introExampleBtn")).toHaveText("Cargar ejemplo");
+    await expect(page.locator("#input")).toHaveAttribute(
+      "placeholder",
+      "Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.",
+    );
     await expect(page.locator(".evolucion-input")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     await processActive(page);
@@ -886,6 +898,27 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(plain.overflowY).toBe("hidden");
     expect(plain.scrollH).toBeLessThanOrEqual(plain.clientH + 2);
     expect(plain.height).toBeGreaterThan(180);
+  });
+
+  test("Cargar ejemplo completa una cama vacía desde el botón de la entrada", async ({ page }) => {
+    if (isMobile(page)) await page.locator(".evolucion-bed-add").click();
+    else {
+      // Desktop also creates a fresh empty bed to load the example into.
+      await page.locator(".evolucion-bed-add").click();
+    }
+    await expect(page.locator("#input")).toHaveValue("");
+    await expect(page.locator("#input")).toHaveAttribute("placeholder", /evoluciones previas/);
+    await page.locator("#introExampleBtn").click();
+    await expect(page.locator("#toast")).toContainText("Datos de ejemplo cargados.");
+    await expect(page.locator("#input")).toHaveValue(/16\/12: TAC control/);
+    await expect(page.locator("#patientInput")).toHaveValue(/PÉREZ, JUAN/);
+    if (isMobile(page)) {
+      await expect
+        .poll(async () =>
+          page.locator("#input").evaluate((el) => (el as HTMLTextAreaElement).scrollHeight <= el.clientHeight + 2 && el.clientHeight > 150),
+        )
+        .toBe(true);
+    }
   });
 
   test("móvil: estado vacío guiado antes de procesar", async ({ page }) => {

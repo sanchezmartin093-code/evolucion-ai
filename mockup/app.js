@@ -153,6 +153,8 @@
     var bed = {
       name: b.name,
       patient: b.patient,
+      demoInput: b.input,
+      demoPatient: b.patient,
       input: b.input,
       fresh: b.fresh,
       evoShort: b.evoShort || "",
@@ -256,7 +258,8 @@
     }
     if (el.getClientRects().length === 0) return;
     el.style.height = "auto";
-    el.style.height = Math.max(el.scrollHeight, 24) + "px";
+    var minHeight = el === inputEl && !el.value.trim() ? 112 : 24;
+    el.style.height = Math.max(el.scrollHeight, minHeight) + "px";
     el.style.overflowY = "hidden";
   }
 
@@ -822,6 +825,8 @@
     beds.push({
       name: name,
       patient: "",
+      demoInput: BEDS[0].input,
+      demoPatient: BEDS[0].patient,
       input: "",
       fresh: NEW_BED_FRESH,
       evoShort: "",
@@ -2385,6 +2390,23 @@
     else if (delta < -6) shell.classList.remove("is-topbar-collapsed");
     lastTopbarScroll = y;
   }, { passive: true });
+
+  function loadDemoIntoActive() {
+    if (busy) return;
+    var bed = beds[activeBed];
+    if (!bed) return;
+    if (!bed.demoInput) return;
+    inputEl.value = bed.demoInput;
+    if (!patientEl.value.trim()) patientEl.value = bed.demoPatient || "";
+    snapshotActiveBed();
+    updateActiveChip();
+    updateTokenChip();
+    updatePlainText();
+    scheduleAutosize();
+    showToast(T("Datos de ejemplo cargados."));
+  }
+  var introExampleBtn = $("introExampleBtn");
+  if (introExampleBtn) introExampleBtn.addEventListener("click", loadDemoIntoActive);
 
   /* ---------- Inicio ---------- */
 

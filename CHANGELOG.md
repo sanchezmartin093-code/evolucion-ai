@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — 2026-12-30
+
+### Added
+- Clear guidance above the borderless input: compact heading **EVOLUCIONES PREVIAS**, helper line *“Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.”*, the same text as the empty-field placeholder (with a taller empty state so it is fully readable), and a **Cargar ejemplo / Load example** button in the intro that loads the fictional demo case into the active bed (mockup) / adds the example bed (real plugin).
+- English translations and mockup DOM translation for the new strings; E2E checks placeholder/helper/button and demo loading; desktop intro also shows the helper and button.
+
 ## 1.4.0 — 2026-12-30
 
 ### Changed

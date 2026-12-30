@@ -206,10 +206,21 @@ export class EvolucionView extends ItemView {
     const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
 
     const intro = inputWrap.createDiv({ cls: "evolucion-intro" });
-    intro.createDiv({ cls: "evolucion-heading", text: tr("PEGAR TODAS LAS EVOLUCIONES") });
+    intro.createDiv({ cls: "evolucion-heading", text: tr("EVOLUCIONES PREVIAS") });
     intro.createDiv({
       cls: "evolucion-sub",
-      text: tr("Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien."),
+      text: tr("Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas."),
+    });
+    const introExample = intro.createEl("button", {
+      cls: "evolucion-intro-example",
+      text: tr("Cargar ejemplo"),
+      attr: {
+        type: "button",
+        title: tr("Cargar un caso de ejemplo con datos ficticios"),
+      },
+    });
+    this.registerDomEvent(introExample, "click", () => {
+      void this.loadExample();
     });
 
     const patientRow = inputWrap.createDiv({ cls: "evolucion-patient" });
@@ -230,8 +241,9 @@ export class EvolucionView extends ItemView {
     this.inputEl = inputWrap.createEl("textarea", {
       cls: "evolucion-input",
       attr: {
-        placeholder:
-          tr("Pega aquí todas las evoluciones, notas e informes del paciente (texto plano, desordenado está bien). También puedes adjuntar solo fotos de estudios."),
+        placeholder: tr(
+          "Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.",
+        ),
         spellcheck: "false",
       },
     });
@@ -940,7 +952,8 @@ export class EvolucionView extends ItemView {
     }
     if (el.getClientRects().length === 0) return;
     el.style.height = "auto";
-    el.style.height = `${Math.max(el.scrollHeight, 24)}px`;
+    const minHeight = el === this.inputEl && !el.value.trim() ? 112 : 24;
+    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
     el.style.overflowY = "hidden";
   }
 

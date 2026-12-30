@@ -575,6 +575,23 @@
     color: var(--text-muted);
   }
 
+  .evolucion-intro-example {
+    align-self: flex-start;
+    height: 30px;
+    margin-top: 4px;
+    padding: 0 12px;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-normal);
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .evolucion-input::placeholder { color: #8a8a8a; opacity: 1; }
+
   textarea { color-scheme: dark; }
 
   .evolucion-input {
@@ -1268,9 +1285,10 @@
     .evolucion-stage { display: flex; gap: 5px; }
     .evolucion-stage-btn { height: 32px; padding: 0 6px; font-size: 12px; }
     .evolucion-toolbar { display: none; }
-    .evolucion-intro { display: flex; flex-direction: column; gap: 2px; }
+    .evolucion-intro { display: flex; flex-direction: column; gap: 3px; }
     .evolucion-heading { font-size: 12px; letter-spacing: 0.04em; }
-    .evolucion-sub { display: none; }
+    .evolucion-sub { display: block; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
+    .evolucion-intro-example { height: 38px; padding: 0 14px; font-size: 12.5px; }
     .evolucion-patient { flex-direction: column; align-items: stretch; gap: 4px; }
     .evolucion-patient-label { font-size: 11px; }
     .evolucion-patient-input { height: 38px; font-size: 16px; padding: 0 10px; }
@@ -1819,14 +1837,15 @@
 
           <div class="evolucion-input-wrap">
             <div class="evolucion-intro">
-              <div class="evolucion-heading">PEGAR TODAS LAS EVOLUCIONES</div>
-              <div class="evolucion-sub">Pega acá todo lo de días anteriores —diagnóstico, evolución y plan, de uno o más días—. Desordenado está bien.</div>
+              <div class="evolucion-heading">EVOLUCIONES PREVIAS</div>
+              <div class="evolucion-sub">Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.</div>
+              <button type="button" class="evolucion-intro-example" id="introExampleBtn" title="Cargar un caso de ejemplo con datos ficticios">Cargar ejemplo</button>
             </div>
             <div class="evolucion-patient">
               <span class="evolucion-patient-label">PACIENTE / CAMA / SERVICIO</span>
               <input id="patientInput" class="evolucion-patient-input" type="text" spellcheck="false" placeholder="Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" aria-label="Paciente, cama o servicio" />
             </div>
-            <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas"></textarea>
+            <textarea id="input" class="evolucion-input" spellcheck="false" aria-label="Evoluciones pegadas" placeholder="Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas."></textarea>
 
           <div class="evolucion-toolbar">
             <button type="button" id="processBtn" class="mod-cta">Procesar</button>
@@ -2127,7 +2146,7 @@
 
 <p class="mock-caption">Mockup interactivo móvil-first · En móvil: bloque superior fijo <b>Camas + Datos · DX · EVO · PLAN · Enviar</b>, acciones al pie sobre la navbar de Obsidian simulada, <b>Entrega de guardia</b> a pantalla completa con tabla alineada, <b>← Volver</b>, menú <b>⋯</b> (incluye <b>Regenerar todas</b>), y menús <b>⋯</b> / <b>Ronda ▾</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
 
-<script src="i18n.js?v=1.4.0"></script>
-<script src="app.js?v=1.4.0"></script>
+<script src="i18n.js?v=1.5.0"></script>
+<script src="app.js?v=1.5.0"></script>
 </body>
 </html>

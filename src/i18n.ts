@@ -497,7 +497,11 @@ const EN: Record<string, string> = {
   "Mover a la izquierda": "Move left",
   "Mover a la derecha": "Move right",
   "Mostrar controles": "Show controls",
-  "PEGAR TODAS LAS EVOLUCIONES": "PASTE ALL PROGRESS NOTES"
+  "PEGAR TODAS LAS EVOLUCIONES": "PASTE ALL PROGRESS NOTES",
+  "EVOLUCIONES PREVIAS": "PREVIOUS EVOLUTIONS",
+  "Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.": "Copy and paste the previous evolution data here, or load the previous evolution data.",
+  "Datos de ejemplo cargados.": "Example data loaded.",
+  "Cargar un caso de ejemplo con datos ficticios": "Load a sample case with fictional data"
 };
 
 export function setUiLanguage(language: UiLanguage): void {

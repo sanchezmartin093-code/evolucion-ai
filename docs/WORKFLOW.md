@@ -30,7 +30,7 @@ Each chip shows a status dot: grey/empty, amber (pending or edited since process
 ## Input (Datos / Data)
 
 - Patient/bed/service label (optional; updates the chip label).
-- Main text area for pasted progress notes, lab reports, discharge summaries, etc. On mobile it is borderless and integrated in the view: a compact **PEGAR TODAS LAS EVOLUCIONES / PASTE ALL PROGRESS NOTES** heading, the text auto-grows to its full length with no inner scroll, and the page scrolls with one finger.
+- Main text area for pasted progress notes, lab reports, discharge summaries, etc. On mobile it is borderless and integrated in the view: a compact **EVOLUCIONES PREVIAS / PREVIOUS EVOLUTIONS** heading, a helper line (**Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas / Copy and paste the previous evolution data here, or load the previous evolution data**), an empty-field placeholder with the same instruction, and a **Cargar ejemplo / Load example** button that fills the active bed with the fictional demo case. The text auto-grows to its full length with no inner scroll, and the page scrolls with one finger.
 - Main action: **Procesar / Process** (desktop toolbar or mobile bottom bar).
 - **Fotos · N / Photos · N** opens the gallery/file picker (not the camera). Each photo can get a study date. Photos are compressed locally before storage/upload.
 - **Límites de texto / Text limits** (advanced): per-column unit (characters or words) and maximum; 0 = no limit. Changing limits updates counters immediately.
