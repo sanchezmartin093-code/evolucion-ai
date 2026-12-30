@@ -515,3 +515,35 @@ describe("backup helpers", () => {
     await expect(importAllData(payload)).rejects.toThrow(/IndexedDB/);
   });
 });
+
+describe("pipeline con plantilla clínica", () => {
+  it("usa la plantilla Martín y reubica leucocitos en INFECCIOSO", async () => {
+    const { builtinTemplates, findTemplate } = await import("../src/templates");
+    const martin = findTemplate(builtinTemplates(), "martin");
+    const input =
+      "internación: infarto agudo de miocardio. leucocitos 12400. hemograma 15/12. cultivos 15/12. hb 12,8. plaquetas 210000. sin foco.";
+    const response = JSON.stringify({
+      diagnostico: "- infarto agudo de miocardio",
+      evolucion: [
+        "- NEUROLÓGICO: SIN DATOS REGISTRADOS.",
+        "- HEMATOLÓGICO: HB 12,8; PLAQUETAS 210000.",
+        "  * HEMOGRAMA 15/12: LEUCOCITOS 12400.",
+      ].join("\n"),
+      plan: "- infarto agudo de miocardio: seguimiento.",
+    });
+    const { chat, calls } = scriptedChat([response]);
+    const out = await runPipelineSteps({
+      input,
+      images: [],
+      config: makeConfig({ template: martin }),
+      chat,
+      now: new Date(2026, 11, 30),
+    });
+    const systemPrompt = calls[0][0].content as string;
+    expect(systemPrompt).toContain("TELMISARTÁN 80 MG/DÍA");
+    expect(systemPrompt).toContain("NEUROLÓGICO, HEMODINÁMICO, RESPIRATORIO");
+    expect(out.columns.evolucion).toContain("- INFECCIOSO:");
+    expect(out.columns.evolucion).toContain("LEUCOCITOS 12400");
+    expect(out.columns.evolucion).toContain("- HEMATOLÓGICO:");
+  });
+});

@@ -1,5 +1,7 @@
 import type { ColumnSpec, ContentPart, ImageMeta } from "./core";
 import { countUnits } from "./core";
+import type { ClinicalTemplate } from "./templates";
+import { buildSystemPromptLines } from "./templates";
 
 function limitPhrase(spec: ColumnSpec): string {
   if (!spec.limit || spec.limit <= 0) return "sin límite de extensión";
@@ -20,9 +22,13 @@ export function buildSystemPrompt(
   columns: ColumnSpec[],
   extraInstructions: string,
   options: PromptOptions = {},
+  template?: ClinicalTemplate | null,
 ): string {
-  const leadWithChanges = options.leadWithChanges !== false;
-  const showClinicalDays = options.showClinicalDays !== false;
+  const leadWithChanges = template?.leadWithChanges ?? options.leadWithChanges !== false;
+  const showClinicalDays = template?.showClinicalDays ?? options.showClinicalDays !== false;
+  const customTemplate = Boolean(template && template.id !== "clasica");
+  const omitEmpty = Boolean(template?.omitEmpty);
+  const uppercase = template?.uppercase !== false;
   const [dx, evo, plan] = columns;
   const lines: string[] = [
     "Sos un asistente clínico que ayuda a un médico a ordenar y redactar la evolución médica actual de un paciente a partir de notas previas y fotos de estudios.",
@@ -35,7 +41,9 @@ export function buildSystemPrompt(
     "TAREA",
     "1. Ordenar cronológicamente todo el material e identificar cada evolución y cada estudio con su fecha.",
     "2. Consolidar el estado actual del paciente.",
-    "3. Redactar tres columnas con el formato exacto que se define abajo. Escribí todo en MAYÚSCULAS y en el idioma del texto de entrada (por defecto español).",
+    uppercase
+      ? "3. Redactar tres columnas con el formato exacto que se define abajo. Escribí todo en MAYÚSCULAS y en el idioma del texto de entrada (por defecto español)."
+      : "3. Redactar tres columnas con el formato exacto que se define abajo, en el idioma del texto de entrada (por defecto español).",
     '- La FECHA ACTUAL (HOY) viene indicada al inicio de la entrada: usala como referencia de "hoy" y para calcular días de internación o de antibiótico.',
     "",
     `COLUMNA 1 — ${dx.title.toUpperCase()} (${limitPhrase(dx)})`,
@@ -43,7 +51,11 @@ export function buildSystemPrompt(
     "",
     `COLUMNA 2 — ${evo.title.toUpperCase()} (${limitPhrase(evo)})`,
     evo.instruction.trim(),
-    "- Redactar por sistemas, siempre en este orden: NEUROLÓGICO, HEMODINÁMICO, RESPIRATORIO, INFECCIOSO, RENAL, HEMATOLÓGICO, METABÓLICO, ABDOMEN, QUIRÚRGICO.",
+    ...(template
+      ? buildSystemPromptLines(template)
+      : [
+          "- Redactar por sistemas, siempre en este orden: NEUROLÓGICO, HEMODINÁMICO, RESPIRATORIO, INFECCIOSO, RENAL, HEMATOLÓGICO, METABÓLICO, ABDOMEN, QUIRÚRGICO.",
+        ]),
     ...(showClinicalDays
       ? [
           '- No agregues la línea "DÍA <N> DE INTERNACIÓN / DÍA <M> DE ANTIBIÓTICO": el programa la calcula con las fechas del texto y la FECHA ACTUAL y la inserta sola al inicio de la evolución (si la escribís, se descarta).',
@@ -59,7 +71,9 @@ export function buildSystemPrompt(
     '- Los estudios van debajo del sistema que corresponda, como sub-ítems con "*": "* ESTUDIO FECHA: HALLAZGO PRINCIPAL".',
     "- Si un estudio se repite, mostrar el más reciente y su evolución (mejoría o empeoramiento).",
     "- Laboratorio: incluir solo valores relevantes; si hay varios, mostrar la tendencia (EJ.: 2,3 → 0,8 → 0,2 NG/ML).",
-    '- Si un sistema no tiene datos en ninguna nota ni imagen: "SIN DATOS REGISTRADOS". No suponer normalidad.',
+    omitEmpty
+      ? "- Si un sistema no tiene datos en ninguna nota ni imagen, omití su línea (no escribas ese sistema). No suponer normalidad."
+      : '- Si un sistema no tiene datos en ninguna nota ni imagen: "SIN DATOS REGISTRADOS". No suponer normalidad.',
     "",
     `COLUMNA 3 — ${plan.title.toUpperCase()} (${limitPhrase(plan)})`,
     plan.instruction.trim(),
@@ -85,13 +99,20 @@ export function buildSystemPrompt(
     "",
     "UBICACIÓN DE ESTUDIOS Y LABORATORIO POR SISTEMA",
     "- Ubicá cada estudio y cada valor en el sistema que le corresponde, no en el primero que aparezca:",
-    "- HEMATOLÓGICO: hemograma (Hb, leucocitos, plaquetas, Hto), coagulación (TP, KPTT, INR), ferritina.",
-    "- METABÓLICO: glucemia, HbA1c, perfil lipídico, función tiroidea.",
-    "- RENAL: creatinina, urea, ionograma, sedimento urinario, clearance.",
-    "- ABDOMEN: hepatograma, ecografía abdominal, TAC de abdomen.",
-    "- INFECCIOSO: cultivos, PCR, procalcitonina, serologías.",
-    "- HEMODINÁMICO: troponina, ECG, ecocardiograma, cateterismo, BNP.",
-    "- RESPIRATORIO: gasometría arterial, saturación, radiografía y TAC de tórax.",
+    ...(customTemplate
+      ? [
+          "- Seguí las guías por sistema y las instrucciones de la plantilla activa indicadas arriba para decidir a qué sistema va cada estudio.",
+          "- Si un estudio no encaja claramente en ningún sistema de la plantilla, dejalo como sub-ítem del sistema donde aparece en el texto.",
+        ]
+      : [
+          "- HEMATOLÓGICO: hemograma (Hb, leucocitos, plaquetas, Hto), coagulación (TP, KPTT, INR), ferritina.",
+          "- METABÓLICO: glucemia, HbA1c, perfil lipídico, función tiroidea.",
+          "- RENAL: creatinina, urea, ionograma, sedimento urinario, clearance.",
+          "- ABDOMEN: hepatograma, ecografía abdominal, TAC de abdomen.",
+          "- INFECCIOSO: cultivos, PCR, procalcitonina, serologías.",
+          "- HEMODINÁMICO: troponina, ECG, ecocardiograma, cateterismo, BNP.",
+          "- RESPIRATORIO: gasometría arterial, saturación, radiografía y TAC de tórax.",
+        ]),
     "",
     "REGLAS GENERALES",
     "- Ante datos contradictorios, priorizá el registro más reciente.",

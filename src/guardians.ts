@@ -1,5 +1,7 @@
 import type { ColumnKey, Columns } from "./core";
 import { CLINICAL_SYSTEMS, COLUMN_KEYS, normalizeColumn, stripAccents } from "./core";
+import type { ClinicalTemplate } from "./templates";
+import { DEFAULT_STUDY_RULES, templateStudyRules } from "./templates";
 
 /**
  * Deterministic "guardianes": pure functions that run after the AI and
@@ -32,6 +34,7 @@ export interface SanitizeOptions {
   today?: Date;
   showClinicalDays?: boolean;
   hasImages?: boolean;
+  template?: ClinicalTemplate | null;
 }
 
 export interface SanitizeResult extends GuardianReport {
@@ -213,66 +216,54 @@ export function applyClinicalDays(
  * Reubicación determinista de estudios
  * ============================================================ */
 
-type SystemName = (typeof CLINICAL_SYSTEMS)[number];
+type SystemName = string;
 
-const SYSTEM_ORDER: SystemName[] = [...CLINICAL_SYSTEMS];
+export interface CompiledStudyRule {
+  system: SystemName;
+  pattern: RegExp;
+}
 
-const STUDY_RULES: Array<{ system: SystemName; pattern: RegExp }> = [
-  {
-    system: "INFECCIOSO",
-    pattern: /\b(CULTIVO|UROCULTIVO|HEMOCULTIVO|PCR|PROCALCITONINA|SEROLOGIA|ANTIGENURIA|ANTIBIOGRAMA|HISOPADO|TEST RAPIDO)\b/,
-  },
-  {
-    system: "HEMATOLÓGICO",
-    pattern: /\b(HEMOGRAMA|COAGULACION|TP|KPTT|INR|FERRITINA|HEMOGLOBINA|PLAQUETAS|LEUCOCITOS|HEMATOCRITO|FROTIS|RETICULOCITOS)\b/,
-  },
-  {
-    system: "METABÓLICO",
-    pattern: /\b(GLUCEMIA|GLICEMIA|HBA1C|HEMOGLOBINA GLICOSILADA|PERFIL LIPIDICO|COLESTEROL|LDL|HDL|TRIGLICERIDOS|TSH|T4|T3|TIROIDEA|TIROIDES)\b/,
-  },
-  {
-    system: "RENAL",
-    pattern: /\b(CREATININA|UREA|IONOGRAMA|SODIO|POTASIO|CLORO|SEDIMENTO URINARIO|CLEARANCE|FILTRADO GLOMERULAR|EGF)\b/,
-  },
-  {
-    system: "ABDOMEN",
-    pattern: /\b(HEPATOGRAMA|GOT|GPT|TGO|TGP|BILIRRUBINA|FOSFATASA ALCALINA|ECOGRAFIA ABDOMINAL|ECO ABDOMINAL|TAC (DE )?ABDOMEN|RX (DE )?ABDOMEN|RADIOLOGIA (DE )?ABDOMEN|FUNCION HEPATICA|PERFIL HEPATICO)\b/,
-  },
-  {
-    system: "HEMODINÁMICO",
-    pattern: /\b(TROPONINA|ECG|ELECTROCARDIOGRAMA|ECOCARDIOGRAMA|ECO CARDIOGRAMA|CATETERISMO|HEMODINAMIA|CORONARIOGRAFIA|CINECORONARIOGRAFIA|STENT|BNP|NT-PROBNP|HOLTER|ERGOMETRIA|ECO DOPPLER)\b/,
-  },
-  {
-    system: "RESPIRATORIO",
-    pattern: /\b(GASOMETRIA|SATURACION|SAT O2|RX (DE )?TORAX|RADIOLOGIA (DE )?TORAX|TAC (DE )?TORAX|TAC TORACICO|ESPIROMETRIA|TORAX|PLEUROCENTESIS)\b/,
-  },
-  {
-    system: "NEUROLÓGICO",
-    pattern: /\b(TAC (DE )?(CEREBRO|ENCEFALO|ENCEFALICA|CRANEO)|RMN|RESONANCIA|EEG|ELECTROENCEFALOGRAMA|PUNCION LUMBAR|LIQUIDO CEFALORRAQUIDEO)\b/,
-  },
-  {
-    system: "QUIRÚRGICO",
-    pattern: /\b(ANATOMIA PATOLOGICA|BIOPSIA|CURACION|DRENAJE)\b/,
-  },
-];
+function compileStudyRules(rules: Array<{ system: string; pattern: string }>): CompiledStudyRule[] {
+  const compiled: CompiledStudyRule[] = [];
+  for (const rule of rules) {
+    try {
+      compiled.push({ system: rule.system, pattern: new RegExp(rule.pattern) });
+    } catch {
+      // Una regla inválida en una plantilla del vault se ignora.
+    }
+  }
+  return compiled;
+}
+
+const DEFAULT_COMPILED_RULES = compileStudyRules(DEFAULT_STUDY_RULES);
+
+function systemOrderFor(template?: ClinicalTemplate | null): SystemName[] {
+  if (template && template.systems.length) return template.systems.map((system) => system.name);
+  return [...CLINICAL_SYSTEMS];
+}
 
 /** Deterministically classifies a study sub-item into its clinical system. */
-export function classifyStudy(text: string): SystemName | undefined {
+export function classifyStudy(
+  text: string,
+  rules: CompiledStudyRule[] = DEFAULT_COMPILED_RULES,
+): SystemName | undefined {
   const normalized = norm(text);
-  for (const rule of STUDY_RULES) {
+  for (const rule of rules) {
     if (rule.pattern.test(normalized)) return rule.system;
   }
   return undefined;
 }
 
-const SYSTEM_PREFIXES = SYSTEM_ORDER.map((system) => ({ system, normalized: norm(system) }));
-
-function matchSystemLine(line: string): { system: SystemName; rest: string } | undefined {
+function matchSystemLine(
+  line: string,
+  order: SystemName[],
+): { system: SystemName; rest: string } | undefined {
   const trimmed = line.trim();
   if (!trimmed.startsWith("-")) return undefined;
   const content = trimmed.slice(1).trim();
   const normalized = norm(content);
-  for (const item of SYSTEM_PREFIXES) {
+  const prefixes = order.map((system) => ({ system, normalized: norm(system) }));
+  for (const item of prefixes) {
     if (
       normalized === item.normalized ||
       normalized.startsWith(`${item.normalized}:`) ||
@@ -304,8 +295,13 @@ interface SystemBlock {
  * splits inline studies ("- SISTEMA: * ESTUDIO...") and orders systems
  * canonically. Non-system lines are preserved at the top.
  */
-export function routeStudies(evolucion: string): string {
+export function routeStudies(
+  evolucion: string,
+  template?: ClinicalTemplate | null,
+): string {
   if (!evolucion.trim()) return evolucion;
+  const order = systemOrderFor(template);
+  const rules = compileStudyRules(templateStudyRules(template));
   const lines = evolucion.split(/\r?\n/);
   const preamble: string[] = [];
   const blocks: SystemBlock[] = [];
@@ -324,7 +320,7 @@ export function routeStudies(evolucion: string): string {
       continue;
     }
 
-    const sys = matchSystemLine(trimmed);
+    const sys = matchSystemLine(trimmed, order);
     if (sys) {
       let mainText = "";
       const inlineStudies: string[] = [];
@@ -363,7 +359,9 @@ export function routeStudies(evolucion: string): string {
   const pending: Array<{ study: string; target: SystemName }> = [];
   for (const block of blocks) {
     block.studies = block.studies.filter((study) => {
-      const target = classifyStudy(study) ?? block.system;
+      const classified = classifyStudy(study, rules);
+      const target =
+        classified && order.includes(classified) ? classified : block.system;
       if (target === block.system) return true;
       pending.push({ study, target });
       return false;
@@ -380,8 +378,8 @@ export function routeStudies(evolucion: string): string {
   }
 
   blocks.sort((a, b) => {
-    const oa = SYSTEM_ORDER.indexOf(a.system);
-    const ob = SYSTEM_ORDER.indexOf(b.system);
+    const oa = order.indexOf(a.system);
+    const ob = order.indexOf(b.system);
     return (oa < 0 ? 99 : oa) - (ob < 0 ? 99 : ob);
   });
 
@@ -807,7 +805,7 @@ export function sanitizeColumns(opts: SanitizeOptions): SanitizeResult {
     corrected.push(...med.corrected);
   }
 
-  const routed = routeStudies(columns.evolucion);
+  const routed = routeStudies(columns.evolucion, opts.template ?? null);
   if (routed !== columns.evolucion) {
     columns = { ...columns, evolucion: routed };
     corrected.push("Estudios reubicados en su sistema");

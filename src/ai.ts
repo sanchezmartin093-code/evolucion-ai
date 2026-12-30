@@ -1,5 +1,6 @@
 import { requestUrl } from "obsidian";
 import type { ChatMessage } from "./core";
+import { providerIdFor } from "./core";
 
 export class AIError extends Error {
   constructor(
@@ -18,12 +19,115 @@ export interface ChatConfig {
   temperature?: number;
 }
 
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+export interface RateLimits {
+  limitTokens?: number;
+  remainingTokens?: number;
+  limitRequests?: number;
+  remainingRequests?: number;
+  resetTokens?: string;
+  resetRequests?: string;
+}
+
+export interface ChatMeta {
+  usage?: TokenUsage;
+  rateLimits?: RateLimits;
+}
+
 export interface ChatOptions {
   json?: boolean;
   timeoutMs?: number;
+  onMeta?: (meta: ChatMeta) => void;
+}
+
+export interface ChatResult {
+  text: string;
+  meta: ChatMeta;
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  provider: string;
+  contextWindow?: number;
+  maxOutput?: number;
+  vision?: boolean;
+  inputPricePerM?: number;
+  outputPricePerM?: number;
+}
+
+export interface QuotaInfo {
+  provider: string;
+  limitUsd?: number;
+  usedUsd?: number;
+  remainingUsd?: number;
+  freeTier?: boolean;
+  note: string;
 }
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
+
+export const CURATED_MODELS: Record<
+  string,
+  { contextWindow?: number; maxOutput?: number; vision?: boolean }
+> = {
+  "gemini-2.5-flash": { contextWindow: 1_048_576, maxOutput: 65_536, vision: true },
+  "gemini-2.5-pro": { contextWindow: 1_048_576, maxOutput: 65_536, vision: true },
+  "gemini-2.5-flash-lite": { contextWindow: 1_048_576, maxOutput: 65_536, vision: true },
+  "gemini-2.0-flash": { contextWindow: 1_048_576, maxOutput: 8_192, vision: true },
+  "google/gemini-2.5-flash": { contextWindow: 1_048_576, maxOutput: 65_536, vision: true },
+  "google/gemini-2.5-pro": { contextWindow: 1_048_576, maxOutput: 65_536, vision: true },
+  "google/gemini-2.0-flash-001": { contextWindow: 1_048_576, maxOutput: 8_192, vision: true },
+  "gpt-4o": { contextWindow: 128_000, maxOutput: 16_384, vision: true },
+  "gpt-4o-mini": { contextWindow: 128_000, maxOutput: 16_384, vision: true },
+  "gpt-4.1": { contextWindow: 1_047_576, maxOutput: 32_768, vision: true },
+  "gpt-4.1-mini": { contextWindow: 1_047_576, maxOutput: 32_768, vision: true },
+  "gpt-4.1-nano": { contextWindow: 1_047_576, maxOutput: 32_768, vision: true },
+  o3: { contextWindow: 200_000, maxOutput: 100_000, vision: true },
+  "o4-mini": { contextWindow: 200_000, maxOutput: 100_000, vision: true },
+  "llama3.2-vision": { contextWindow: 128_000, vision: true },
+};
+
+export const QUICK_MODELS: Record<string, string[]> = {
+  gemini: [
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+  ],
+  openai: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
+  openrouter: [
+    "google/gemini-2.5-flash",
+    "google/gemini-2.5-pro",
+    "openai/gpt-4o-mini",
+    "anthropic/claude-sonnet-4",
+  ],
+  ollama: ["llama3.2-vision"],
+  custom: [],
+};
+
+export function modelInfoFor(provider: string, modelId: string): ModelInfo {
+  const id = modelId.trim();
+  const exact = CURATED_MODELS[id];
+  let curated = exact;
+  if (!curated) {
+    const key = Object.keys(CURATED_MODELS).find((name) => id.startsWith(name));
+    if (key) curated = CURATED_MODELS[key];
+  }
+  return {
+    id,
+    name: id,
+    provider,
+    contextWindow: curated?.contextWindow,
+    maxOutput: curated?.maxOutput,
+    vision: curated?.vision,
+  };
+}
 
 function withTimeout<T>(
   promise: Promise<T>,
@@ -115,11 +219,75 @@ function extractContent(data: unknown): string {
   return "";
 }
 
-export async function chat(
+function toNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+export function extractUsage(data: unknown): TokenUsage | undefined {
+  const record = data as { usage?: Record<string, unknown> } | null | undefined;
+  const usage = record?.usage;
+  if (!usage || typeof usage !== "object") return undefined;
+  const prompt = toNumber(usage.prompt_tokens) ?? toNumber(usage.input_tokens);
+  const completion = toNumber(usage.completion_tokens) ?? toNumber(usage.output_tokens);
+  const total = toNumber(usage.total_tokens) ?? (prompt ?? 0) + (completion ?? 0);
+  if (prompt === undefined && completion === undefined) return undefined;
+  return {
+    promptTokens: Math.round(prompt ?? 0),
+    completionTokens: Math.round(completion ?? 0),
+    totalTokens: Math.round(total),
+  };
+}
+
+function headerValue(headers: unknown, name: string): string | undefined {
+  if (!headers || typeof headers !== "object") return undefined;
+  const wanted = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
+    if (key.toLowerCase() !== wanted) continue;
+    if (typeof value === "string") return value;
+    if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+    if (typeof value === "number") return String(value);
+  }
+  return undefined;
+}
+
+export function extractRateLimits(headers: unknown): RateLimits | undefined {
+  const limits: RateLimits = {};
+  const tokens = headerValue(headers, "x-ratelimit-limit-tokens");
+  const remainingTokens = headerValue(headers, "x-ratelimit-remaining-tokens");
+  const limitRequests = headerValue(headers, "x-ratelimit-limit-requests");
+  const remainingRequests = headerValue(headers, "x-ratelimit-remaining-requests");
+  const resetTokens = headerValue(headers, "x-ratelimit-reset-tokens");
+  const resetRequests = headerValue(headers, "x-ratelimit-reset-requests");
+  if (tokens !== undefined) limits.limitTokens = toNumber(tokens);
+  if (remainingTokens !== undefined) limits.remainingTokens = toNumber(remainingTokens);
+  if (limitRequests !== undefined) limits.limitRequests = toNumber(limitRequests);
+  if (remainingRequests !== undefined) limits.remainingRequests = toNumber(remainingRequests);
+  if (resetTokens !== undefined) limits.resetTokens = resetTokens;
+  if (resetRequests !== undefined) limits.resetRequests = resetRequests;
+  return Object.keys(limits).length ? limits : undefined;
+}
+
+export function estimateTokens(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return Math.ceil(trimmed.length / 4);
+}
+
+/** Rough pre-send token estimate: text plus about 1.000 tokens per attached photo. */
+export function estimateRequestTokens(text: string, imageCount: number): number {
+  return estimateTokens(text) + Math.max(0, Math.floor(imageCount)) * 1000;
+}
+
+export async function chatWithMeta(
   cfg: ChatConfig,
   messages: ChatMessage[],
   opts: ChatOptions = {},
-): Promise<string> {
+): Promise<ChatResult> {
   const url = chatEndpoint(cfg.baseUrl);
   if (!url) throw new AIError("Falta la URL base del proveedor en Ajustes.");
   if (!cfg.model.trim()) throw new AIError("Falta el nombre del modelo en Ajustes.");
@@ -200,7 +368,22 @@ export async function chat(
   if (!text) {
     throw new AIError("El modelo no devolvió texto.", JSON.stringify(data).slice(0, 2000));
   }
-  return text;
+  const meta: ChatMeta = {};
+  const usage = extractUsage(data);
+  if (usage) meta.usage = usage;
+  const rateLimits = extractRateLimits((res as { headers?: unknown }).headers);
+  if (rateLimits) meta.rateLimits = rateLimits;
+  opts.onMeta?.(meta);
+  return { text, meta };
+}
+
+export async function chat(
+  cfg: ChatConfig,
+  messages: ChatMessage[],
+  opts: ChatOptions = {},
+): Promise<string> {
+  const result = await chatWithMeta(cfg, messages, opts);
+  return result.text;
 }
 
 export async function testConnection(cfg: ChatConfig): Promise<string> {
@@ -210,4 +393,215 @@ export async function testConnection(cfg: ChatConfig): Promise<string> {
     {},
   );
   return reply.slice(0, 80);
+}
+
+/* ============================================================
+ * Catálogo de modelos
+ * ============================================================ */
+
+function modelsBase(baseUrl: string): string {
+  let base = baseUrl.trim().replace(/\/+$/, "");
+  base = base.replace(/\/chat\/completions$/i, "");
+  base = base.replace(/\/v1$/i, "");
+  return base;
+}
+
+async function getJson(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs = 20_000,
+): Promise<{ status: number; data: unknown; text: string }> {
+  let res;
+  try {
+    res = await withTimeout(
+      requestUrl({ url, method: "GET", headers, throw: false }),
+      timeoutMs,
+      () => new AIError(`El proveedor tardó más de ${Math.round(timeoutMs / 1000)} s en listar modelos.`),
+    );
+  } catch (error) {
+    if (error instanceof AIError) throw error;
+    throw new AIError(
+      `No se pudo conectar con el proveedor (${error instanceof Error ? error.message : String(error)}).`,
+    );
+  }
+  let data: unknown;
+  try {
+    data = res.json;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data, text: res.text };
+}
+
+function failModels(status: number, text: string): AIError {
+  const detail = errorDetail(text);
+  return new AIError(
+    `No se pudieron listar los modelos (${status}): ${detail}${statusHint(status, detail)}`,
+    text.slice(0, 2000),
+  );
+}
+
+function parseGeminiModels(data: unknown, provider: string): ModelInfo[] {
+  const models = (data as { models?: Array<Record<string, unknown>> })?.models;
+  if (!Array.isArray(models)) return [];
+  const out: ModelInfo[] = [];
+  for (const model of models) {
+    const rawName = typeof model.name === "string" ? model.name : "";
+    if (!rawName) continue;
+    const methods = Array.isArray(model.supportedGenerationMethods)
+      ? (model.supportedGenerationMethods as unknown[])
+      : [];
+    if (methods.length && !methods.includes("generateContent")) continue;
+    const id = rawName.replace(/^models\//, "");
+    out.push({
+      id,
+      name: typeof model.displayName === "string" && model.displayName ? model.displayName : id,
+      provider,
+      contextWindow: toNumber(model.inputTokenLimit),
+      maxOutput: toNumber(model.outputTokenLimit),
+      vision:
+        /gemini/i.test(id) && !/(embedding|aqa|tts|image|audio|live|embed)/i.test(id),
+    });
+  }
+  return out;
+}
+
+function parseOpenRouterModels(data: unknown, provider: string): ModelInfo[] {
+  const list = (data as { data?: Array<Record<string, unknown>> })?.data;
+  if (!Array.isArray(list)) return [];
+  const out: ModelInfo[] = [];
+  for (const item of list) {
+    const id = typeof item.id === "string" ? item.id : "";
+    if (!id) continue;
+    const top = (item.top_provider ?? {}) as Record<string, unknown>;
+    const arch = (item.architecture ?? {}) as Record<string, unknown>;
+    const modalities = Array.isArray(arch.input_modalities)
+      ? (arch.input_modalities as unknown[])
+      : [];
+    const pricing = (item.pricing ?? {}) as Record<string, unknown>;
+    const promptPrice = toNumber(pricing.prompt);
+    const completionPrice = toNumber(pricing.completion);
+    out.push({
+      id,
+      name: typeof item.name === "string" && item.name ? item.name : id,
+      provider,
+      contextWindow: toNumber(item.context_length),
+      maxOutput: toNumber(top.max_completion_tokens),
+      vision: modalities.includes("image"),
+      inputPricePerM: promptPrice !== undefined ? promptPrice * 1_000_000 : undefined,
+      outputPricePerM: completionPrice !== undefined ? completionPrice * 1_000_000 : undefined,
+    });
+  }
+  return out;
+}
+
+function parseGenericModels(data: unknown, provider: string): ModelInfo[] {
+  const list = (data as { data?: Array<Record<string, unknown>> })?.data;
+  if (!Array.isArray(list)) return [];
+  const out: ModelInfo[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    const id = typeof item.id === "string" ? item.id : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(modelInfoFor(provider, id));
+  }
+  return out;
+}
+
+function parseOllamaModels(data: unknown, provider: string): ModelInfo[] {
+  const list = (data as { models?: Array<Record<string, unknown>> })?.models;
+  if (!Array.isArray(list)) return [];
+  const out: ModelInfo[] = [];
+  for (const item of list) {
+    const id = typeof item.name === "string" ? item.name : typeof item.model === "string" ? item.model : "";
+    if (!id) continue;
+    const info = modelInfoFor(provider, id);
+    if (!info.vision && /vision|llava|minicpm-v|qwen2\.5-vl/i.test(id)) info.vision = true;
+    out.push(info);
+  }
+  return out;
+}
+
+/** Lists available models for the configured provider, including context limits when the API exposes them. */
+export async function listModels(cfg: { baseUrl: string; apiKey: string }): Promise<ModelInfo[]> {
+  const baseUrl = cfg.baseUrl.trim();
+  if (!baseUrl) throw new AIError("Falta la URL base del proveedor en Ajustes.");
+  const provider = providerIdFor(baseUrl);
+  const key = cfg.apiKey.trim();
+
+  if (/generativelanguage\.googleapis\.com/i.test(baseUrl)) {
+    if (!key) throw new AIError("Falta la API key de Google AI Studio en Ajustes.");
+    const prefix = /^(https:\/\/generativelanguage\.googleapis\.com\/[^/]+\/)/i.exec(baseUrl);
+    const root = prefix ? prefix[1] : "https://generativelanguage.googleapis.com/v1beta/";
+    const url = `${root}models?pageSize=1000&key=${encodeURIComponent(key)}`;
+    const res = await getJson(url, {});
+    if (res.status >= 400) throw failModels(res.status, res.text);
+    return parseGeminiModels(res.data, provider).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  if (/openrouter\.ai/i.test(baseUrl)) {
+    const headers: Record<string, string> = {};
+    if (key) headers.Authorization = `Bearer ${key}`;
+    const res = await getJson("https://openrouter.ai/api/v1/models", headers);
+    if (res.status >= 400) throw failModels(res.status, res.text);
+    return parseOpenRouterModels(res.data, provider).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  if (provider === "ollama" || /localhost|127\.0\.0\.1/i.test(baseUrl) && /:11434/.test(baseUrl)) {
+    const root = modelsBase(baseUrl);
+    const res = await getJson(`${root}/api/tags`, {});
+    if (res.status >= 400) throw failModels(res.status, res.text);
+    return parseOllamaModels(res.data, "ollama").sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  const headers: Record<string, string> = {};
+  if (key) headers.Authorization = `Bearer ${key}`;
+  const root = modelsBase(baseUrl);
+  const res = await getJson(`${root}/models`, headers);
+  if (res.status >= 400) throw failModels(res.status, res.text);
+  return parseGenericModels(res.data, provider).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Live balance/quota for providers that expose it (currently OpenRouter). */
+export async function fetchQuota(cfg: {
+  baseUrl: string;
+  apiKey: string;
+}): Promise<QuotaInfo | null> {
+  if (!/openrouter\.ai/i.test(cfg.baseUrl)) return null;
+  if (!cfg.apiKey.trim()) throw new AIError("Falta la API key de OpenRouter en Ajustes.");
+  const res = await getJson("https://openrouter.ai/api/v1/key", {
+    Authorization: `Bearer ${cfg.apiKey.trim()}`,
+  });
+  if (res.status >= 400) {
+    const detail = errorDetail(res.text);
+    throw new AIError(
+      `No se pudo consultar la cuota (${res.status}): ${detail}${statusHint(res.status, detail)}`,
+    );
+  }
+  const data = ((res.data as { data?: Record<string, unknown> })?.data ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const limit = toNumber(data.limit);
+  const used = toNumber(data.usage);
+  const remaining = toNumber(data.limit_remaining);
+  const freeTier = typeof data.is_free_tier === "boolean" ? data.is_free_tier : undefined;
+  let note: string;
+  if (remaining !== undefined) {
+    note = `Saldo restante: US$ ${remaining.toFixed(2)}${limit !== undefined ? ` de US$ ${limit.toFixed(2)}` : ""}.`;
+  } else if (limit === undefined) {
+    note = "Sin límite de crédito configurado en OpenRouter.";
+  } else {
+    note = "OpenRouter no informó el saldo restante.";
+  }
+  if (used !== undefined) note += ` Usado: US$ ${used.toFixed(2)}.`;
+  return {
+    provider: "openrouter",
+    limitUsd: limit,
+    usedUsd: used,
+    remainingUsd: remaining,
+    freeTier,
+    note,
+  };
 }

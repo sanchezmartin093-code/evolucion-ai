@@ -2,9 +2,50 @@ import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type EvolucionPlugin from "./main";
 import type { ColumnSpec } from "./core";
 import { DEFAULT_COLUMNS, PROVIDER_PRESETS, mergeColumnSpecs, providerIdFor } from "./core";
-import { testConnection } from "./ai";
+import {
+  fetchQuota,
+  listModels,
+  modelInfoFor,
+  testConnection,
+  type ModelInfo,
+  type QuotaInfo,
+  type RateLimits,
+} from "./ai";
 import { exportAllData, importAllData, parseBackupJson } from "./draft";
 import { saveBackupFile } from "./notes";
+import {
+  DEFAULT_TEMPLATE_ID,
+  builtinTemplates,
+  type ClinicalTemplate,
+  type TemplateSystem,
+} from "./templates";
+import {
+  DEFAULT_TEMPLATES_FOLDER,
+  deleteVaultTemplate,
+  listAllTemplates,
+  saveTemplateToVault,
+} from "./templateStore";
+
+export interface ProviderUsageDay {
+  date: string;
+  requests: number;
+  promptTokens: number;
+  completionTokens: number;
+}
+
+export type UsageLedger = Record<string, ProviderUsageDay>;
+
+export interface ModelsCache {
+  providerId: string;
+  fetchedAt: string;
+  models: ModelInfo[];
+}
+
+export interface StoredRateLimits {
+  providerId: string;
+  at: string;
+  limits: RateLimits;
+}
 
 export interface EvolucionSettings {
   baseUrl: string;
@@ -19,6 +60,13 @@ export interface EvolucionSettings {
   saveNote: boolean;
   notesFolder: string;
   activeBedId: string;
+  providerKeys: Record<string, string>;
+  modelCache: ModelsCache | null;
+  usage: UsageLedger;
+  rateLimits: StoredRateLimits | null;
+  dailyTokenBudget: number;
+  templateId: string;
+  templatesFolder: string;
 }
 
 export const DEFAULT_SETTINGS: EvolucionSettings = {
@@ -34,7 +82,93 @@ export const DEFAULT_SETTINGS: EvolucionSettings = {
   saveNote: true,
   notesFolder: "Evoluciones",
   activeBedId: "",
+  providerKeys: {},
+  modelCache: null,
+  usage: {},
+  rateLimits: null,
+  dailyTokenBudget: 0,
+  templateId: DEFAULT_TEMPLATE_ID,
+  templatesFolder: DEFAULT_TEMPLATES_FOLDER,
 };
+
+function sanitizeProviderKeys(input: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!input || typeof input !== "object") return out;
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof value === "string" && key.trim()) out[key.trim()] = value.trim();
+  }
+  return out;
+}
+
+function sanitizeUsage(input: unknown): UsageLedger {
+  const out: UsageLedger = {};
+  if (!input || typeof input !== "object") return out;
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const record = value as Record<string, unknown>;
+    if (typeof record.date !== "string") continue;
+    out[key] = {
+      date: record.date,
+      requests: typeof record.requests === "number" ? record.requests : 0,
+      promptTokens: typeof record.promptTokens === "number" ? record.promptTokens : 0,
+      completionTokens:
+        typeof record.completionTokens === "number" ? record.completionTokens : 0,
+    };
+  }
+  return out;
+}
+
+function sanitizeModelCache(input: unknown): ModelsCache | null {
+  if (!input || typeof input !== "object") return null;
+  const record = input as Record<string, unknown>;
+  if (typeof record.providerId !== "string" || !Array.isArray(record.models)) return null;
+  const models: ModelInfo[] = [];
+  for (const raw of record.models as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (typeof item.id !== "string" || !item.id) continue;
+    models.push({
+      id: item.id,
+      name: typeof item.name === "string" && item.name ? item.name : item.id,
+      provider: typeof item.provider === "string" ? item.provider : record.providerId,
+      contextWindow: typeof item.contextWindow === "number" ? item.contextWindow : undefined,
+      maxOutput: typeof item.maxOutput === "number" ? item.maxOutput : undefined,
+      vision: typeof item.vision === "boolean" ? item.vision : undefined,
+      inputPricePerM:
+        typeof item.inputPricePerM === "number" ? item.inputPricePerM : undefined,
+      outputPricePerM:
+        typeof item.outputPricePerM === "number" ? item.outputPricePerM : undefined,
+    });
+  }
+  return {
+    providerId: record.providerId,
+    fetchedAt: typeof record.fetchedAt === "string" ? record.fetchedAt : "",
+    models,
+  };
+}
+
+function sanitizeRateLimits(input: unknown): StoredRateLimits | null {
+  if (!input || typeof input !== "object") return null;
+  const record = input as Record<string, unknown>;
+  if (typeof record.providerId !== "string" || !record.limits) return null;
+  const limits = record.limits as Record<string, unknown>;
+  const out: RateLimits = {};
+  for (const key of [
+    "limitTokens",
+    "remainingTokens",
+    "limitRequests",
+    "remainingRequests",
+  ] as const) {
+    if (typeof limits[key] === "number") out[key] = limits[key] as number;
+  }
+  if (typeof limits.resetTokens === "string") out.resetTokens = limits.resetTokens;
+  if (typeof limits.resetRequests === "string") out.resetRequests = limits.resetRequests;
+  return {
+    providerId: record.providerId,
+    at: typeof record.at === "string" ? record.at : "",
+    limits: out,
+  };
+}
 
 export function mergeSettings(
   loaded: Partial<EvolucionSettings> | null | undefined,
@@ -42,12 +176,20 @@ export function mergeSettings(
   const defaults: EvolucionSettings = {
     ...DEFAULT_SETTINGS,
     columns: mergeColumnSpecs(null),
+    providerKeys: {},
+    usage: {},
   };
   if (!loaded || typeof loaded !== "object") return defaults;
   const temperature =
     typeof loaded.temperature === "number" && Number.isFinite(loaded.temperature)
       ? Math.min(1, Math.max(0, loaded.temperature))
       : defaults.temperature;
+  const budget =
+    typeof loaded.dailyTokenBudget === "number" &&
+    Number.isFinite(loaded.dailyTokenBudget) &&
+    loaded.dailyTokenBudget >= 0
+      ? Math.floor(loaded.dailyTokenBudget)
+      : defaults.dailyTokenBudget;
   return {
     baseUrl: typeof loaded.baseUrl === "string" ? loaded.baseUrl : defaults.baseUrl,
     apiKey: typeof loaded.apiKey === "string" ? loaded.apiKey : defaults.apiKey,
@@ -74,11 +216,82 @@ export function mergeSettings(
         ? loaded.notesFolder.trim()
         : defaults.notesFolder,
     activeBedId: typeof loaded.activeBedId === "string" ? loaded.activeBedId : "",
+    providerKeys: sanitizeProviderKeys(loaded.providerKeys),
+    modelCache: sanitizeModelCache(loaded.modelCache),
+    usage: sanitizeUsage(loaded.usage),
+    rateLimits: sanitizeRateLimits(loaded.rateLimits),
+    dailyTokenBudget: budget,
+    templateId:
+      typeof loaded.templateId === "string" && loaded.templateId.trim()
+        ? loaded.templateId.trim()
+        : defaults.templateId,
+    templatesFolder:
+      typeof loaded.templatesFolder === "string" && loaded.templatesFolder.trim()
+        ? loaded.templatesFolder.trim()
+        : defaults.templatesFolder,
   };
+}
+
+/** Key stored for a provider; falls back to the legacy single apiKey for the active provider. */
+export function providerKeyFor(settings: EvolucionSettings, providerId?: string): string {
+  const active = providerIdFor(settings.baseUrl);
+  const id = providerId ?? active;
+  if (Object.prototype.hasOwnProperty.call(settings.providerKeys, id)) {
+    return settings.providerKeys[id] ?? "";
+  }
+  return id === active ? settings.apiKey : "";
+}
+
+export function setProviderKey(
+  settings: EvolucionSettings,
+  providerId: string,
+  key: string,
+): void {
+  const trimmed = key.trim();
+  settings.providerKeys[providerId] = trimmed;
+  if (providerIdFor(settings.baseUrl) === providerId) settings.apiKey = trimmed;
+}
+
+export function providerName(id: string): string {
+  return PROVIDER_PRESETS.find((preset) => preset.id === id)?.name ?? id;
+}
+
+export function formatTokenCount(value: number | undefined): string {
+  if (value === undefined || !Number.isFinite(value)) return "—";
+  return value.toLocaleString("es-AR");
+}
+
+export function parseSystemsEditor(text: string): TemplateSystem[] {
+  const systems: TemplateSystem[] = [];
+  for (const rawLine of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = rawLine.trim().replace(/^[-*]\s+/, "");
+    if (!line || line.startsWith("#")) continue;
+    const colon = line.indexOf(":");
+    const name = (colon >= 0 ? line.slice(0, colon) : line).trim().toUpperCase();
+    const guide = colon >= 0 ? line.slice(colon + 1).trim() : "";
+    if (name) systems.push({ name, guide });
+  }
+  return systems;
+}
+
+export function formatSystemsEditor(systems: TemplateSystem[]): string {
+  return systems.map((system) => (system.guide ? `${system.name}: ${system.guide}` : system.name)).join("\n");
 }
 
 export class EvolucionSettingTab extends PluginSettingTab {
   private plugin: EvolucionPlugin;
+  private templates: ClinicalTemplate[] = builtinTemplates();
+  private templatesLoadedFor = "";
+  private editorTemplateId = "";
+  private quotaInfo: QuotaInfo | null = null;
+  private editorDraft: {
+    name: string;
+    specialty: string;
+    systems: string;
+    instructions: string;
+    omitEmpty: boolean;
+    uppercase: boolean;
+  } | null = null;
 
   constructor(app: App, plugin: EvolucionPlugin) {
     super(app, plugin);
@@ -86,27 +299,112 @@ export class EvolucionSettingTab extends PluginSettingTab {
   }
 
   display(): void {
+    this.render();
+    const folder = this.plugin.settings.templatesFolder;
+    if (this.templatesLoadedFor !== folder) {
+      void this.reloadTemplates();
+    }
+  }
+
+  private async reloadTemplates(): Promise<void> {
+    const folder = this.plugin.settings.templatesFolder;
+    this.templates = await listAllTemplates(this.app, folder);
+    this.templatesLoadedFor = folder;
+    this.plugin.templates = this.templates;
+    this.render();
+  }
+
+  private selectedTemplate(): ClinicalTemplate {
+    const id = this.editorTemplateId || this.plugin.settings.templateId;
+    return (
+      this.templates.find((template) => template.id === id) ??
+      this.templates.find((template) => template.id === this.plugin.settings.templateId) ??
+      this.templates.find((template) => template.id === DEFAULT_TEMPLATE_ID) ??
+      this.templates[0]
+    );
+  }
+
+  private loadEditorDraft(): void {
+    const template = this.selectedTemplate();
+    if (!template) return;
+    this.editorDraft = {
+      name: template.name,
+      specialty: template.specialty,
+      systems: formatSystemsEditor(template.systems),
+      instructions: template.instructions.join("\n"),
+      omitEmpty: template.omitEmpty,
+      uppercase: template.uppercase,
+    };
+  }
+
+  private modelInfo(): ModelInfo {
+    const settings = this.plugin.settings;
+    const provider = providerIdFor(settings.baseUrl);
+    const cache = settings.modelCache;
+    if (cache && cache.providerId === provider) {
+      const found = cache.models.find((model) => model.id === settings.model);
+      if (found) return found;
+    }
+    return modelInfoFor(provider, settings.model);
+  }
+
+  private async refreshModels(button?: { setDisabled(value: boolean): unknown; setButtonText(value: string): unknown }): Promise<void> {
+    const settings = this.plugin.settings;
+    const provider = providerIdFor(settings.baseUrl);
+    const original = this.modelInfo();
+    button?.setDisabled(true);
+    button?.setButtonText("Actualizando…");
+    try {
+      const models = await listModels({
+        baseUrl: settings.baseUrl,
+        apiKey: providerKeyFor(settings, provider),
+      });
+      if (!models.length) {
+        new Notice("El proveedor no devolvió modelos.", 5000);
+        return;
+      }
+      settings.modelCache = {
+        providerId: provider,
+        fetchedAt: new Date().toISOString(),
+        models: models.slice(0, 300),
+      };
+      await this.plugin.saveSettings();
+      new Notice(`Modelos actualizados: ${models.length}.`, 4000);
+      this.render();
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : String(error), 8000);
+    } finally {
+      button?.setDisabled(false);
+      button?.setButtonText(original.id ? "Actualizar modelos" : "Actualizar");
+    }
+  }
+
+  private render(): void {
     const { containerEl } = this;
     const settings = this.plugin.settings;
+    const provider = providerIdFor(settings.baseUrl);
+    const providerLabel = providerName(provider);
     containerEl.empty();
 
-    new Setting(containerEl).setName("Proveedor de IA").setHeading();
+    /* ---------- API y modelo ---------- */
+    new Setting(containerEl).setName("Proveedor y modelo").setHeading();
 
     new Setting(containerEl)
       .setName("Proveedor")
       .setDesc(
-        "Elegí un proveedor para completar la URL base y el modelo (podés editarlos después).",
+        "Cada proveedor guarda su propia API key, URL base y modelo. Cambiá de proveedor sin volver a pegar la clave.",
       )
       .addDropdown((dropdown) => {
         for (const preset of PROVIDER_PRESETS) dropdown.addOption(preset.id, preset.name);
-        dropdown.setValue(providerIdFor(settings.baseUrl));
+        dropdown.setValue(provider);
         dropdown.onChange(async (value) => {
           const preset = PROVIDER_PRESETS.find((item) => item.id === value);
           if (!preset || !preset.baseUrl) return;
           settings.baseUrl = preset.baseUrl;
           settings.model = preset.model;
+          settings.apiKey = settings.providerKeys[preset.id] ?? "";
           await this.plugin.saveSettings();
-          this.display();
+          this.render();
         });
       });
 
@@ -127,9 +425,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("API key")
+      .setName(`API key de ${providerLabel}`)
       .setDesc(
-        "Se guarda solo en data.json de este plugin, en tu dispositivo. Para Gemini, creá una clave en Google AI Studio. Dejala vacía si usás Ollama local.",
+        "Se guarda solo en data.json de este plugin, en tu dispositivo. Dejala vacía si usás Ollama local.",
       )
       .addText((text) => {
         text.inputEl.type = "password";
@@ -137,19 +435,57 @@ export class EvolucionSettingTab extends PluginSettingTab {
         text.inputEl.addClass("evolucion-setting-wide");
         text
           .setPlaceholder("AIza…")
-          .setValue(settings.apiKey)
+          .setValue(providerKeyFor(settings, provider))
           .onChange(async (value) => {
-            settings.apiKey = value.trim();
+            setProviderKey(settings, provider, value);
             await this.plugin.saveSettings();
           });
       });
 
+    const cache = settings.modelCache;
+    const providerModels = cache && cache.providerId === provider ? cache.models : [];
+    const info = this.modelInfo();
+    const infoChips: string[] = [
+      `Modelo: ${settings.model || "—"}`,
+      `Contexto: ${formatTokenCount(info.contextWindow)} tokens`,
+      `Salida máxima: ${formatTokenCount(info.maxOutput)} tokens`,
+      info.vision ? "Visión: sí (lee fotos)" : "Visión: no verificada",
+    ];
     new Setting(containerEl)
       .setName("Modelo")
+      .setDesc(infoChips.join(" · "))
+      .addDropdown((dropdown) => {
+        dropdown.addOption("", providerModels.length ? "Elegí un modelo…" : "Actualizá la lista…");
+        for (const model of providerModels.slice(0, 200)) {
+          const ctx = model.contextWindow
+            ? ` · ${formatTokenCount(model.contextWindow)} ctx`
+            : "";
+          const vis = model.vision ? " · 👁" : "";
+          dropdown.addOption(model.id, `${model.id}${ctx}${vis}`);
+        }
+        const known = providerModels.some((model) => model.id === settings.model);
+        if (settings.model && !known) dropdown.addOption(settings.model, settings.model);
+        dropdown.setValue(settings.model);
+        dropdown.onChange(async (value) => {
+          if (!value) return;
+          settings.model = value;
+          await this.plugin.saveSettings();
+          this.render();
+        });
+      })
+      .addButton((button) => {
+        button.setButtonText("Actualizar modelos").onClick(async () => {
+          await this.refreshModels(button);
+        });
+      });
+
+    new Setting(containerEl)
+      .setName("Modelo (editable)")
       .setDesc(
-        "Para leer fotos de estudios tiene que ser un modelo con visión, por ejemplo gemini-2.5-flash o gemini-2.5-pro.",
+        "Para leer fotos de estudios tiene que ser un modelo con visión (p. ej. gemini-2.5-flash, gemini-2.5-pro, gpt-4o).",
       )
       .addText((text) => {
+        text.inputEl.addClass("evolucion-setting-wide");
         text
           .setPlaceholder("gemini-2.5-flash")
           .setValue(settings.model)
@@ -157,6 +493,101 @@ export class EvolucionSettingTab extends PluginSettingTab {
             settings.model = value.trim();
             await this.plugin.saveSettings();
           });
+      });
+
+    const usage = settings.usage[provider];
+    const today = new Date().toISOString().slice(0, 10);
+    const todayUsage = usage && usage.date === today ? usage : null;
+    const usedToday = todayUsage
+      ? todayUsage.promptTokens + todayUsage.completionTokens
+      : 0;
+    const budget = settings.dailyTokenBudget;
+    const tokensLines: string[] = [];
+    tokensLines.push(
+      todayUsage
+        ? `Consumo local de hoy: ${todayUsage.requests} solicitud(es) · ${formatTokenCount(todayUsage.promptTokens)} entrada + ${formatTokenCount(todayUsage.completionTokens)} salida = ${formatTokenCount(usedToday)} tokens.`
+        : "Consumo local de hoy: sin solicitudes registradas todavía.",
+    );
+    if (budget > 0) {
+      tokensLines.push(
+        `Presupuesto diario: ${formatTokenCount(budget)} tokens · restante estimado: ${formatTokenCount(Math.max(0, budget - usedToday))}.`,
+      );
+    }
+    const limits = settings.rateLimits;
+    if (limits && limits.providerId === provider) {
+      const parts: string[] = [];
+      if (limits.limits.remainingTokens !== undefined) {
+        parts.push(
+          `${formatTokenCount(limits.limits.remainingTokens)}${limits.limits.limitTokens !== undefined ? ` / ${formatTokenCount(limits.limits.limitTokens)}` : ""} tokens restantes`,
+        );
+      }
+      if (limits.limits.remainingRequests !== undefined) {
+        parts.push(`${formatTokenCount(limits.limits.remainingRequests)} requests restantes`);
+      }
+      if (parts.length) {
+        tokensLines.push(`Último request (${limits.at || "hoy"}): ${parts.join(" · ")}.`);
+      }
+    }
+    if (provider === "openrouter") {
+      tokensLines.push(
+        this.quotaInfo
+          ? this.quotaInfo.note
+          : "OpenRouter informa saldo y crédito: usá «Consultar saldo».",
+      );
+    } else if (provider === "gemini") {
+      tokensLines.push(
+        "Google Gemini no expone la cuota restante por API: se muestra el consumo local y tu presupuesto diario (también podes configurar RPD/TPM en tu plan de AI Studio).",
+      );
+    } else if (provider !== "ollama") {
+      tokensLines.push(
+        "Si el proveedor envía cabeceras x-ratelimit-* en sus respuestas, el contador de arriba se completa solo.",
+      );
+    }
+
+    const tokensBlock = containerEl.createDiv({ cls: "evolucion-setting-block" });
+    new Setting(tokensBlock)
+      .setName("Tokens disponibles y consumo")
+      .setDesc(tokensLines.join(" "))
+      .addButton((button) => {
+        if (provider === "openrouter") {
+          button.setButtonText("Consultar saldo").onClick(async () => {
+            button.setDisabled(true);
+            try {
+              this.quotaInfo = await fetchQuota({
+                baseUrl: settings.baseUrl,
+                apiKey: providerKeyFor(settings, provider),
+              });
+              new Notice(this.quotaInfo?.note ?? "Sin datos de saldo.", 6000);
+            } catch (error) {
+              new Notice(error instanceof Error ? error.message : String(error), 8000);
+            } finally {
+              button.setDisabled(false);
+              this.render();
+            }
+          });
+        } else {
+          button.setButtonText("Actualizar modelos").onClick(async () => {
+            await this.refreshModels(button);
+          });
+        }
+      });
+
+    new Setting(containerEl)
+      .setName("Presupuesto diario de tokens")
+      .setDesc(
+        "Tope estimado por día para tu control (0 = sin tope). El plugin cuenta los tokens que el proveedor informa en cada respuesta.",
+      )
+      .addText((text) => {
+        text.inputEl.type = "number";
+        text.inputEl.min = "0";
+        text.inputEl.step = "1000";
+        text.inputEl.addClass("evolucion-setting-limit");
+        text.setValue(String(settings.dailyTokenBudget)).onChange(async (value) => {
+          const parsed = Number.parseInt(value, 10);
+          settings.dailyTokenBudget =
+            Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+          await this.plugin.saveSettings();
+        });
       });
 
     new Setting(containerEl)
@@ -184,7 +615,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
           try {
             const reply = await testConnection({
               baseUrl: settings.baseUrl,
-              apiKey: settings.apiKey,
+              apiKey: providerKeyFor(settings, provider),
               model: settings.model,
             });
             new Notice(`Conexión OK: ${reply || "(respuesta vacía)"}`, 5000);
@@ -200,6 +631,230 @@ export class EvolucionSettingTab extends PluginSettingTab {
         });
       });
 
+    /* ---------- Plantillas ---------- */
+    new Setting(containerEl).setName("Plantillas por especialidad").setHeading();
+
+    const activeTemplate = this.selectedTemplate();
+    new Setting(containerEl)
+      .setName("Plantilla activa")
+      .setDesc(
+        activeTemplate
+          ? `${activeTemplate.specialty} · ${activeTemplate.systems.length} sistemas · ${activeTemplate.builtin ? "incluida en el plugin" : `nota del vault: ${activeTemplate.path ?? activeTemplate.name}`}${activeTemplate.omitEmpty ? " · omite sistemas sin datos" : " · muestra SIN DATOS REGISTRADOS"}${activeTemplate.uppercase ? " · MAYÚSCULAS" : ""}`
+          : "Elegí la plantilla que define el orden de sistemas y las guías de la evolución.",
+      )
+      .addDropdown((dropdown) => {
+        for (const template of this.templates) {
+          dropdown.addOption(
+            template.id,
+            `${template.name}${template.source === "vault" ? " (vault)" : ""}`,
+          );
+        }
+        dropdown.setValue(activeTemplate?.id ?? settings.templateId);
+        dropdown.onChange(async (value) => {
+          settings.templateId = value;
+          this.editorTemplateId = "";
+          this.editorDraft = null;
+          await this.plugin.saveSettings();
+          this.render();
+        });
+      })
+      .addButton((button) => {
+        button.setButtonText("Ver nota").onClick(() => {
+          const template = this.selectedTemplate();
+          if (!template?.path) return;
+          const file = this.app.vault.getAbstractFileByPath(template.path);
+          if (file) void this.app.workspace.getLeaf(true).openFile(file as never);
+        });
+      });
+
+    new Setting(containerEl)
+      .setName("Carpeta de plantillas en el vault")
+      .setDesc(
+        "Cada plantilla propia es una nota .md editable en esta carpeta (en la raíz de la bóveda) y se sincroniza con Obsidian Sync.",
+      )
+      .addText((text) => {
+        text
+          .setPlaceholder(DEFAULT_TEMPLATES_FOLDER)
+          .setValue(settings.templatesFolder)
+          .onChange(async (value) => {
+            settings.templatesFolder = value.trim() || DEFAULT_TEMPLATES_FOLDER;
+            await this.plugin.saveSettings();
+          });
+      });
+
+    new Setting(containerEl)
+      .setName("Editar o duplicar plantilla")
+      .setDesc(
+        "Elegí una plantilla para editarla. Las incluidas se pueden duplicar como nota nueva; las del vault se pueden modificar o borrar.",
+      )
+      .addDropdown((dropdown) => {
+        const selected = this.selectedTemplate();
+        for (const template of this.templates) {
+          dropdown.addOption(
+            template.id,
+            `${template.name}${template.source === "vault" ? " (vault)" : ""}`,
+          );
+        }
+        dropdown.setValue(selected?.id ?? settings.templateId);
+        dropdown.onChange((value) => {
+          this.editorTemplateId = value;
+          this.editorDraft = null;
+          this.render();
+        });
+      });
+
+    if (!this.editorDraft) this.loadEditorDraft();
+    const draft = this.editorDraft;
+    const template = this.selectedTemplate();
+    if (draft && template) {
+      const block = containerEl.createDiv({ cls: "evolucion-setting-block evolucion-template-editor" });
+      new Setting(block)
+        .setName("Nombre de la plantilla")
+        .addText((text) => {
+          text.inputEl.addClass("evolucion-setting-wide");
+          text.setValue(draft.name).onChange((value) => {
+            draft.name = value;
+          });
+        });
+
+      new Setting(block).setName("Especialidad").addText((text) => {
+        text.setValue(draft.specialty).onChange((value) => {
+          draft.specialty = value;
+        });
+      });
+
+      new Setting(block)
+        .setName("Sistemas (uno por línea: SISTEMA: guía)")
+        .setDesc("El orden de las líneas es el orden en que salen en la Evolución. Ej.: HEMODINÁMICO: Estable o inestable; vasoactivos...")
+        .addTextArea((area) => {
+          area.inputEl.rows = Math.min(18, Math.max(6, template.systems.length + 2));
+          area.inputEl.addClass("evolucion-setting-textarea");
+          area.setValue(draft.systems).onChange((value) => {
+            draft.systems = value;
+          });
+        });
+
+      new Setting(block)
+        .setName("Instrucciones de la plantilla (una por línea)")
+        .addTextArea((area) => {
+          area.inputEl.rows = 3;
+          area.inputEl.addClass("evolucion-setting-textarea");
+          area.setValue(draft.instructions).onChange((value) => {
+            draft.instructions = value;
+          });
+        });
+
+      new Setting(block)
+        .setName("Omitir sistemas sin datos")
+        .setDesc(
+          "Desactivado: escribe SIN DATOS REGISTRADOS en los sistemas vacíos. Activado: omite la línea del sistema vacío.",
+        )
+        .addToggle((toggle) =>
+          toggle.setValue(draft.omitEmpty).onChange((value) => {
+            draft.omitEmpty = value;
+          }),
+        );
+
+      new Setting(block)
+        .setName("Escribir en MAYÚSCULAS")
+        .addToggle((toggle) =>
+          toggle.setValue(draft.uppercase).onChange((value) => {
+            draft.uppercase = value;
+          }),
+        );
+
+      const buildEdited = (name: string): ClinicalTemplate | null => {
+        const systems = parseSystemsEditor(draft.systems);
+        if (!systems.length) {
+          new Notice("La plantilla necesita al menos un sistema (uno por línea).");
+          return null;
+        }
+        return {
+          id: template.source === "vault" ? template.id : `vault-${name}`,
+          name,
+          specialty: draft.specialty.trim() || "Personalizada",
+          description: template.description,
+          systems,
+          omitEmpty: draft.omitEmpty,
+          uppercase: draft.uppercase,
+          leadWithChanges: template.leadWithChanges,
+          showClinicalDays: template.showClinicalDays,
+          instructions: draft.instructions
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
+          studyRules: template.studyRules,
+          builtin: false,
+          source: "vault",
+          path: template.path,
+        };
+      };
+
+      const actions = block.createDiv({ cls: "evolucion-setting-actions" });
+      if (template.source === "vault") {
+        actions.createEl("button", { cls: "mod-cta", text: "Guardar cambios" }).addEventListener(
+          "click",
+          () => {
+            void (async () => {
+              const name = draft.name.trim() || template.name;
+              const edited = buildEdited(name);
+              if (!edited) return;
+              await saveTemplateToVault(this.app, settings.templatesFolder, edited, template.path);
+              await this.reloadTemplates();
+              this.plugin.refreshViews();
+              new Notice(`Plantilla actualizada: ${name}`, 4000);
+            })();
+          },
+        );
+        actions.createEl("button", { text: "Eliminar del vault" }).addEventListener("click", () => {
+          void (async () => {
+            await deleteVaultTemplate(this.app, template.path ?? "");
+            if (settings.templateId === template.id) settings.templateId = DEFAULT_TEMPLATE_ID;
+            await this.plugin.saveSettings();
+            this.editorTemplateId = "";
+            this.editorDraft = null;
+            await this.reloadTemplates();
+            new Notice("Plantilla eliminada.", 4000);
+          })();
+        });
+      }
+      actions.createEl("button", {
+        cls: "mod-cta",
+        text: "Guardar como plantilla nueva en el vault",
+      }).addEventListener("click", () => {
+        void (async () => {
+          let name = draft.name.trim() || template.name;
+          if (template.source === "vault" && name === template.name) {
+            name = `${name} (copia)`;
+          }
+          const edited = buildEdited(name);
+          if (!edited) return;
+          edited.id = `vault-${name}`;
+          edited.path = undefined;
+          try {
+            const file = await saveTemplateToVault(this.app, settings.templatesFolder, edited);
+            await this.reloadTemplates();
+            const saved = this.templates.find((item) => item.path === file.path);
+            if (saved) {
+              settings.templateId = saved.id;
+              this.editorTemplateId = saved.id;
+              this.editorDraft = null;
+              await this.plugin.saveSettings();
+            }
+            this.plugin.refreshViews();
+            new Notice(`Plantilla guardada en el vault: ${file.path}`, 5000);
+            this.render();
+          } catch (error) {
+            new Notice(
+              `No se pudo guardar la plantilla: ${error instanceof Error ? error.message : String(error)}`,
+              6000,
+            );
+          }
+        })();
+      });
+    }
+
+    /* ---------- Columnas y límites ---------- */
     new Setting(containerEl).setName("Columnas y límites").setHeading();
     new Setting(containerEl).setDesc(
       "Cada columna tiene su título, la instrucción que recibe la IA y su límite máximo de extensión. Límite 0 = sin límite. El contador del panel usa la unidad elegida.",
@@ -301,7 +956,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Guardar nota en el vault")
       .setDesc(
-        "Guarda el resultado (3 columnas en mayúsculas) junto con el texto original y las fotos adjuntas.",
+        "Guarda el resultado (3 columnas en mayúsculas) junto con el texto original y las fotos adjuntas. Nombre: YY-MM-DD + cama o paciente.",
       )
       .addToggle((toggle) =>
         toggle.setValue(settings.saveNote).onChange(async (value) => {
@@ -429,7 +1084,9 @@ export class EvolucionSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Restaurar columnas y opciones")
-      .setDesc("Vuelve a los valores por defecto sin tocar la URL base, la clave ni el modelo.")
+      .setDesc(
+        "Vuelve a los valores por defecto sin tocar la URL base, las claves, el modelo ni las plantillas.",
+      )
       .addButton((button) =>
         button
           .setButtonText("Restaurar")
@@ -441,10 +1098,13 @@ export class EvolucionSettingTab extends PluginSettingTab {
               baseUrl: settings.baseUrl,
               apiKey: settings.apiKey,
               model: settings.model,
+              providerKeys: settings.providerKeys,
+              templateId: settings.templateId,
+              templatesFolder: settings.templatesFolder,
             };
             await this.plugin.saveSettings();
             new Notice("Columnas y opciones restauradas.");
-            this.display();
+            this.render();
           }),
       );
   }

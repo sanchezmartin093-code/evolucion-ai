@@ -162,34 +162,46 @@
   }
   .evolucion-icon-btn:hover { color: var(--text-normal); background: #333333; }
 
-  .evolucion-stage,
-  .evolucion-result-tabs { display: none; }
+  .evolucion-nav { display: none; }
 
-  .evolucion-stage-btn,
-  .evolucion-result-tab {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 38px;
-    display: inline-flex;
+  .evolucion-quickbar {
+    display: flex;
     align-items: center;
-    justify-content: center;
+    flex-wrap: wrap;
     gap: 6px;
-    padding: 0 8px;
+  }
+  .evolucion-quick-btn {
+    max-width: 46%;
+    height: 28px;
+    padding: 0 10px;
     font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11px;
+    font-weight: 500;
     color: var(--text-muted);
     background: var(--background-secondary);
     border: 1px solid var(--background-modifier-border);
-    border-radius: 5px;
+    border-radius: 999px;
     cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .evolucion-stage-btn.is-active,
-  .evolucion-result-tab.is-active {
-    color: var(--text-on-accent);
-    background: var(--interactive-accent);
-    border-color: var(--interactive-accent);
+  .evolucion-quick-btn:hover { color: var(--text-normal); background: #333333; }
+  .evolucion-quick-meta {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
+
+  .evolucion-token-chip {
+    font-size: 10.5px;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .evolucion-token-chip:empty { display: none; }
+
   .evolucion-tab-dot {
     width: 7px;
     height: 7px;
@@ -197,10 +209,10 @@
     border-radius: 50%;
     background: var(--text-faint);
   }
-  .evolucion-result-tab[data-status="ok"] .evolucion-tab-dot { background: #4caf7d; }
-  .evolucion-result-tab[data-status="warn"] .evolucion-tab-dot { background: var(--text-warning); }
-  .evolucion-result-tab[data-status="over"] .evolucion-tab-dot { background: var(--text-error); }
-  .evolucion-result-tab.is-active .evolucion-tab-dot { box-shadow: 0 0 0 1px #ffffff; }
+  .evolucion-nav-btn[data-status="ok"] .evolucion-tab-dot { background: #4caf7d; }
+  .evolucion-nav-btn[data-status="warn"] .evolucion-tab-dot { background: var(--text-warning); }
+  .evolucion-nav-btn[data-status="over"] .evolucion-tab-dot { background: var(--text-error); }
+  .evolucion-nav-btn.is-active .evolucion-tab-dot { box-shadow: 0 0 0 1px #ffffff; }
 
   .evolucion-col.is-over { border-color: var(--text-error); }
 
@@ -219,6 +231,45 @@
   .evolucion-stop-btn.evolucion-hidden { display: none; }
 
   .evolucion-mobile-bar { display: none; }
+  .mock-mobile-navbar {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 58px;
+    padding: 0 14px 8px;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 50;
+  }
+  .mock-mobile-navbar .mock-nav-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: #262626;
+    border: 1px solid #3d3d3d;
+    color: #d0d0d0;
+    font-size: 13px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  }
+  .mock-mobile-navbar .mock-nav-fab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 16px;
+    background: var(--interactive-accent);
+    color: #ffffff;
+    font-size: 24px;
+    line-height: 1;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  }
   .evolucion-bar-group { display: none; flex: 1 1 auto; gap: 8px; align-items: center; }
   .evolucion-bar-btn {
     flex: 1 1 0;
@@ -958,16 +1009,37 @@
     border-left: 3px solid var(--interactive-accent);
     border-radius: var(--radius-m);
     background: var(--background-secondary);
-    padding: 8px 10px;
+    padding: 0;
+    overflow: hidden;
   }
   .evolucion-checklist.is-warn { border-left-color: var(--text-warning); }
   .evolucion-checklist.is-ok { border-left-color: #4caf7d; }
   .evolucion-checklist.evolucion-hidden { display: none; }
-  .evolucion-checklist-title { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; color: var(--text-normal); }
-  .evolucion-checklist.is-warn .evolucion-checklist-title { color: var(--text-warning); }
-  .evolucion-checklist-list { margin: 6px 0 0; padding-left: 18px; font-size: 11px; color: var(--text-normal); }
+  .evolucion-review-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-normal);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+  }
+  .evolucion-review-chip:hover { background: #333333; }
+  .evolucion-review-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .evolucion-review-caret { flex: 0 0 auto; color: var(--text-muted); font-size: 11px; transition: transform 0.15s ease; }
+  .evolucion-checklist.is-open .evolucion-review-caret { transform: rotate(180deg); }
+  .evolucion-checklist.is-warn .evolucion-review-text { color: var(--text-warning); }
+  .evolucion-checklist.is-ok .evolucion-review-text { color: var(--text-muted); font-weight: 500; }
+  .evolucion-review-body { padding: 0 10px 10px; }
+  .evolucion-checklist-list { margin: 2px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-normal); }
   .evolucion-checklist-list li { margin: 2px 0; }
-  .evolucion-checklist-ok { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
 
   .plain-expand {
     position: fixed;
@@ -1093,77 +1165,108 @@
     .win-body { flex: 1 1 auto; }
     .win-main { flex: 1 1 auto; }
     .evolucion-root { flex: 1 1 auto; }
-    .evolucion-shell { padding: 10px 10px 0; gap: 10px; min-height: calc(100vh - 38px); box-sizing: border-box; }
-    .evolucion-beds { flex-wrap: nowrap; align-items: center; gap: 6px; }
-    .evolucion-beds-tabs { gap: 6px; padding-bottom: 4px; }
-    .evolucion-bed { height: 40px; padding: 0 14px; font-size: 13px; }
-    .evolucion-icon-btn { height: 40px; min-width: 40px; padding: 0 12px; font-size: 14px; }
-    .evolucion-key-banner { padding: 8px 10px; font-size: 12px; }
-    .evolucion-key-btn { height: 40px; padding: 0 14px; font-size: 13px; }
-    .evolucion-stage { display: flex; gap: 6px; }
-    .evolucion-stage-btn { height: 42px; font-size: 14px; }
+    .evolucion-shell { padding: 8px 8px 0; gap: 8px; min-height: calc(100vh - 38px); box-sizing: border-box; padding-bottom: 66px; }
+    .evolucion-beds { flex-wrap: nowrap; align-items: center; gap: 5px; }
+    .evolucion-beds-tabs { gap: 5px; padding-bottom: 2px; }
+    .evolucion-bed { height: 30px; gap: 5px; padding: 0 10px; font-size: 12px; }
+    .evolucion-icon-btn { height: 30px; min-width: 30px; padding: 0 8px; font-size: 12px; }
+    .evolucion-key-banner { padding: 6px 8px; font-size: 12px; }
+    .evolucion-key-btn { height: 30px; padding: 0 10px; font-size: 12px; }
+    .evolucion-stage { display: flex; gap: 5px; }
+    .evolucion-stage-btn { height: 32px; padding: 0 6px; font-size: 12px; }
     .evolucion-toolbar { display: none; }
     .evolucion-intro { display: none; }
     .evolucion-patient { flex-direction: column; align-items: stretch; gap: 4px; }
     .evolucion-patient-label { font-size: 11px; }
-    .evolucion-patient-input { height: 44px; font-size: 16px; padding: 0 12px; }
+    .evolucion-patient-input { height: 38px; font-size: 16px; padding: 0 10px; }
     .evolucion-input { height: 150px; font-size: 16px; padding: 10px 12px; }
     .evolucion-status { font-size: 13px; }
-    .evolucion-stop-btn { height: 40px; padding: 0 14px; font-size: 13px; }
+    .evolucion-stop-btn { height: 32px; padding: 0 10px; font-size: 12px; }
     .evolucion-shell[data-stage="cargar"] .evolucion-output { display: none; }
     .evolucion-shell[data-stage="resultado"] .evolucion-input-wrap { display: none; }
-    .evolucion-result-tabs {
+    .evolucion-quickbar { display: none; }
+    .evolucion-nav {
       display: flex;
-      gap: 6px;
+      gap: 4px;
       position: sticky;
       top: 0;
-      z-index: 4;
-      padding: 4px 0;
+      z-index: 5;
+      padding: 3px 0 4px;
       background: #1e1e1e;
     }
-    .evolucion-result-tab { height: 42px; font-size: 13px; letter-spacing: 0.02em; }
+    .evolucion-nav-btn {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 0 4px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--background-secondary);
+      border: 1px solid var(--background-modifier-border);
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .evolucion-nav-btn.is-active {
+      color: var(--text-on-accent);
+      background: var(--interactive-accent);
+      border-color: var(--interactive-accent);
+    }
+    .evolucion-tab-dot { width: 6px; height: 6px; }
     .evolucion-results { grid-template-columns: 1fr; gap: 10px; }
     .evolucion-col { padding: 10px; }
     .evolucion-col-text { height: 46vh; min-height: 240px; font-size: 15px; line-height: 1.5; }
-    .evolucion-col-head .evolucion-copy { height: 40px; padding: 0 14px; font-size: 13px; }
+    .evolucion-col-head .evolucion-copy { height: 32px; padding: 0 10px; font-size: 12px; }
     .evolucion-shell[data-result-tab="diagnostico"] .evolucion-col:not([data-column="diagnostico"]),
     .evolucion-shell[data-result-tab="evolucion"] .evolucion-col:not([data-column="evolucion"]),
     .evolucion-shell[data-result-tab="plan"] .evolucion-col:not([data-column="plan"]),
     .evolucion-shell[data-result-tab="todo"] .evolucion-col,
     .evolucion-shell:not([data-result-tab="todo"]) .evolucion-checklist,
     .evolucion-shell:not([data-result-tab="todo"]) .evolucion-plain { display: none; }
-    .evolucion-checklist { padding: 10px; }
-    .evolucion-checklist-title { font-size: 11px; }
-    .evolucion-checklist-list { font-size: 13px; line-height: 1.45; }
-    .evolucion-plain { padding: 10px; }
-    .evolucion-plain-head { flex-wrap: wrap; }
+    .evolucion-review-chip { height: 32px; padding: 0 8px; font-size: 12px; }
+    .evolucion-review-body { padding: 0 8px 8px; }
+    .evolucion-checklist-list { font-size: 12px; line-height: 1.45; }
+    .evolucion-plain { padding: 8px; }
+    .evolucion-plain-head { flex-wrap: wrap; margin-bottom: 4px; }
+    .evolucion-plain-sub { display: none; }
+    .evolucion-plain-title { font-size: 12px; }
     .evolucion-plain-actions { width: 100%; }
-    .evolucion-plain-actions .evolucion-copy { flex: 1 1 0; height: 40px; padding: 0 10px; font-size: 13px; }
+    .evolucion-plain-actions .evolucion-copy { flex: 1 1 0; height: 32px; padding: 0 8px; font-size: 12px; }
     .evolucion-plain-text { height: 300px; font-size: 15px; }
     .evolucion-thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .evolucion-thumb { width: auto; }
     .thumb-photo { height: 104px; }
     .evolucion-thumb input[type="date"] { height: 40px; font-size: 14px; }
-    .evolucion-thumb-remove { width: 36px; height: 36px; font-size: 18px; top: 4px; right: 4px; }
+    .evolucion-thumb-remove { width: 30px; height: 30px; font-size: 16px; top: 3px; right: 3px; }
     .evolucion-thumb-name { font-size: 12px; }
     .evolucion-limits-grid { grid-template-columns: 1fr; }
-    .evolucion-limits-reset { height: 40px; padding: 0 14px; }
+    .evolucion-limits-reset { height: 30px; padding: 0 10px; font-size: 12px; }
     .evolucion-limit-name { flex: 0 0 84px; font-size: 12px; }
     .evolucion-limit-input { width: 84px; height: 40px; font-size: 15px; }
     .evolucion-limit-unit { height: 40px; font-size: 12px; }
     .evolucion-mobile-bar {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 5px;
       position: sticky;
       bottom: 0;
       z-index: 6;
-      margin: auto -10px 0;
-      padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+      margin: auto -8px 0;
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
       background: #1e1e1e;
       border-top: 1px solid var(--background-modifier-border);
-      box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.22);
     }
+    .evolucion-bar-btn { height: 36px; padding: 0 6px; font-size: 13px; }
+    .evolucion-bar-btn.evolucion-stop-btn { height: 36px; padding: 0 10px; font-size: 12px; }
+    .evolucion-mobile-bar { bottom: 58px; }
+    .mock-mobile-navbar { display: flex; }
     .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar { display: flex; }
     .evolucion-shell[data-stage="resultado"] .evolucion-bar-resultado { display: flex; }
     .evolucion-bar-btn.evolucion-hidden { display: none; }
@@ -1220,9 +1323,18 @@
             </div>
           </div>
 
-          <div class="evolucion-stage" role="tablist" aria-label="Cargar o resultado">
-            <button type="button" class="evolucion-stage-btn is-active" data-stage="cargar" role="tab" aria-selected="true">Cargar</button>
-            <button type="button" class="evolucion-stage-btn" data-stage="resultado" role="tab" aria-selected="false">Resultado</button>
+          <div class="evolucion-quickbar">
+            <button type="button" class="evolucion-quick-btn" title="Cambiar modelo de IA">Modelo: gemini-2.5-flash ▾</button>
+            <button type="button" class="evolucion-quick-btn" title="Cambiar plantilla clínica">Plantilla: Clínica Médica — Formato Martín ▾</button>
+            <span class="evolucion-quick-meta">Hoy: 3.418 tokens</span>
+          </div>
+
+          <div class="evolucion-nav" role="tablist" aria-label="Navegación de Evolución AI">
+            <button type="button" class="evolucion-nav-btn is-active" data-nav="entrada" role="tab" title="Pegar notas y fotos" aria-label="Pegar notas y fotos"><span class="evolucion-nav-label">Entrada</span></button>
+            <button type="button" class="evolucion-nav-btn" data-nav="diagnostico" role="tab" title="Diagnóstico" aria-label="Diagnóstico" aria-selected="false"><span class="evolucion-nav-label">DX</span><span class="evolucion-tab-dot"></span></button>
+            <button type="button" class="evolucion-nav-btn" data-nav="evolucion" role="tab" title="Evolución" aria-label="Evolución" aria-selected="false"><span class="evolucion-nav-label">EVO</span><span class="evolucion-tab-dot"></span></button>
+            <button type="button" class="evolucion-nav-btn" data-nav="plan" role="tab" title="Plan" aria-label="Plan" aria-selected="false"><span class="evolucion-nav-label">PLAN</span><span class="evolucion-tab-dot"></span></button>
+            <button type="button" class="evolucion-nav-btn" data-nav="todo" role="tab" title="Para revisar y texto plano" aria-label="Para revisar y texto plano" aria-selected="false"><span class="evolucion-nav-label">Enviar</span><span class="evolucion-tab-dot"></span></button>
           </div>
 
           <div class="evolucion-input-wrap">
@@ -1319,18 +1431,11 @@
           <div class="evolucion-progress evolucion-hidden" id="progress"><div class="evolucion-progress-bar" id="progressBar"></div></div>
           <button type="button" class="evolucion-stop-btn evolucion-hidden" id="stopInline" title="Detener la cola al terminar la cama actual">Detener</button>
           <div class="evolucion-saved" id="saved">
-            <a href="#" id="savedLink">Nota guardada: Evoluciones/Evolución 2026-12-30 10-15.md</a>
+            <a href="#" id="savedLink">Nota guardada: Evoluciones/26-12-30 PÉREZ, JUAN.md</a>
           </div>
         </div>
 
         <div class="evolucion-output" id="output">
-          <div class="evolucion-result-tabs" role="tablist" aria-label="Resultado">
-            <button type="button" class="evolucion-result-tab" data-result-tab="diagnostico" role="tab" title="Diagnóstico" aria-label="Diagnóstico" aria-selected="false"><span class="evolucion-tab-label">DX</span><span class="evolucion-tab-dot"></span></button>
-            <button type="button" class="evolucion-result-tab is-active" data-result-tab="evolucion" role="tab" title="Evolución" aria-label="Evolución" aria-selected="true"><span class="evolucion-tab-label">EVO</span><span class="evolucion-tab-dot"></span></button>
-            <button type="button" class="evolucion-result-tab" data-result-tab="plan" role="tab" title="Plan" aria-label="Plan" aria-selected="false"><span class="evolucion-tab-label">PLAN</span><span class="evolucion-tab-dot"></span></button>
-            <button type="button" class="evolucion-result-tab" data-result-tab="todo" role="tab" title="Para revisar y texto plano" aria-label="Para revisar y texto plano" aria-selected="false"><span class="evolucion-tab-label">TODO</span><span class="evolucion-tab-dot"></span></button>
-          </div>
-
           <div class="evolucion-results">
           <div class="evolucion-col" data-column="diagnostico">
             <div class="evolucion-col-head">
@@ -1478,8 +1583,13 @@
   </div>
 </div>
 
-<p class="mock-caption">Mockup interactivo móvil-first · En móvil: <b>Cargar | Resultado</b>, pestañas <b>DX · EVO · PLAN · TODO</b>, barra inferior fija y menús <b>⋯</b> / <b>Ronda ⋯</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
+<div class="mock-mobile-navbar" aria-hidden="true">
+  <div class="mock-nav-pill"><span>5</span><span>⌕</span></div>
+  <div class="mock-nav-fab">+</div>
+</div>
 
-<script src="app.js"></script>
+<p class="mock-caption">Mockup interactivo móvil-first · En móvil: barra única <b>Entrada · DX · EVO · PLAN · Enviar</b>, revisión colapsable, barra inferior por encima de la navbar de Obsidian (simulada abajo) y menús <b>⋯</b> / <b>Ronda ⋯</b>. Agregá <b>?share=1</b> a la URL para simular el menú nativo de compartir.</p>
+
+<script src="app.js?v=0.6.0"></script>
 </body>
 </html>

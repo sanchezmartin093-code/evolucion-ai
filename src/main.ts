@@ -1,8 +1,16 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import type { ChatMessage, ColumnKey, ColumnSpec, Columns } from "./core";
-import { EvolucionSettingTab, mergeSettings, type EvolucionSettings } from "./settings";
+import { providerIdFor } from "./core";
+import {
+  EvolucionSettingTab,
+  mergeSettings,
+  providerKeyFor,
+  type EvolucionSettings,
+} from "./settings";
 import { EvolucionView, VIEW_TYPE_EVOLUCION } from "./view";
-import { chat, type ChatConfig } from "./ai";
+import { chatWithMeta, type ChatConfig, type ChatMeta } from "./ai";
+import { builtinTemplates, findTemplate, type ClinicalTemplate } from "./templates";
+import { listAllTemplates } from "./templateStore";
 import { saveEvolucionNote, updateEvolucionNote } from "./notes";
 import type { PendingImage } from "./images";
 import type { BedRecord } from "./draft";
@@ -26,10 +34,12 @@ export interface PipelineResult {
 
 export default class EvolucionPlugin extends Plugin {
   declare settings: EvolucionSettings;
+  templates: ClinicalTemplate[] = builtinTemplates();
   private views = new Set<EvolucionView>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    await this.refreshTemplates();
 
     this.registerView(
       VIEW_TYPE_EVOLUCION,
@@ -70,7 +80,23 @@ export default class EvolucionPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
+    this.refreshViews();
+  }
+
+  refreshViews(): void {
     for (const view of this.views) view.refreshFromSettings();
+  }
+
+  async refreshTemplates(): Promise<void> {
+    try {
+      this.templates = await listAllTemplates(this.app, this.settings.templatesFolder);
+    } catch {
+      this.templates = builtinTemplates();
+    }
+  }
+
+  templateFor(templateId?: string | null): ClinicalTemplate {
+    return findTemplate(this.templates, templateId || this.settings.templateId);
   }
 
   addViewInstance(view: EvolucionView): void {
@@ -112,6 +138,7 @@ export default class EvolucionPlugin extends Plugin {
         path: note.path,
         createdAt: new Date(note.createdAt),
         model: note.model || this.settings.model,
+        template: this.templateFor(bed.templateId).name,
         columns: bed.columns,
         specs: this.settings.columns,
         sourceText: bed.input,
@@ -131,18 +158,48 @@ export default class EvolucionPlugin extends Plugin {
   private chatConfig(): ChatConfig {
     return {
       baseUrl: this.settings.baseUrl,
-      apiKey: this.settings.apiKey,
+      apiKey: providerKeyFor(this.settings),
       model: this.settings.model,
       temperature: this.settings.temperature,
     };
   }
 
-  private chatFn(): ChatFn {
-    return (messages: ChatMessage[], opts?: { json?: boolean }) =>
-      chat(this.chatConfig(), messages, opts ?? {});
+  /** Persists token usage and rate-limit headers reported by the provider. */
+  private recordMeta(meta: ChatMeta): void {
+    const provider = providerIdFor(this.settings.baseUrl);
+    const today = new Date().toISOString().slice(0, 10);
+    const previous = this.settings.usage[provider];
+    const day =
+      previous && previous.date === today
+        ? { ...previous }
+        : { date: today, requests: 0, promptTokens: 0, completionTokens: 0 };
+    day.requests += 1;
+    if (meta.usage) {
+      day.promptTokens += meta.usage.promptTokens;
+      day.completionTokens += meta.usage.completionTokens;
+    }
+    this.settings.usage[provider] = day;
+    if (meta.rateLimits) {
+      this.settings.rateLimits = {
+        providerId: provider,
+        at: new Date().toISOString(),
+        limits: meta.rateLimits,
+      };
+    }
+    void this.saveData(this.settings);
   }
 
-  private pipelineConfig(): PipelineConfig {
+  private chatFn(): ChatFn {
+    return async (messages: ChatMessage[], opts?: { json?: boolean }) => {
+      const result = await chatWithMeta(this.chatConfig(), messages, {
+        json: opts?.json,
+        onMeta: (meta) => this.recordMeta(meta),
+      });
+      return result.text;
+    };
+  }
+
+  private pipelineConfig(template?: ClinicalTemplate | null): PipelineConfig {
     return {
       columns: this.settings.columns,
       extraInstructions: this.settings.extraInstructions,
@@ -151,11 +208,17 @@ export default class EvolucionPlugin extends Plugin {
         showClinicalDays: this.settings.showClinicalDays,
       },
       autoShorten: this.settings.autoShorten,
+      template: template ?? this.templateFor(),
     };
   }
 
-  async shortenText(key: ColumnKey, current: string): Promise<string> {
-    return shortenColumnStep(this.chatFn(), this.pipelineConfig(), key, current);
+  async shortenText(key: ColumnKey, current: string, templateId?: string): Promise<string> {
+    return shortenColumnStep(
+      this.chatFn(),
+      this.pipelineConfig(this.templateFor(templateId)),
+      key,
+      current,
+    );
   }
 
   async runPipeline(
@@ -163,7 +226,9 @@ export default class EvolucionPlugin extends Plugin {
     images: PendingImage[],
     patientLabel = "",
     bedName = "",
+    templateId?: string,
   ): Promise<PipelineResult> {
+    const template = this.templateFor(templateId);
     const result = await runPipelineSteps({
       input,
       images: images.map((image) => ({
@@ -171,7 +236,7 @@ export default class EvolucionPlugin extends Plugin {
         dataUrl: image.dataUrl,
         date: image.date,
       })),
-      config: this.pipelineConfig(),
+      config: this.pipelineConfig(template),
       chat: this.chatFn(),
     });
 
@@ -183,6 +248,7 @@ export default class EvolucionPlugin extends Plugin {
           notesFolder: this.settings.notesFolder,
           createdAt: new Date(),
           model: this.settings.model,
+          template: template.name,
           columns: result.columns,
           specs: this.settings.columns,
           sourceText: input,

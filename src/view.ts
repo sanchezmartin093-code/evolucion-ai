@@ -15,9 +15,12 @@ import {
   isBedPending,
   limitStatus,
   processingSignature,
+  providerIdFor,
   shortPatientName,
 } from "./core";
-import { AIError } from "./ai";
+import { AIError, QUICK_MODELS, estimateRequestTokens, listModels, modelInfoFor } from "./ai";
+import { formatTokenCount, providerKeyFor } from "./settings";
+import type { ClinicalTemplate } from "./templates";
 import { MAX_IMAGES, compressImageFile, type PendingImage } from "./images";
 import {
   clearBedImages,
@@ -39,6 +42,7 @@ export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
 type Stage = "cargar" | "resultado";
 type ResultTab = ColumnKey | "todo";
+type NavTab = "entrada" | ColumnKey | "todo";
 type ShareState = "" | "ok" | "warn" | "over";
 
 interface ColumnBox {
@@ -399,9 +403,15 @@ export class EvolucionView extends ItemView {
   private progressBarEl!: HTMLElement;
   private waBtn!: HTMLButtonElement;
   private mailBtn!: HTMLButtonElement;
-  private stageCargarBtn!: HTMLButtonElement;
-  private stageResultadoBtn!: HTMLButtonElement;
-  private resultTabBtns = new Map<ResultTab, HTMLButtonElement>();
+  private navBtns = new Map<NavTab, HTMLButtonElement>();
+  private quickModelBtn!: HTMLButtonElement;
+  private quickTemplateBtn!: HTMLButtonElement;
+  private quickMetaEl!: HTMLElement;
+  private tokenChipEl!: HTMLElement;
+  private reviewChipEl!: HTMLButtonElement;
+  private reviewChipTextEl!: HTMLElement;
+  private reviewBodyEl!: HTMLElement;
+  private reviewOpen = false;
   private barPasteBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
   private barProcessBtn!: HTMLButtonElement;
@@ -440,7 +450,8 @@ export class EvolucionView extends ItemView {
     this.boxes.clear();
     this.images = [];
     this.stopBtns = [];
-    this.resultTabBtns.clear();
+    this.navBtns.clear();
+    this.reviewOpen = false;
     this.copiedKeys.clear();
     this.pendingIds.clear();
 
@@ -450,9 +461,16 @@ export class EvolucionView extends ItemView {
     const shell = root.createDiv({ cls: "evolucion-shell" });
     this.shellEl = shell;
 
+    this.addAction("layout-template", "Plantilla de esta cama", (event) =>
+      this.openTemplateMenu(event, true),
+    );
+    this.addAction("more-horizontal", "Ronda", (event) => this.openRoundMenu(event));
+    this.addAction("settings", "Ajustes de Evolución AI", () => this.plugin.openSettings());
+
     this.buildKeyBanner(shell);
     this.buildBedsBar(shell);
-    this.buildStageSwitch(shell);
+    this.buildNav(shell);
+    this.buildQuickBar(shell);
 
     const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
 
@@ -512,6 +530,7 @@ export class EvolucionView extends ItemView {
     this.buildLimitsPanel(inputWrap);
 
     this.thumbsEl = inputWrap.createDiv({ cls: "evolucion-thumbs" });
+    this.tokenChipEl = inputWrap.createDiv({ cls: "evolucion-token-chip" });
     this.statusEl = inputWrap.createDiv({ cls: "evolucion-status" });
     this.progressEl = inputWrap.createDiv({ cls: "evolucion-progress evolucion-hidden" });
     this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
@@ -533,7 +552,6 @@ export class EvolucionView extends ItemView {
     this.rawPreEl = this.rawDetailsEl.createEl("pre", { cls: "evolucion-raw-pre" });
 
     const output = shell.createDiv({ cls: "evolucion-output" });
-    this.buildResultTabs(output);
 
     const results = output.createDiv({ cls: "evolucion-results" });
     for (const spec of this.plugin.settings.columns) {
@@ -570,6 +588,19 @@ export class EvolucionView extends ItemView {
     }
 
     this.checklistEl = output.createDiv({ cls: "evolucion-checklist evolucion-hidden" });
+    this.reviewChipEl = this.checklistEl.createEl("button", {
+      cls: "evolucion-review-chip",
+      attr: { type: "button", "aria-expanded": "false" },
+    });
+    this.reviewChipTextEl = this.reviewChipEl.createSpan({ cls: "evolucion-review-text" });
+    this.reviewChipEl.createSpan({ cls: "evolucion-review-caret", text: "▾" });
+    this.reviewBodyEl = this.checklistEl.createDiv({
+      cls: "evolucion-review-body evolucion-hidden",
+    });
+    this.registerDomEvent(this.reviewChipEl, "click", () => {
+      this.reviewOpen = !this.reviewOpen;
+      this.applyReviewOpen();
+    });
 
     const plain = output.createDiv({ cls: "evolucion-plain" });
     const plainHead = plain.createDiv({ cls: "evolucion-plain-head" });
@@ -624,6 +655,7 @@ export class EvolucionView extends ItemView {
     });
     this.registerDomEvent(this.inputEl, "input", () => {
       this.updateActiveChipLabel();
+      this.updateTokenChip();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
@@ -666,6 +698,8 @@ export class EvolucionView extends ItemView {
     this.setStage("cargar");
     this.setResultTab("evolucion");
     this.applyShareVisibility();
+    this.updateQuickBar();
+    this.updateTokenChip();
 
     this.ready = this.initBeds();
     await this.ready;
@@ -748,51 +782,45 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.roundMenuBtn, "click", (event) => this.openRoundMenu(event));
   }
 
-  private buildStageSwitch(parent: HTMLElement): void {
-    const stage = parent.createDiv({
-      cls: "evolucion-stage",
-      attr: { role: "tablist", "aria-label": "Cargar o resultado" },
+  private buildNav(parent: HTMLElement): void {
+    const nav = parent.createDiv({
+      cls: "evolucion-nav",
+      attr: { role: "tablist", "aria-label": "Navegación de Evolución AI" },
     });
-    const make = (id: Stage, label: string): HTMLButtonElement => {
-      const btn = stage.createEl("button", {
-        cls: "evolucion-stage-btn",
-        text: label,
-        attr: { type: "button", role: "tab", "data-stage": id },
-      });
-      this.registerDomEvent(btn, "click", () => this.setStage(id));
-      return btn;
-    };
-    this.stageCargarBtn = make("cargar", "Cargar");
-    this.stageResultadoBtn = make("resultado", "Resultado");
-  }
-
-  private buildResultTabs(parent: HTMLElement): void {
-    const tabs = parent.createDiv({
-      cls: "evolucion-result-tabs",
-      attr: { role: "tablist", "aria-label": "Resultado" },
-    });
-    const items: Array<[ResultTab, string, string]> = [
+    const items: Array<[NavTab, string, string]> = [
+      ["entrada", "Entrada", "Pegar notas y fotos"],
       ["diagnostico", "DX", "Diagnóstico"],
       ["evolucion", "EVO", "Evolución"],
       ["plan", "PLAN", "Plan"],
-      ["todo", "TODO", "Para revisar y texto plano"],
+      ["todo", "Enviar", "Para revisar y texto plano"],
     ];
-    for (const [id, short, full] of items) {
-      const btn = tabs.createEl("button", {
-        cls: "evolucion-result-tab",
-        attr: {
-          type: "button",
-          role: "tab",
-          "data-result-tab": id,
-          title: full,
-          "aria-label": full,
-        },
+    for (const [id, label, title] of items) {
+      const btn = nav.createEl("button", {
+        cls: "evolucion-nav-btn",
+        attr: { type: "button", role: "tab", title, "aria-label": title, "data-nav": id },
       });
-      btn.createSpan({ cls: "evolucion-tab-label", text: short });
-      btn.createSpan({ cls: "evolucion-tab-dot" });
-      this.registerDomEvent(btn, "click", () => this.setResultTab(id));
-      this.resultTabBtns.set(id, btn);
+      btn.createSpan({ cls: "evolucion-nav-label", text: label });
+      if (id !== "entrada") btn.createSpan({ cls: "evolucion-tab-dot" });
+      this.registerDomEvent(btn, "click", () => this.onNavClick(id));
+      this.navBtns.set(id, btn);
     }
+  }
+
+  private buildQuickBar(parent: HTMLElement): void {
+    const bar = parent.createDiv({ cls: "evolucion-quickbar" });
+    this.quickModelBtn = bar.createEl("button", {
+      cls: "evolucion-quick-btn",
+      attr: { type: "button", title: "Cambiar modelo de IA" },
+    });
+    this.quickTemplateBtn = bar.createEl("button", {
+      cls: "evolucion-quick-btn",
+      attr: { type: "button", title: "Cambiar plantilla clínica" },
+    });
+    this.quickMetaEl = bar.createSpan({ cls: "evolucion-quick-meta" });
+    this.registerDomEvent(this.quickModelBtn, "click", (event) => this.openModelMenu(event));
+    this.registerDomEvent(this.quickTemplateBtn, "click", (event) =>
+      this.openTemplateMenu(event, true),
+    );
   }
 
   private buildMobileBar(parent: HTMLElement): void {
@@ -895,6 +923,12 @@ export class EvolucionView extends ItemView {
       );
       menu.addItem((item) =>
         item
+          .setTitle("Plantilla de esta cama…")
+          .setIcon("layout-template")
+          .onClick((evt) => this.openTemplateMenu(evt as MouseEvent, true)),
+      );
+      menu.addItem((item) =>
+        item
           .setTitle("Mover a la izquierda")
           .setIcon("arrow-left")
           .setDisabled(this.busy || index <= 0)
@@ -934,6 +968,19 @@ export class EvolucionView extends ItemView {
 
   private openRoundMenu(event: MouseEvent): void {
     this.showMenu(event, (menu) => {
+      menu.addItem((item) =>
+        item
+          .setTitle("Plantilla clínica…")
+          .setIcon("layout-template")
+          .onClick((evt) => this.openTemplateMenu(evt as MouseEvent, false)),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Modelo de IA…")
+          .setIcon("cpu")
+          .onClick((evt) => this.openModelMenu(evt as MouseEvent)),
+      );
+      menu.addSeparator();
       menu.addItem((item) =>
         item
           .setTitle("Procesar pendientes")
@@ -993,6 +1040,188 @@ export class EvolucionView extends ItemView {
     });
   }
 
+  private openModelMenu(event: MouseEvent): void {
+    const settings = this.plugin.settings;
+    const provider = this.providerId();
+    const cache = settings.modelCache;
+    const fromCache = cache && cache.providerId === provider ? cache.models : [];
+    const quick = QUICK_MODELS[provider] ?? [];
+    const ids: string[] = [];
+    for (const id of [settings.model, ...quick, ...fromCache.map((model) => model.id)]) {
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+    const info = modelInfoFor(provider, settings.model);
+    this.showMenu(event, (menu) => {
+      menu.addItem((item) =>
+        item
+          .setTitle(
+            `Actual: ${settings.model}${info.contextWindow ? ` · ${formatTokenCount(info.contextWindow)} ctx` : ""}`,
+          )
+          .setDisabled(true),
+      );
+      menu.addSeparator();
+      for (const id of ids.slice(0, 40)) {
+        const model = fromCache.find((entry) => entry.id === id) ?? modelInfoFor(provider, id);
+        const suffix = model.contextWindow
+          ? ` · ${formatTokenCount(model.contextWindow)} ctx${model.vision ? " · 👁" : ""}`
+          : model.vision
+            ? " · 👁"
+            : "";
+        menu.addItem((item) =>
+          item
+            .setTitle(`${id}${suffix}`)
+            .setChecked(id === settings.model)
+            .onClick(async () => {
+              settings.model = id;
+              await this.plugin.saveSettings();
+              this.updateQuickBar();
+            }),
+        );
+      }
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle("Actualizar lista de modelos")
+          .setIcon("refresh-cw")
+          .onClick(() => {
+            void this.refreshModelsQuick();
+          }),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("API, cuota y tokens…")
+          .setIcon("key")
+          .onClick(() => this.plugin.openSettings()),
+      );
+    });
+  }
+
+  private openTemplateMenu(event: MouseEvent, bedScoped = false): void {
+    const settings = this.plugin.settings;
+    const bed = this.activeBed();
+    const activeId = bedScoped
+      ? (bed?.templateId ?? settings.templateId)
+      : settings.templateId;
+    this.showMenu(event, (menu) => {
+      menu.addItem((item) =>
+        item
+          .setTitle(bedScoped ? "Plantilla de esta cama" : "Plantilla clínica global")
+          .setDisabled(true),
+      );
+      menu.addSeparator();
+      if (bedScoped) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`Usar la global (${this.plugin.templateFor(settings.templateId).name})`)
+            .setChecked(!bed?.templateId)
+            .onClick(async () => {
+              if (!bed) return;
+              bed.templateId = undefined;
+              await await saveBed(bed);
+              this.updateQuickBar();
+              this.updateChecklist();
+              new Notice(`Esta cama usa la plantilla global: ${this.plugin.templateFor().name}`);
+            }),
+        );
+      }
+      for (const template of this.plugin.templates) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`${template.name}${template.source === "vault" ? " (vault)" : ""}`)
+            .setChecked(template.id === activeId)
+            .onClick(async () => {
+              if (bedScoped && bed) {
+                bed.templateId = template.id;
+                await await saveBed(bed);
+                new Notice(`Plantilla de ${bed.name}: ${template.name}`);
+              } else {
+                settings.templateId = template.id;
+                await this.plugin.saveSettings();
+              }
+              this.updateQuickBar();
+              this.updateChecklist();
+            }),
+        );
+      }
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle("Administrar plantillas…")
+          .setIcon("settings")
+          .onClick(() => this.plugin.openSettings()),
+      );
+    });
+  }
+
+  private async refreshModelsQuick(): Promise<void> {
+    const settings = this.plugin.settings;
+    const provider = this.providerId();
+    const notice = new Notice("Actualizando modelos…", 10_000);
+    try {
+      const models = await listModels({
+        baseUrl: settings.baseUrl,
+        apiKey: providerKeyFor(settings, provider),
+      });
+      settings.modelCache = {
+        providerId: provider,
+        fetchedAt: new Date().toISOString(),
+        models: models.slice(0, 300),
+      };
+      await this.plugin.saveSettings();
+      notice.hide();
+      new Notice(`Modelos actualizados: ${models.length}.`, 4000);
+      if (!models.some((model) => model.id === settings.model) && models.length) {
+        // Keep the current model; the user can pick another from the menu.
+      }
+    } catch (error) {
+      notice.hide();
+      new Notice(error instanceof Error ? error.message : String(error), 8000);
+    }
+  }
+
+  private providerId(): string {
+    return providerIdFor(this.plugin.settings.baseUrl);
+  }
+
+  private activeTemplate(): ClinicalTemplate {
+    const bed = this.activeBed();
+    return this.plugin.templateFor(bed?.templateId ?? this.plugin.settings.templateId);
+  }
+
+  private updateQuickBar(): void {
+    if (!this.quickModelBtn) return;
+    const settings = this.plugin.settings;
+    const template = this.activeTemplate();
+    this.quickModelBtn.setText(`Modelo: ${settings.model || "—"} ▾`);
+    this.quickTemplateBtn.setText(`Plantilla: ${template.name} ▾`);
+    const today = new Date().toISOString().slice(0, 10);
+    const usage = settings.usage[this.providerId()];
+    const used = usage && usage.date === today ? usage.promptTokens + usage.completionTokens : 0;
+    this.quickMetaEl.setText(used ? `Hoy: ${formatTokenCount(used)} tokens` : "");
+  }
+
+  private updateTokenChip(): void {
+    if (!this.tokenChipEl || !this.inputEl) return;
+    const text = this.inputEl.value;
+    const images = this.images.length;
+    const approx = estimateRequestTokens(text, images);
+    if (!text.trim() && !images) {
+      this.tokenChipEl.setText("");
+      return;
+    }
+    const info = modelInfoFor(this.providerId(), this.plugin.settings.model);
+    const ctx = info.contextWindow
+      ? ` · ${((approx / info.contextWindow) * 100).toFixed(1).replace(".", ",")} % de ${formatTokenCount(info.contextWindow)}`
+      : "";
+    this.tokenChipEl.setText(`≈ ${formatTokenCount(approx)} tokens de entrada (estimado)${ctx}`);
+  }
+
+  private applyReviewOpen(): void {
+    this.checklistEl?.classList.toggle("is-open", this.reviewOpen);
+    this.reviewBodyEl?.classList.toggle("evolucion-hidden", !this.reviewOpen);
+    this.reviewChipEl?.setAttribute("aria-expanded", this.reviewOpen ? "true" : "false");
+  }
+
   private openLimitsFromMenu(): void {
     this.setStage("cargar");
     this.setLimitsOpen(true);
@@ -1005,28 +1234,36 @@ export class EvolucionView extends ItemView {
     this.stage = stage;
     if (!this.shellEl) return;
     this.shellEl.dataset.stage = stage;
-    this.stageCargarBtn?.classList.toggle("is-active", stage === "cargar");
-    this.stageResultadoBtn?.classList.toggle("is-active", stage === "resultado");
-    this.stageCargarBtn?.setAttribute("aria-selected", stage === "cargar" ? "true" : "false");
-    this.stageResultadoBtn?.setAttribute(
-      "aria-selected",
-      stage === "resultado" ? "true" : "false",
-    );
+    this.syncNav();
   }
 
   private setResultTab(tab: ResultTab): void {
     this.resultTab = tab;
     if (!this.shellEl) return;
     this.shellEl.dataset.resultTab = tab;
-    for (const [id, btn] of this.resultTabBtns) {
-      const active = id === tab;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", active ? "true" : "false");
+    this.syncNav();
+  }
+
+  private syncNav(): void {
+    const active: NavTab = this.stage === "cargar" ? "entrada" : this.resultTab;
+    for (const [id, btn] of this.navBtns) {
+      const on = id === active;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
     }
   }
 
+  private onNavClick(tab: NavTab): void {
+    if (tab === "entrada") {
+      this.setStage("cargar");
+      return;
+    }
+    this.setResultTab(tab);
+    this.setStage("resultado");
+  }
+
   private setTabStatus(tab: ResultTab, status: ShareState): void {
-    const btn = this.resultTabBtns.get(tab);
+    const btn = this.navBtns.get(tab);
     if (!btn) return;
     if (status) btn.dataset.status = status;
     else delete btn.dataset.status;
@@ -1038,7 +1275,7 @@ export class EvolucionView extends ItemView {
     if (/^https?:\/\/(localhost|127\.0\.0\.1)|ollama/i.test(settings.baseUrl.trim())) {
       return false;
     }
-    return !settings.apiKey.trim();
+    return !providerKeyFor(settings).trim();
   }
 
   private updateKeyBanner(): void {
@@ -1203,6 +1440,9 @@ export class EvolucionView extends ItemView {
     }));
     this.renderThumbs();
     this.updateActiveChipLabel();
+    this.updateTokenChip();
+    this.updateQuickBar();
+    this.updateChecklist();
   }
 
   private readDomIntoBed(bed: BedRecord): void {
@@ -1401,6 +1641,7 @@ export class EvolucionView extends ItemView {
       // ignore
     }
     this.inputEl.scrollTop = this.inputEl.scrollHeight;
+    this.updateTokenChip();
     new Notice(
       "Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy.",
       6000,
@@ -1461,6 +1702,8 @@ export class EvolucionView extends ItemView {
   refreshFromSettings(): void {
     this.updateKeyBanner();
     if (!this.boxes.size) return;
+    this.updateQuickBar();
+    this.updateTokenChip();
     const settings = this.plugin.settings;
     for (const spec of settings.columns) {
       const box = this.boxes.get(spec.key);
@@ -1479,6 +1722,7 @@ export class EvolucionView extends ItemView {
       this.updateCounter(spec.key);
     }
     this.renderBedTabs();
+    this.updateChecklist();
   }
 
   private setLimitsOpen(open: boolean): void {
@@ -1646,12 +1890,18 @@ export class EvolucionView extends ItemView {
   }
 
   private updateChecklist(): void {
-    if (!this.checklistEl) return;
+    if (!this.checklistEl || !this.reviewChipTextEl || !this.reviewBodyEl) return;
     const columns = this.currentColumns();
     const hasContent = Boolean(
       columns.diagnostico.trim() || columns.evolucion.trim() || columns.plan.trim(),
     );
-    const warnings = hasContent ? checkCompleteness(columns) : [];
+    const template = this.activeTemplate();
+    const warnings = hasContent
+      ? checkCompleteness(columns, {
+          systems: template.systems.map((system) => system.name),
+          omitEmpty: template.omitEmpty,
+        })
+      : [];
     if (hasContent) {
       for (const warning of guardianWarnings(this.ungroundedNow())) {
         if (warnings.length >= 14) break;
@@ -1659,7 +1909,7 @@ export class EvolucionView extends ItemView {
       }
     }
 
-    this.checklistEl.empty();
+    this.reviewBodyEl.empty();
     this.checklistEl.removeClass("is-ok", "is-warn", "evolucion-hidden");
 
     if (!hasContent) {
@@ -1667,26 +1917,20 @@ export class EvolucionView extends ItemView {
       this.setTabStatus("todo", "");
       return;
     }
-    this.setTabStatus("todo", warnings.length ? "warn" : "ok");
     if (!warnings.length) {
+      this.setTabStatus("todo", "ok");
       this.checklistEl.addClass("is-ok");
-      this.checklistEl.createDiv({
-        cls: "evolucion-checklist-title",
-        text: "PARA REVISAR ANTES DE ENVIAR",
-      });
-      this.checklistEl.createDiv({
-        cls: "evolucion-checklist-ok",
-        text: "Sin observaciones automáticas.",
-      });
-      return;
+      this.reviewChipTextEl.setText("Sin observaciones automáticas · lista para enviar");
+    } else {
+      this.setTabStatus("todo", "warn");
+      this.checklistEl.addClass("is-warn");
+      this.reviewChipTextEl.setText(
+        `${warnings.length} observación${warnings.length === 1 ? "" : "es"} para revisar`,
+      );
+      const list = this.reviewBodyEl.createEl("ul", { cls: "evolucion-checklist-list" });
+      for (const warning of warnings) list.createEl("li", { text: warning });
     }
-    this.checklistEl.addClass("is-warn");
-    this.checklistEl.createDiv({
-      cls: "evolucion-checklist-title",
-      text: `PARA REVISAR ANTES DE ENVIAR (${warnings.length})`,
-    });
-    const list = this.checklistEl.createEl("ul", { cls: "evolucion-checklist-list" });
-    for (const warning of warnings) list.createEl("li", { text: warning });
+    this.applyReviewOpen();
   }
 
   private markCopied(key: ColumnKey, copied: boolean): void {
@@ -1955,6 +2199,7 @@ export class EvolucionView extends ItemView {
         this.renderThumbs();
         void deleteDraftImage(image.id);
         this.updateActiveChipLabel();
+        this.updateTokenChip();
       });
       card.createDiv({ cls: "evolucion-thumb-name", text: image.name });
       card.createDiv({
@@ -2019,6 +2264,7 @@ export class EvolucionView extends ItemView {
     if (added) {
       this.renderThumbs();
       this.updateActiveChipLabel();
+      this.updateTokenChip();
     }
   }
 
@@ -2052,11 +2298,13 @@ export class EvolucionView extends ItemView {
     );
 
     try {
+      const template = this.activeTemplate();
       const result = await this.plugin.runPipeline(
         text,
         this.images,
         this.patientEl.value.trim(),
         this.activeBed()?.name ?? "",
+        template.id,
       );
       this.setColumns(result.columns);
       this.persistDraft();
@@ -2147,6 +2395,7 @@ export class EvolucionView extends ItemView {
             images,
             bed.patient.trim(),
             bed.name,
+            bed.templateId,
           );
           bed.columns = { ...result.columns };
           bed.updatedAt = Date.now();
@@ -2206,7 +2455,11 @@ export class EvolucionView extends ItemView {
         const spec = this.spec(key);
         this.setStatus(`Acortando ${spec.title}…`);
         const current = box.textEl.value;
-        const next = await this.plugin.shortenText(key, current);
+        const next = await this.plugin.shortenText(
+          key,
+          current,
+          this.activeTemplate().id,
+        );
         if (
           next &&
           countUnits(next, spec.unit) < countUnits(current, spec.unit)

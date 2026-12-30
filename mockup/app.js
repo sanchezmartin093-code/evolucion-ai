@@ -119,7 +119,7 @@
       input: INPUT,
       fresh: { diagnostico: DX, evolucion: LONG_EVO, plan: PLAN },
       evoShort: SHORT_EVO,
-      saved: "Evoluciones/C1 - Evolución 2026-12-30 10-15.md"
+      saved: "Evoluciones/26-12-30 PÉREZ, JUAN.md"
     },
     {
       name: "C2",
@@ -228,6 +228,7 @@
   var renameCancel = $("renameCancel");
   var thumbsEl = $("thumbs");
   var toastTimer = null;
+  var reviewOpen = false;
   var confirmCallback = null;
   var renameCallback = null;
   var flashTimer = null;
@@ -235,7 +236,7 @@
   function col(key) { return document.querySelector('.evolucion-col[data-column="' + key + '"]'); }
   function areaOf(key) { return col(key).querySelector(".evolucion-col-text"); }
   function counterOf(key) { return col(key).querySelector(".evolucion-counter"); }
-  function tabOf(tab) { return document.querySelector('.evolucion-result-tab[data-result-tab="' + tab + '"]'); }
+  function tabOf(tab) { return document.querySelector('.evolucion-nav-btn[data-nav="' + tab + '"]'); }
   function fmt(n) { return n.toLocaleString("es-AR"); }
   function countUnits(text, unit) {
     if (unit === "chars") return text.length;
@@ -253,24 +254,25 @@
 
   /* ---------- Etapas y pestañas ---------- */
 
+  function syncNav() {
+    var active = stage === "cargar" ? "entrada" : resultTab;
+    document.querySelectorAll(".evolucion-nav-btn").forEach(function (btn) {
+      var on = btn.getAttribute("data-nav") === active;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
   function setStage(next) {
     stage = next;
     shell.setAttribute("data-stage", next);
-    document.querySelectorAll(".evolucion-stage-btn").forEach(function (btn) {
-      var active = btn.getAttribute("data-stage") === next;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", active ? "true" : "false");
-    });
+    syncNav();
   }
 
   function setResultTab(tab) {
     resultTab = tab;
     shell.setAttribute("data-result-tab", tab);
-    document.querySelectorAll(".evolucion-result-tab").forEach(function (btn) {
-      var active = btn.getAttribute("data-result-tab") === tab;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", active ? "true" : "false");
-    });
+    syncNav();
   }
 
   function setTabStatus(tab, status) {
@@ -397,41 +399,62 @@
     return warnings;
   }
 
+  function renderChecklist() {
+    if (!checklistEl.__hasContent) return;
+    var warnings = checklistEl.__warnings || [];
+    checklistEl.className = "evolucion-checklist" + (checklistEl.__state || "");
+    checklistEl.classList.toggle("is-open", reviewOpen);
+    checklistEl.innerHTML = "";
+    var chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "evolucion-review-chip";
+    chip.setAttribute("aria-expanded", reviewOpen ? "true" : "false");
+    var text = document.createElement("span");
+    text.className = "evolucion-review-text";
+    text.textContent = warnings.length
+      ? warnings.length + " observación" + (warnings.length === 1 ? "" : "es") + " para revisar"
+      : "Sin observaciones automáticas · lista para enviar";
+    chip.appendChild(text);
+    var caret = document.createElement("span");
+    caret.className = "evolucion-review-caret";
+    caret.textContent = "▾";
+    chip.appendChild(caret);
+    chip.addEventListener("click", function () {
+      reviewOpen = !reviewOpen;
+      renderChecklist();
+    });
+    checklistEl.appendChild(chip);
+    if (warnings.length) {
+      var body = document.createElement("div");
+      body.className = "evolucion-review-body" + (reviewOpen ? "" : " evolucion-hidden");
+      var ul = document.createElement("ul");
+      ul.className = "evolucion-checklist-list";
+      warnings.forEach(function (w) {
+        var li = document.createElement("li");
+        li.textContent = w;
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+      checklistEl.appendChild(body);
+    }
+  }
+
   function updateChecklist() {
     var hasContent = areaOf("diagnostico").value.trim() || areaOf("evolucion").value.trim() || areaOf("plan").value.trim();
-    checklistEl.className = "evolucion-checklist";
+    checklistEl.__hasContent = Boolean(hasContent);
     checklistEl.innerHTML = "";
     if (!hasContent) {
-      checklistEl.classList.add("evolucion-hidden");
+      checklistEl.className = "evolucion-checklist evolucion-hidden";
       setTabStatus("todo", "");
       updateBarShorten();
       return;
     }
     var warnings = computeChecklist();
+    checklistEl.__warnings = warnings;
+    checklistEl.__state = warnings.length ? " is-warn" : " is-ok";
     setTabStatus("todo", warnings.length ? "warn" : "ok");
-    var title = document.createElement("div");
-    title.className = "evolucion-checklist-title";
-    if (!warnings.length) {
-      checklistEl.classList.add("is-ok");
-      title.textContent = "PARA REVISAR ANTES DE ENVIAR";
-      checklistEl.appendChild(title);
-      var ok = document.createElement("div");
-      ok.className = "evolucion-checklist-ok";
-      ok.textContent = "Sin observaciones automáticas.";
-      checklistEl.appendChild(ok);
-      return;
-    }
-    checklistEl.classList.add("is-warn");
-    title.textContent = "PARA REVISAR ANTES DE ENVIAR (" + warnings.length + ")";
-    checklistEl.appendChild(title);
-    var ul = document.createElement("ul");
-    ul.className = "evolucion-checklist-list";
-    warnings.forEach(function (w) {
-      var li = document.createElement("li");
-      li.textContent = w;
-      ul.appendChild(li);
-    });
-    checklistEl.appendChild(ul);
+    renderChecklist();
+    updateBarShorten();
   }
 
   function hasOverLimit() {
@@ -1154,12 +1177,36 @@
 
   /* ---------- Eventos ---------- */
 
-  document.querySelectorAll(".evolucion-stage-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () { setStage(btn.getAttribute("data-stage")); });
+  document.querySelectorAll(".evolucion-nav-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var nav = btn.getAttribute("data-nav");
+      if (nav === "entrada") {
+        setStage("cargar");
+        return;
+      }
+      setResultTab(nav);
+      setStage("resultado");
+    });
   });
-  document.querySelectorAll(".evolucion-result-tab").forEach(function (btn) {
-    btn.addEventListener("click", function () { setResultTab(btn.getAttribute("data-result-tab")); });
-  });
+
+  var inputForChip = $("input");
+  var thumbsForChip = $("thumbs");
+  var tokenChipEl = $("tokenChip");
+  function updateTokenChip() {
+    if (!tokenChipEl) return;
+    var text = inputForChip ? inputForChip.value : "";
+    var images = thumbsForChip ? thumbsForChip.children.length : 0;
+    if (!text.trim() && !images) {
+      tokenChipEl.textContent = "";
+      return;
+    }
+    var approx = Math.ceil(text.trim().length / 4) + images * 1000;
+    var pct = ((approx / 1048576) * 100).toFixed(1).replace(".", ",");
+    tokenChipEl.textContent = "≈ " + fmt(approx) + " tokens de entrada (estimado) · " + pct + " % de 1.048.576";
+  }
+  if (inputForChip) inputForChip.addEventListener("input", updateTokenChip);
+  if (thumbsForChip && window.MutationObserver) new MutationObserver(updateTokenChip).observe(thumbsForChip, { childList: true });
+  updateTokenChip();
 
   bedMenuBtn.addEventListener("click", openBedMenu);
   roundMenuBtn.addEventListener("click", openRoundMenu);

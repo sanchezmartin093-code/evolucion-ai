@@ -26,6 +26,8 @@ export interface BedRecord {
   note?: BedNoteRef;
   /** Fingerprint of the input/patient/images that produced `columns`. */
   processedSig?: string;
+  /** Plantilla clínica propia de esta cama (si no, usa la global de Ajustes). */
+  templateId?: string;
 }
 
 interface StoredImage extends DraftImage {

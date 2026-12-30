@@ -2,7 +2,7 @@
 
 Pega todas las evoluciones médicas previas de un paciente (texto plano, desordenadas) y, si hace falta, adjunta fotos de laboratorios o estudios. Una IA lo consolida y devuelve **tres columnas listas para copiar**: **Diagnóstico**, **Evolución** y **Plan**, todo en MAYÚSCULAS, dentro de límites configurables por columna, con contador en vivo y botón de acortar. También guarda el resultado como nota en tu vault, junto con las fotos adjuntas.
 
-Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): dos etapas (**Cargar** → **Resultado**), pestañas por columna, barra de acciones fija abajo en la zona del pulgar y menús limpios para no llenar la pantalla de botones. En escritorio se mantienen las tres columnas en paralelo.
+Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): una **barra única de 5 pestañas** (**Entrada · DX · EVO · PLAN · Enviar**), revisión colapsable en una línea, barra de acciones que queda **por encima de la barra flotante de Obsidian** (sin superposiciones) y menús nativos en la cabecera para no llenar la pantalla de botones. En escritorio se mantienen las tres columnas en paralelo, con selector rápido de **modelo** y **plantilla**. Incluye **plantillas clínicas** por especialidad (la de Martín, Clínica Clásica, UTI, Cirugía, Guardia y las tuyas guardadas como notas `.md` en el vault) y **gestión de API multi-proveedor** con catálogo de modelos, ventana de contexto, visión y tokens/cuota disponibles.
 
 > Herramienta de documentación. El resultado es un borrador: revisalo siempre antes de copiarlo a la historia clínica o enviarlo. No es un dispositivo médico ni un sistema certificado.
 
@@ -10,14 +10,14 @@ Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): d
 
 - **Procesar texto pegado**: ordena cronológicamente el material, consolida el estado actual y redacta las tres columnas con el formato pedido.
 - **Diagnóstico**: diagnósticos activos, uno por línea (`- `), de mayor a menor importancia clínica.
-- **Evolución**: por sistemas, en orden fijo (neurológico, hemodinámico, respiratorio, infeccioso, renal, hematológico, metabólico, abdomen, quirúrgico), con los estudios como sub-ítems `* ESTUDIO FECHA: HALLAZGO`, ubicados en el sistema que corresponde (hemograma y coagulación en HEMATOLÓGICO; glucemia, HbA1c, perfil lipídico y función tiroidea en METABÓLICO; creatinina, urea e ionograma en RENAL; hepatograma y estudios abdominales en ABDOMEN; etc.).
+- **Evolución dirigida por plantilla**: por defecto usa la plantilla **Clínica Médica — Formato Martín** (NEUROLÓGICO, HEMODINÁMICO, RESPIRATORIO, INFECCIOSO, RENAL, HEMATOLÓGICO, ABDOMEN, QUIRÚRGICO, METABÓLICO) con las guías detalladas de cada sistema (vasoactivos, medicación con dosis y horario, ecocardiograma con FE/TAPSE/septum, fórmula leucocitaria y cultivos del más reciente al más antiguo, glicada, etc.). Los sistemas sin datos muestran `SIN DATOS REGISTRADOS` salvo que la plantilla active **omitir sistemas vacíos**. También están las plantillas Clínica Clásica, UTI, Cirugía General postoperatorio y Guardia SOAP. Los estudios van como sub-ítems `* ESTUDIO FECHA: HALLAZGO` y el guardián los reubica según las reglas de la plantilla activa (en Martín, leucocitos/fórmula/cultivos → INFECCIOSO; Hb/plaquetas → HEMATOLÓGICO).
 - **Fecha de hoy en el prompt**: la fecha actual viaja en el mensaje a la IA para que calcule bien `DÍA N DE INTERNACIÓN / DÍA M DE ANTIBIÓTICO` aunque la última nota pegada sea de ayer.
 - **Cambios del día por sistema y días clínicos**: cada sistema de la Evolución arranca directamente con lo nuevo respecto de las notas previas (si no hay cambios en ese sistema, `SIN CAMBIOS`), sin línea general de cambios. La Evolución también arranca con `- DÍA X DE INTERNACIÓN / DÍA X DE ANTIBIÓTICO` cuando las fechas lo permiten. Ambos se pueden apagar en Ajustes.
 - **Plan**: un ítem por diagnóstico, en el mismo orden, con solo lo documentado.
 - **Todo en MAYÚSCULAS**: el plugin lo fuerza en código sobre cada columna antes de mostrarla, copiarla o guardarla.
 - **Límites por columna** (caracteres o palabras), configurables. Contador en vivo `1842 / 2500 caracteres · FALTAN 658` (o `SOBRAN 120`). Si una columna se pasa, el plugin hace una pasada extra de IA para acortarla conservando diagnósticos, fechas, valores alterados, dosis y plan; también hay botón **Acortar** manual. Los límites también se editan al vuelo desde el botón **Límites de texto** del panel.
 - **Texto plano para enviar**: debajo de las columnas, un bloque con las tres una debajo de la otra, botón **Copiar todo**, **Expandir** (vista completa), **Compartir** (hoja nativa del teléfono) y, en escritorio, **WhatsApp** / **Correo**. El campo **Paciente / cama / servicio** está arriba del cuadro de entrada y se antepone al texto y a la nota guardada.
-- **Checklist antes de enviar** (sin IA): avisos automáticos por sistemas faltantes o "SIN DATOS REGISTRADOS", diagnósticos sin ítem en el plan (reconoce siglas, p. ej. `NAC`), estudios con "FECHA NO LEGIBLE" y "PENDIENTE" (en evolución, plan o diagnóstico).
+- **Revisión colapsable antes de enviar** (sin IA): un chip de una línea (`⚠ N observaciones para revisar ▾` o `Sin observaciones · lista para enviar`) que se despliega al tocarlo; avisos por sistemas faltantes de la plantilla o "SIN DATOS REGISTRADOS", diagnósticos sin ítem en el plan (reconoce siglas, p. ej. `NAC`), estudios con "FECHA NO LEGIBLE" y "PENDIENTE".
 - **Ampliar fotos**: un clic en la miniatura abre la imagen ampliada; otro clic acerca o aleja.
 - **Fotos de estudios con visión**: adjuntá fotos de laboratorio, ecografía, TAC, etc. (desde la galería o el archivo). La IA extrae valores, unidades y rangos del propio informe, y consigna hallazgos como `LEUCOCITOSIS: LEUCOCITOS 12.400/MM³` en el sistema que corresponda.
 - **Fechas de estudios**: siempre la fecha de realización del estudio. La IA la lee de la imagen; si no se puede leer escribe `FECHA NO LEGIBLE` y no inventa. Podés fijarla a mano con el campo "Fecha del estudio" de cada imagen.
@@ -28,7 +28,10 @@ Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): d
   - **Respaldo en el texto (sin fotos)**: verifica que cada número, fecha, fármaco y diagnóstico de la salida figure en el texto pegado (tolerando separadores `12.400`/`12,400`, decimales `0,2`/`0.2`, siglas y palabras equivalentes). Si algo no está, pide **una corrección al modelo** con la lista exacta; si igual queda, elimina determinísticamente los diagnósticos y sus ítems del plan y los estudios `*` sin respaldo, y avisa del resto en la checklist. Los números o fármacos que sigan sin respaldo se marcan en la checklist y piden confirmación antes de copiar o compartir. Con fotos, los valores leídos de la imagen no se pueden verificar contra el texto: el guardián igual recalcula días, reubica estudios y corrige fármacos.
 - **Temperatura 0 por defecto** y prompt con **VERACIDAD ESTRICTA (DATOS SOLO DEL TEXTO)**: no deducir diagnósticos desde el tratamiento, no completar nombres de enfermedades que no estén escritos y copiar números, fechas y fármacos tal como figuran.
 - **Camas (pestañas)**: una pestaña por cama con el formato `C1: PÉREZ, JUAN`, `C2: GÓMEZ, ANA`, … (si la cama no tiene paciente, solo `C1`). Cada chip muestra un **punto de estado**: gris (vacía), ámbar (borrador pendiente o modificado sin reprocesar), verde (procesada) o rojo (excede el límite). Cada cama tiene su propio borrador (texto pegado, paciente, columnas y fotos). Se agregan con **+ Cama** y las acciones de la cama activa viven en el menú **⋯**: Renombrar, Mover a la izquierda / derecha, **Nuevo día**, **Limpiar cama** y **Borrar cama** (ambas con confirmación). Pensado para las 6–10 camas de una terapia.
-- **Menú de ronda (`Ronda ⋯`)**: **Procesar pendientes**, **Procesar todas de nuevo**, **Exportar todo**, **Límites de texto**, **Nuevo día** y **Ajustes del plugin** (más **Configurar API key** si falta).
+- **Menú de ronda** (acción `⋯` de la cabecera nativa): **Plantilla clínica…**, **Modelo de IA…**, **Procesar pendientes**, **Procesar todas de nuevo**, **Exportar todo**, **Límites de texto**, **Nuevo día** y **Ajustes del plugin** (más **Configurar API key** si falta).
+- **Plantillas clínicas**: cada cama puede usar la plantilla global o una propia (menú **⋯** de la cama → **Plantilla de esta cama…**). Las plantillas propias son notas `.md` en `Evoluciones/Plantillas/` (carpeta propia en la raíz del vault, sincronizada con Sync), editables desde Ajustes → **Plantillas por especialidad** (sistemas con su guía, instrucciones, omitir vacíos, mayúsculas): **Guardar como plantilla nueva en el vault**, guardar cambios o eliminar. Los guardianes (completeness y enrutamiento de estudios) usan la plantilla activa.
+- **API multi-proveedor y modelos**: cada proveedor (Google Gemini, OpenAI, OpenRouter, Ollama, personalizado) guarda su propia API key. En Ajustes → **Proveedor y modelo**: **Actualizar modelos** consulta la API real (`/v1beta/models` con límites de contexto y salida; `/api/v1/models` de OpenRouter con visión y precio por millón; `/models`/`/api/tags` en OpenAI-compatibles y Ollama) y el selector rápido **Modelo** del panel permite cambiar de modelo en un toque.
+- **Tokens disponibles y cuota**: Ajustes muestra contexto, salida máxima y visión del modelo activo; **OpenRouter** consulta saldo y crédito con **Consultar saldo**; los proveedores que envían cabeceras `x-ratelimit-*` alimentan solos el contador de tokens/requests restantes; para **Gemini** (que no expone cuota en vivo) se muestra el **consumo local del día** (solicitudes, tokens de entrada/salida) contra tu **presupuesto diario** configurable. El panel muestra una estimación de tokens de entrada antes de procesar (`≈ N tokens (estimado) · % del contexto`).
 - **Procesar pendientes / todas, con Detener**: procesa en cola solo las camas cuyo texto, paciente o fotos cambiaron desde la última vez (o todas si elegís "de nuevo"), con barra de progreso, estado (`Procesando C2: GÓMEZ, ANA (2/3)…`), botón **Detener** (corta al terminar la cama actual) y resumen de procesadas / errores. Si no hay pendientes, avisa.
 - **Nuevo día**: pasa las tres columnas consolidadas de la cama al cuadro de entrada como base fechada (`--- EVOLUCIÓN PREVIA (DD/MM/AAAA) ---`), limpia columnas y fotos, y deja el cursor al final para pegar o dictar solo las novedades de hoy.
 - **+ Pegar**: lee el portapapeles y **anexa** el texto al final del cuadro de entrada (sin tener que mantener presionado en Android). Si el sistema bloquea la lectura, avisa y deja el foco en el cuadro.
@@ -36,7 +39,7 @@ Está diseñado **móvil primero** (Pixel 9 / cualquier teléfono de ~412 px): d
 - **Copiado ✓ persistente**: al copiar una columna, su botón queda en `Copiado ✓` hasta que edites o reproceses esa columna, para saber de un vistazo qué ya pegaste en el sistema del hospital.
 - **Backup y restauración** (Ajustes → Backup de camas): **Exportar JSON** vuelca antes los cambios pendientes del panel y guarda todas las camas con borradores, columnas y fotos en `Evoluciones/Exportadas/Backup camas <fecha>.json`; **Importar JSON** pide confirmación ("¿Reemplazar camas?") y reemplaza las camas actuales con las del archivo.
 - **Exportar todo**: reúne todas las camas con evolución procesada, una debajo de la otra (`=== C1 ===`, paciente, diagnóstico, evolución, plan), con **Copiar todo**, **Compartir** (móvil) y **Guardar .md** en `Evoluciones/Exportadas/`.
-- **Guardar en el vault**: nota `Evoluciones/C1 - Evolución AAAA-MM-DD HH-MM.md` con las tres columnas, el texto original y las fotos en `Evoluciones/adjuntos/`. Si después acortás o editás las columnas, la nota se **actualiza sola** (se reescribe el `.md` con los cambios). Las carpetas anidadas (p. ej. `Hospital/Evoluciones`) se crean por tramos.
+- **Guardar en el vault**: nota `Evoluciones/YY-MM-DD <cama o paciente>.md` (p. ej. `26-12-30 PÉREZ, JUAN` o `26-12-30 C1`; si no hay ninguno, `26-12-30 Evolución`) con las tres columnas, el texto original, la plantilla usada y las fotos en `Evoluciones/adjuntos/`. Si después acortás o editás las columnas, la nota se **actualiza sola** (se reescribe el `.md` con los cambios). Las carpetas anidadas se crean por tramos.
 - **Borrador persistente**: cada cama guarda su texto, paciente, fotos y columnas en el dispositivo (IndexedDB) mientras trabajás; si Obsidian se reinicia o Android cierra la app al ir a la galería, el panel restaura la cama activa (y las demás al cambiar de pestaña). **Limpiar cama** (en el menú ⋯, con confirmación) borra el borrador de la cama activa.
 - **Onboarding**: si falta la API key (o la URL/modelo), aparece arriba un banner con **Configurar API key** que abre Ajustes → Evolución AI directamente.
 - **Robustez**: la llamada a la IA tiene timeout (120 s) con aviso claro; si la respuesta llega mal formada se pide una vez más el JSON corregido antes de mostrar error; el acortado automático hace una sola pasada (lo que siga sobrando queda para el botón **Acortar**). Las fotos se decodifican con `createImageBitmap`/object URL (sin copia base64 completa en RAM) y se recomprimen con `toBlob`, mostrando `Preparando foto 2/4…`.
@@ -81,7 +84,19 @@ Funciona con cualquier API **compatible con OpenAI** (`/chat/completions`). En A
 | Ollama local | `http://localhost:11434/v1` | `llama3.2-vision` |
 | Personalizado | la que quieras | el que quieras |
 
-Para Gemini: creá una API key en Google AI Studio, pegala en Ajustes → Evolución AI → **API key** y usá **Probar conexión**. La clave se guarda solo en `data.json` de este plugin, en tu dispositivo. El modelo debe tener **visión** para leer las fotos.
+Para Gemini: creá una API key en Google AI Studio, pegala en Ajustes → Evolución AI → **API key de Google Gemini** y usá **Probar conexión**. La clave se guarda solo en `data.json` de este plugin, en tu dispositivo. El modelo debe tener **visión** para leer las fotos.
+
+- **Claves por proveedor**: al cambiar el selector de proveedor se guarda y restaura la API key de cada uno (`providerKeys`), sin volver a pegar claves.
+- **Modelos**: **Actualizar modelos** trae la lista real del proveedor con su ventana de contexto, salida máxima y visión (`gemini-2.5-flash`: 1.048.576 / 65.536; OpenRouter además muestra precio por millón). Podés elegir del selector o escribir un id a mano.
+- **Tokens y cuota**: consumo local del día, restante estimado contra tu **presupuesto diario**, últimas cabeceras `x-ratelimit-*` recibidas y, en OpenRouter, saldo real con **Consultar saldo**. Gemini no expone cuota restante por API: se controla con el contador local + presupuesto.
+
+### Plantillas clínicas
+
+Ajustes → **Plantillas por especialidad**:
+
+- **Plantilla activa**: la que usan las camas sin plantilla propia.
+- **Editar o duplicar**: sistemas (uno por línea con `SISTEMA: guía`), instrucciones, **Omitir sistemas sin datos** y **MAYÚSCULAS**.
+- **Carpeta de plantillas en el vault**: por defecto `Evoluciones/Plantillas`. Cada plantilla propia es una nota `.md` editable con frontmatter (`name`, `specialty`, `omitEmpty`, `uppercase`) y secciones `# Sistemas`, `## Instrucciones` y opcionalmente `## Reglas de estudios` (`SISTEMA: regex`). Se sincroniza con Obsidian Sync y se puede editar como cualquier nota.
 
 ### Columnas y límites
 
@@ -106,13 +121,13 @@ Valores iniciales (editables): Diagnóstico 500 caracteres, Evolución 2500, Pla
 
 ### En el teléfono (flujo pensado para una mano)
 
-1. Abrí el panel (ícono de estetoscopio o comando **Abrir Evolución AI**). Arriba están las camas (`C1: PÉREZ, JUAN`…), **+ Cama** y los menús **⋯** (cama) y **Ronda ⋯**.
-2. En la etapa **Cargar**: elegí la cama, escribí el paciente (opcional; actualiza el nombre del chip), y pegá las evoluciones. Podés usar **+ Pegar** (lee el portapapeles y anexa) o mantener presionado en el cuadro. **Fotos** abre la galería.
-3. Tocá **Procesar** en la barra fija de abajo. Al terminar, el panel **salta solo a Resultado** en la pestaña **EVO**.
-4. En **Resultado** cambiá entre **DX · EVO · PLAN · TODO** (cada pestaña tiene un punto de estado: verde OK, ámbar cerca del límite, rojo excedido). La barra fija de abajo ofrece **Acortar** (solo si alguna columna excede), **Copiar** (la pestaña activa) y **Compartir** (hoja nativa de Android).
-5. **Copiar** deja la columna en `Copiado ✓` hasta que la edites o reproceses, para no perderte. **TODO** muestra la checklist y el texto plano con **Copiar todo**, **Compartir** y **Expandir**.
-6. Para varios pacientes: en el menú **Ronda ⋯** → **Procesar pendientes** procesa en cola las camas modificadas; **Detener** corta entre camas. Exportá todo desde el mismo menú.
-7. Al día siguiente: en el menú **⋯** de la cama → **Nuevo día**: la evolución de ayer queda como base en **Cargar**, se limpian columnas y fotos, y solo agregás las novedades.
+1. Abrí el panel (ícono de estetoscopio o comando **Abrir Evolución AI**). Arriba están las camas (`C1: PÉREZ, JUAN`…), **+ Cama**, el menú **⋯** de la cama y las acciones nativas de la cabecera (plantilla, ronda y ajustes).
+2. En **Entrada**: elegí la cama, escribí el paciente (opcional; actualiza el nombre del chip), y pegá las evoluciones. Podés usar **+ Pegar** (lee el portapapeles y anexa) o mantener presionado en el cuadro. **Fotos** abre la galería. Debajo se ve la estimación de tokens de entrada.
+3. Tocá **Procesar** en la barra inferior. Al terminar, el panel **salta solo a EVO**.
+4. Navegá con la barra única **Entrada · DX · EVO · PLAN · Enviar** (cada pestaña con punto de estado: verde OK, ámbar cerca del límite, rojo excedido). En las columnas, la barra inferior ofrece **Acortar** (solo si excede), **Copiar** y **Compartir** (hoja nativa de Android).
+5. **Copiar** deja la columna en `Copiado ✓` hasta que la edites o reproceses. **Enviar** muestra la revisión colapsable y el texto plano con **Copiar todo**, **Expandir** y el envío (Compartir / WhatsApp / Correo).
+6. Para varios pacientes: en el menú de ronda (cabecera `⋯`) → **Procesar pendientes** procesa en cola las camas modificadas; **Detener** corta entre camas. Exportá todo desde el mismo menú. El menú de la cama permite fijar **Plantilla de esta cama…**.
+7. Al día siguiente: en el menú **⋯** de la cama → **Nuevo día**: la evolución de ayer queda como base en **Entrada**, se limpian columnas y fotos, y solo agregás las novedades.
 
 ### En escritorio
 
@@ -122,10 +137,12 @@ La barra de herramientas mantiene los accesos directos (**Procesar**, **+ Pegar*
 
 Diseñado para usarse con una mano en un Pixel 9 (viewport de 412 px), con container queries (el layout reacciona al ancho del panel, no solo al de la pantalla) y todas las reglas móviles al final de la hoja de estilos:
 
-- **Dos etapas**: `Cargar | Resultado`. En Cargar se ve solo lo necesario para pegar texto/fotos; en Resultado, la pestaña activa ocupa el panel (`EVO` con ~46 vh de alto y texto de 15 px) sin scroll eterno.
-- **Barra fija inferior** en la zona del pulgar: en Cargar → **+ Pegar**, **Fotos**, **Procesar**; en Resultado → **Acortar** (si excede), **Copiar**, **Compartir**. Durante "Procesar pendientes" aparece **Detener**.
-- **Menús nativos de Obsidian** (`⋯` y `Ronda ⋯`): renombrar, mover, nuevo día, limpiar, borrar, procesar, exportar, límites y ajustes salen de la pantalla principal.
-- **Chips de cama** con desplazamiento horizontal y punto de estado; controles táctiles de 40–44 px; inputs de 16 px para que el teclado no haga zoom.
+- **Barra única de 5 pestañas**: `Entrada · DX · EVO · PLAN · Enviar` (32 px de alto, sticky arriba), en lugar de dos niveles de pestañas. En cada columna la pestaña activa ocupa el panel (`EVO` con ~46 vh de alto y texto de 15 px).
+- **Sin choque con la barra flotante de Obsidian**: en `body.is-mobile`/`.is-phone` la barra inferior del plugin se ancla por encima de la navbar de Obsidian (`bottom: env(safe-area-inset-bottom) + 58px`) y el panel reserva `safe-area + 66px` abajo, así que `Copiar`/`Procesar` nunca quedan tapados por la píldora ni el botón `+` de Obsidian.
+- **Barra inferior** en la zona del pulgar: en Entrada → **+ Pegar**, **Fotos**, **Procesar**; en columnas/Enviar → **Acortar** (si excede), **Copiar**, **Compartir** (36 px de alto). Durante "Procesar pendientes" aparece **Detener**.
+- **Revisión colapsable**: chip de 32 px que se despliega al tocar; en móvil el texto plano oculta su subtítulo para ganar espacio.
+- **Menús nativos de Obsidian** (cabecera `layout-template` y `⋯`): plantilla de la cama, ronda, procesar, exportar, límites y ajustes salen de la pantalla principal.
+- **Controles compactos**: chips de cama y botones de 30–36 px (antes 40–44), chips de modelo/plantilla ocultos en móvil (están en los menús), inputs de 16 px para que el teclado no haga zoom.
 - **Fotos**: se recomprimen a JPEG ≤1800 px en el teléfono con `createImageBitmap` + `toBlob` y aviso `Preparando foto 2/4…`; **Fotos** abre la galería / selector de archivos (no la cámara): sacá la foto con la cámara y elegila desde Google Fotos.
 - **Compartir nativo** (`navigator.share`) para cama y para Exportar todo; si el WebView no lo soporta, cae a copiar + aviso o a `wa.me` / `mailto:`.
 - **Portapapeles**: **+ Pegar** intenta leerlo; si Android lo bloquea, muestra un aviso y deja el foco en el cuadro para pegar a mano. También existe el comando **Procesar texto del portapapeles** (espera a que el panel termine de cargar antes de pegar y procesar).
@@ -158,18 +175,23 @@ src/
   draft.ts      Borradores por cama en IndexedDB (texto, fotos, columnas, backup)
   images.ts     Lectura y recompresión de fotos (JPEG, createImageBitmap + toBlob)
   notes.ts      Guardado, actualización y adjuntos de notas en el vault
-  settings.ts   Ajustes del plugin (proveedor, columnas, opciones, backup)
+  templates.ts  Plantillas clínicas incluidas, parseo/serialización y reglas de estudios
+  templateStore.ts  Lectura/escritura de plantillas como notas .md en el vault
+  settings.ts   Ajustes del plugin (proveedor, modelos, tokens, plantillas, columnas, backup)
 styles.css      Estilos del panel (base primero, reglas móviles al final)
 mockup/         Mockup interactivo para validar la UI sin Obsidian (panel.html + app.js)
+tests/ai.test.ts
 tests/core.test.ts
 tests/guardians.test.ts
+tests/notes.test.ts
 tests/pipeline.test.ts
+tests/templates.test.ts
 ```
 
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.5.2` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.6.0` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia

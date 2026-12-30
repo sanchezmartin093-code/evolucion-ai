@@ -167,24 +167,34 @@ export function stripAccents(value: string): string {
  * Deterministic checks on the three columns (no AI). Returns human-readable
  * warnings for the doctor to review before copying or sending.
  */
-export function checkCompleteness(columns: Columns): string[] {
+export interface CompletenessOptions {
+  /** Ordered system names of the active template (defaults to CLINICAL_SYSTEMS). */
+  systems?: readonly string[];
+  /** When true, systems without data are meant to be omitted, so absent ones are not flagged. */
+  omitEmpty?: boolean;
+}
+
+export function checkCompleteness(columns: Columns, options: CompletenessOptions = {}): string[] {
   const warnings: string[] = [];
   const evo = columns.evolucion.toUpperCase();
   const dx = columns.diagnostico.toUpperCase();
   const plan = columns.plan.toUpperCase();
+  const systems = options.systems?.length ? options.systems : CLINICAL_SYSTEMS;
 
   const evoLines = evo.split("\n").map((line) => line.trim());
   const evoFlat = stripAccents(evoLines.join("\n"));
 
-  const missing = CLINICAL_SYSTEMS.filter(
-    (system) => !evoFlat.includes(`- ${stripAccents(system)}`),
-  );
-  if (missing.length) {
-    warnings.push(`Falta(n) en EVOLUCIÓN: ${missing.join(", ")}.`);
+  if (!options.omitEmpty) {
+    const missing = systems.filter(
+      (system) => !evoFlat.includes(`- ${stripAccents(system.toUpperCase())}`),
+    );
+    if (missing.length) {
+      warnings.push(`Falta(n) en EVOLUCIÓN: ${missing.join(", ")}.`);
+    }
   }
 
-  const withoutData = CLINICAL_SYSTEMS.filter((system) => {
-    const norm = stripAccents(system);
+  const withoutData = systems.filter((system) => {
+    const norm = stripAccents(system.toUpperCase());
     const line = evoLines.find((item) => stripAccents(item).startsWith(`- ${norm}`));
     return Boolean(line && line.includes("SIN DATOS REGISTRADOS"));
   });

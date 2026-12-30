@@ -1,5 +1,6 @@
 import { App, TFile, normalizePath } from "obsidian";
 import type { ColumnSpec, Columns } from "./core";
+import { shortPatientName } from "./core";
 import { dataUrlExtension, dataUrlToArrayBuffer } from "./images";
 
 export interface SaveImageInput {
@@ -12,6 +13,7 @@ export interface SaveNoteOptions {
   notesFolder: string;
   createdAt: Date;
   model: string;
+  template?: string;
   columns: Columns;
   specs: ColumnSpec[];
   sourceText: string;
@@ -37,6 +39,26 @@ function pad(value: number): string {
 
 export function formatStamp(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}-${pad(date.getMinutes())}`;
+}
+
+/** YY-MM-DD for note file names. */
+export function formatShortDate(date: Date): string {
+  return `${pad(date.getFullYear() % 100)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * Note file name: "YY-MM-DD <cama o paciente>". Prefers the short patient name
+ * ("PÉREZ, JUAN") and falls back to the bed/box name ("C1"), then "Evolución".
+ */
+export function buildNoteBaseName(
+  date: Date,
+  bedName?: string,
+  patientLabel?: string,
+): string {
+  const patient = shortPatientName(patientLabel ?? "");
+  const bed = (bedName ?? "").trim();
+  const label = sanitizeFileName(patient || bed || "Evolución") || "Evolución";
+  return `${formatShortDate(date)} ${label}`;
 }
 
 export function sanitizeFileName(value: string): string {
@@ -151,8 +173,7 @@ export async function saveEvolucionNote(app: App, opts: SaveNoteOptions): Promis
     bedName: opts.bedName,
   });
 
-  const bedSlug = opts.bedName ? sanitizeFileName(opts.bedName) : "";
-  const base = bedSlug ? `${bedSlug} - Evolución ${stamp}` : `Evolución ${stamp}`;
+  const base = buildNoteBaseName(opts.createdAt, opts.bedName, opts.patientLabel);
   const notePath = uniquePath(app, folder, base, "md");
   const file = await app.vault.create(notePath, markdown);
 
@@ -163,6 +184,7 @@ export interface UpdateNoteOptions {
   path: string;
   createdAt: Date;
   model: string;
+  template?: string;
   columns: Columns;
   specs: ColumnSpec[];
   sourceText: string;

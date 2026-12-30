@@ -9,6 +9,7 @@ import {
   parseColumns,
 } from "./core";
 import type { PromptOptions } from "./prompt";
+import type { ClinicalTemplate } from "./templates";
 import {
   buildShortenSystemPrompt,
   buildShortenUserPrompt,
@@ -28,6 +29,7 @@ export interface PipelineConfig {
   extraInstructions: string;
   promptOptions: PromptOptions;
   autoShorten: boolean;
+  template?: ClinicalTemplate | null;
 }
 
 export interface PipelineImage {
@@ -156,6 +158,7 @@ export async function runPipelineSteps(args: {
     config.columns,
     config.extraInstructions,
     config.promptOptions,
+    config.template ?? null,
   );
   const metas = images.map((image, index) => ({
     index: index + 1,
@@ -170,8 +173,10 @@ export async function runPipelineSteps(args: {
   const sanitizeOpts: SanitizeContext = {
     source: input,
     today,
-    showClinicalDays: config.promptOptions.showClinicalDays !== false,
+    showClinicalDays:
+      config.template?.showClinicalDays ?? config.promptOptions.showClinicalDays !== false,
     hasImages,
+    template: config.template ?? null,
   };
 
   const parsed = await requestColumns(chat, system, content);
