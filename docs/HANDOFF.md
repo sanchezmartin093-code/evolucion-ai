@@ -34,7 +34,7 @@ Cells are editable; edits save to the bed draft in IndexedDB (debounced). Ground
 - Mobile vertical: columns keep a readable minimum width (~116 px) and the table scrolls horizontally; the Bed column is sticky left; the header row is sticky top.
 - **Fullscreen (Ampliar / Fullscreen)** opens a fixed overlay across the viewport; **Girar / Rotate** rotates the sheet for landscape use on phones. During fullscreen, the container query is disabled on the root (`is-handoff-expanded`) so the wide layout is used and drag resizing follows the rotated axis. On phones, rotation is attempted via `screen.orientation.lock("landscape")` when available, with a manual rotate fallback.
 - Touch targets: 40–44 px in normal mobile mode, 36 px in rotated fullscreen; header stacks into two rows on narrow screens (date/chips above, Back/Refresh/Fullscreen below), with a single action row: Search, Generate, Word, ⋯.
-- **Collapse on scroll**: scrolling the table down past ~24 px hides the header/title/chips and the action bar (`is-collapsed`), so the table uses the full height; scrolling up (or returning near the top) brings them back. Works in vertical and rotated fullscreen; opening/reloading the handoff resets to the expanded header.
+- **Collapse on scroll**: scrolling the table down past ~24 px hides the header/title/chips and the action bar (`is-collapsed`), so the table uses the full height; scrolling up (or returning near the top) brings them back; a small floating **▾ / Show controls** button also restores the header when the table fits without scrolling. Works in vertical and rotated fullscreen; opening/reloading the handoff resets to the expanded header.
 
 ## Saving and exporting
 

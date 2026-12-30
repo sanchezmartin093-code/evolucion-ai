@@ -108,10 +108,12 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     await expect(page.locator("#root")).toHaveCSS("container-type", "inline-size");
     await page.locator("#shell").evaluate((el) => el.classList.add("is-collapsed"));
     await expect(page.locator(".evolucion-handoff-bar")).toBeHidden();
+    await expect(page.locator(".evolucion-handoff-restore")).toBeVisible();
     const scrollCollapsed = (await page.locator("#scroll").boundingBox())!;
     expect(scrollCollapsed.height).toBeGreaterThan(scrollBox.height + 40);
     await page.locator("#shell").evaluate((el) => el.classList.remove("is-collapsed"));
     await expect(page.locator(".evolucion-handoff-bar")).toBeVisible();
+    await expect(page.locator(".evolucion-handoff-restore")).toBeHidden();
 
     // Ampliar + Girar: el root deja de ser container y la hoja ocupa el viewport girado.
     await page.evaluate(() => {

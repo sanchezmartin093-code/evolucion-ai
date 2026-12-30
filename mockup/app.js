@@ -1813,18 +1813,29 @@
   }
 
   var handoffLastScroll = 0;
+  var handoffIgnoreScrollUntil = 0;
   var handoffScrollNode = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
   if (handoffScrollNode) {
     handoffScrollNode.addEventListener("scroll", function () {
       var top = handoffScrollNode.scrollTop;
+      var now = Date.now();
+      if (now < handoffIgnoreScrollUntil) { handoffLastScroll = top; return; }
       var delta = top - handoffLastScroll;
       if (top <= 16) handoffMockEl.classList.remove("is-collapsed");
       else if (delta > 6 && top > 24) {
         handoffMockEl.classList.add("is-collapsed");
         closeHandoffMore();
+        handoffIgnoreScrollUntil = now + 150;
       } else if (delta < -6) handoffMockEl.classList.remove("is-collapsed");
       handoffLastScroll = top;
     }, { passive: true });
+  }
+  var handoffRestoreBtn = $("handoffMockRestore");
+  if (handoffRestoreBtn) {
+    handoffRestoreBtn.addEventListener("click", function () {
+      handoffMockEl.classList.remove("is-collapsed");
+      handoffLastScroll = handoffScrollNode ? handoffScrollNode.scrollTop : 0;
+    });
   }
 
   /* ---------- Lightbox y expandir ---------- */

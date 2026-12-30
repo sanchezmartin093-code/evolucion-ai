@@ -981,11 +981,11 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     );
     expect(after).toBeGreaterThan(before.height + 40);
     await expect(page.locator(".hm-row").first()).toBeVisible();
-    await page.evaluate(() => {
-      (document.querySelector(".handoff-mock-scroll") as HTMLElement).scrollTop = 0;
-    });
+    await expect(page.locator("#handoffMockRestore")).toBeVisible();
+    await page.locator("#handoffMockRestore").click();
     await page.waitForTimeout(180);
     await expect(page.locator("#handoffMock")).not.toHaveClass(/is-collapsed/);
+    await expect(page.locator("#handoffMockRestore")).toBeHidden();
     await expect(page.locator(".handoff-mock-head")).toBeVisible();
     await expect(page.locator(".handoff-mock-actions")).toBeVisible();
     const restored = await page.evaluate(

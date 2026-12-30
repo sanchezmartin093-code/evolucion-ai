@@ -78,7 +78,7 @@ Sends the active bed's text, patient label, images, and template instructions to
 ## Mobile specifics
 
 - Large touch targets: bed chips/menus 38 px, tabs 40 px, bottom bar 42 px, handoff actions 40–44 px (36 px in rotated fullscreen), bed name and **Ir → / Open →** 40 px.
-- Sticky top block: bed chips + tabs in a single sticky container that collapses on scroll down and reappears on scroll up; no competing sticky headers. The handoff header/actions collapse on table scroll as well (see HANDOFF.md).
+- Sticky top block: bed chips + tabs in a single sticky container that collapses on scroll down and reappears on scroll up; no competing sticky headers. The handoff header/actions collapse on table scroll as well, with a floating **▾** restore button (see HANDOFF.md).
 - Bottom bar sits above Obsidian's floating navbar using `--navbar-height` + `--navbar-bottom-offset`; content has matching bottom padding so nothing is hidden under the navbar.
 - Empty result tabs show a guided empty state: **Procesar ahora / Process now** and **Ir a Datos / Go to Data**.
 - Pixel 9 E2E project uses a 360×732 viewport (DPR 3, touch, mobile UA). See [DEVELOPMENT.md](DEVELOPMENT.md).

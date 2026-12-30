@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 — 2026-12-30
+
+### Fixed
+- Handoff scroll collapse no longer re-expands by itself when collapsing the header changes the scroll range and clamps `scrollTop` to 0 (near-bottom/short tables). Added a floating **▾ / Mostrar controles / Show controls** restore button visible only while collapsed, and ignored scroll events caused by the collapse layout change.
+- E2E collapse test made deterministic across platforms (desktop test uses a shorter viewport and restores via the restore button; mobile still verifies auto-restore on scroll up).
+- Real-styles fixtures cover the collapsed state and restore button.
+
 ## 1.2.0 — 2026-12-30
 
 ### Added

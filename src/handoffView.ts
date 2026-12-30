@@ -108,6 +108,7 @@ export class HandoffView extends ItemView {
   private backBtn!: HTMLButtonElement;
   private moreBtn!: HTMLButtonElement;
   private moreMenu!: HTMLElement;
+  private collapseRestoreBtn!: HTMLButtonElement;
   private filterEl!: HTMLInputElement;
   private generateBtn!: HTMLButtonElement;
   private refreshBtn!: HTMLButtonElement;
@@ -323,6 +324,19 @@ export class HandoffView extends ItemView {
     }
 
     this.statusEl = shell.createDiv({ cls: "evolucion-handoff-status" });
+    this.collapseRestoreBtn = shell.createEl("button", {
+      cls: "evolucion-handoff-restore",
+      text: "▾",
+      attr: {
+        type: "button",
+        title: tr("Mostrar controles"),
+        "aria-label": tr("Mostrar controles"),
+      },
+    });
+    this.registerDomEvent(this.collapseRestoreBtn, "click", () => {
+      this.setCollapsed(false);
+      if (this.scrollEl) this.scrollEl.scrollTop = 0;
+    });
 
     const scroll = shell.createDiv({ cls: "evolucion-handoff-scroll" });
     this.scrollEl = scroll;
@@ -380,12 +394,23 @@ export class HandoffView extends ItemView {
       void this.reload();
     });
     let lastHandoffScroll = 0;
+    let ignoreScrollUntil = 0;
     this.registerDomEvent(scroll, "scroll", () => {
       const top = scroll.scrollTop;
+      const now = Date.now();
+      if (now < ignoreScrollUntil) {
+        lastHandoffScroll = top;
+        return;
+      }
       const delta = top - lastHandoffScroll;
-      if (top <= 16) this.setCollapsed(false);
-      else if (delta > 6 && top > 24) this.setCollapsed(true);
-      else if (delta < -6) this.setCollapsed(false);
+      if (top <= 16) {
+        this.setCollapsed(false);
+      } else if (delta > 6 && top > 24) {
+        this.setCollapsed(true);
+        ignoreScrollUntil = now + 150;
+      } else if (delta < -6) {
+        this.setCollapsed(false);
+      }
       lastHandoffScroll = top;
     });
     this.registerDomEvent(this.fontSelect, "change", () => {

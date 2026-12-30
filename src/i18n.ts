@@ -495,7 +495,8 @@ const EN: Record<string, string> = {
   "Volver a Evolución AI": "Back to Evolución AI",
   "Adjuntar fotos · {count}": "Attach photos · {count}",
   "Mover a la izquierda": "Move left",
-  "Mover a la derecha": "Move right"
+  "Mover a la derecha": "Move right",
+  "Mostrar controles": "Show controls"
 };
 
 export function setUiLanguage(language: UiLanguage): void {

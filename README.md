@@ -70,7 +70,7 @@ Requires **Obsidian 1.11.4 or newer** (desktop and mobile) because API keys are 
 - **Word `.docx`**: a real Office Open XML archive (not renamed HTML), A4 landscape, 8 mm margins, table header repeated, auto-fitting font size (8.5 pt down to 5 pt) to stay on one sheet. Opens in Word, LibreOffice, Google Docs, Pages, and WPS. In the mockup, Word opens a preview with **Descargar .docx**, **Abrir en pestaña**, and **Copiar HTML** for environments that block downloads.
 - **Nota**: saves `Evoluciones/YY-MM-DD Entrega de guardia.md` (frontmatter + Markdown table).
 - **Copiar / WhatsApp / Email**: plain text with `–` bullets; text over ~2,000 characters is copied/shared with a warning instead of truncating a `wa.me` URL.
-- **Mobile**: two-row header on narrow screens (date/status; Back, Refresh, Fullscreen), readable ~116 px columns with horizontal scroll and sticky Bed column; **Ampliar/Girar** uses the real viewport and disables the container query while fullscreen. Scrolling the table down collapses the handoff header and action bar so more rows are visible; scrolling up (or returning to the top) restores them.
+- **Mobile**: two-row header on narrow screens (date/status; Back, Refresh, Fullscreen), readable ~116 px columns with horizontal scroll and sticky Bed column; **Ampliar/Girar** uses the real viewport and disables the container query while fullscreen. Scrolling the table down collapses the handoff header and action bar so more rows are visible; scrolling up, returning to the top, or tapping the floating **▾** restore button brings them back.
 
 ## Data, backup and deletion
 
