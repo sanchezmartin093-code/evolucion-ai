@@ -594,9 +594,19 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const noteBody = fs.readFileSync((await noteDownload.path())!, "utf8");
     expect(noteBody).toContain("PÉREZ, JUAN");
 
+    // Word: abre una vista previa con descarga, pestaña HTML y copia como alternativas.
+    await page.locator("#handoffMockWord").click();
+    await expect(page.locator("#wordMock")).toBeVisible();
+    await expect(page.locator("#wordMockPreview")).toBeVisible();
+    expect(await page.locator("#wordMockPreview").getAttribute("srcdoc")).toContain("ENTREGA DE GUARDIA — 30/12/2026");
+    await expect(page.frameLocator("#wordMockPreview").locator("h1")).toContainText("ENTREGA DE GUARDIA — 30/12/2026");
+    for (const id of ["#wordMockDownload", "#wordMockOpen", "#wordMockCopyHtml"]) {
+      const box = (await page.locator(id).boundingBox())!;
+      expect(box.height, id + " táctil").toBeGreaterThanOrEqual(36);
+    }
     const [wordDownload] = await Promise.all([
       page.waitForEvent("download"),
-      page.locator("#handoffMockWord").click(),
+      page.locator("#wordMockDownload").click(),
     ]);
     expect(wordDownload.suggestedFilename()).toBe("26-12-30 Entrega de guardia.doc");
     const wordBody = fs.readFileSync((await wordDownload.path())!, "utf8");
@@ -605,6 +615,17 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(wordBody).toContain("mso-page-orientation: landscape");
     expect(wordBody).toContain("PÉREZ, JUAN (72 AÑOS)");
     expect(wordBody).toContain("<table>");
+    await expect(page.locator("#wordMockStatus")).toContainText("Descarga iniciada");
+    const [wordPopup] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.locator("#wordMockOpen").click(),
+    ]);
+    await wordPopup.waitForLoadState("domcontentloaded").catch(() => undefined);
+    expect(wordPopup.url()).toMatch(/^blob:/);
+    await expect(wordPopup.locator("h1")).toContainText("ENTREGA DE GUARDIA");
+    await wordPopup.close();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#wordMock")).toBeHidden();
 
     await page.context().route("https://wa.me/**", (route) =>
       route.fulfill({ status: 200, contentType: "text/html", body: "<html>wa</html>" }),

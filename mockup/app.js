@@ -1827,24 +1827,72 @@
     });
   }
 
+  var WORD_FILENAME = "26-12-30 Entrega de guardia.doc";
+  var wordMockEl = $("wordMock");
+  var wordMockHtml = "";
+  var wordMockStatus = $("wordMockStatus");
+  function setWordStatus(message, isError) {
+    if (!wordMockStatus) return;
+    wordMockStatus.textContent = message;
+    wordMockStatus.classList.toggle("is-error", !!isError);
+  }
+  function wordBlobUrl(mime) {
+    var blob = new Blob(["\uFEFF" + wordMockHtml], { type: mime || "application/msword" });
+    return URL.createObjectURL(blob);
+  }
+  function openWordPreview() {
+    try {
+      wordMockHtml = buildHandoffMockWordHtml();
+      var frame = $("wordMockPreview");
+      if (frame) frame.srcdoc = wordMockHtml;
+      setWordStatus("Vista previa del archivo que se guarda en Evoluciones/. Si tu entorno bloquea la descarga automática, usá “Abrir en pestaña” o “Copiar HTML”.", false);
+      wordMockEl.hidden = false;
+    } catch (e) {
+      showToast("No se pudo preparar el Word en el mockup.");
+    }
+  }
+  function closeWordPreview() {
+    if (wordMockEl) wordMockEl.hidden = true;
+  }
   var handoffWordBtn = $("handoffMockWord");
-  if (handoffWordBtn) {
-    handoffWordBtn.addEventListener("click", function () {
+  if (handoffWordBtn) handoffWordBtn.addEventListener("click", openWordPreview);
+  if (wordMockEl) {
+    wordMockEl.querySelectorAll("[data-close-word]").forEach(function (el) {
+      el.addEventListener("click", closeWordPreview);
+    });
+    $("wordMockDownload").addEventListener("click", function () {
       try {
-        var html = buildHandoffMockWordHtml();
-        var blob = new Blob(["\uFEFF" + html], { type: "application/msword" });
-        var url = URL.createObjectURL(blob);
+        var url = wordBlobUrl("application/msword");
         var link = document.createElement("a");
         link.href = url;
-        link.download = "26-12-30 Entrega de guardia.doc";
+        link.download = WORD_FILENAME;
         document.body.appendChild(link);
         link.click();
         link.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
-        showToast("Word exportado: 26-12-30 Entrega de guardia.doc (A4 horizontal, márgenes 8 mm, 1 hoja).");
+        setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+        setWordStatus("Descarga iniciada: " + WORD_FILENAME + " (A4 horizontal, márgenes 8 mm, 1 hoja). Si tu navegador no muestra el archivo, usá “Abrir en pestaña”.", false);
+        showToast("Word exportado: " + WORD_FILENAME + " (A4 horizontal, márgenes 8 mm, 1 hoja).");
       } catch (e) {
-        showToast("No se pudo exportar el Word en el mockup.");
+        setWordStatus("No se pudo iniciar la descarga en este entorno. Probá “Abrir en pestaña” o “Copiar HTML”.", true);
       }
+    });
+    $("wordMockOpen").addEventListener("click", function () {
+      var url = wordBlobUrl("text/html;charset=utf-8");
+      var win = null;
+      try { win = window.open(url, "_blank"); } catch (e) { win = null; }
+      if (win) {
+        setWordStatus("Abierto en pestaña nueva. Guardalo como .doc o imprimilo desde el navegador.", false);
+      } else {
+        setWordStatus("El navegador bloqueó la pestaña nueva. Usá “Descargar .doc” o “Copiar HTML”.", true);
+      }
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    });
+    $("wordMockCopyHtml").addEventListener("click", function () {
+      copyViaClipboard(wordMockHtml, function () {
+        setWordStatus("HTML del Word copiado al portapapeles (pegalo en un archivo .doc o en un editor).", false);
+      }, function () {
+        setWordStatus("No se pudo copiar automáticamente. Usá “Descargar .doc” o “Abrir en pestaña”.", true);
+      });
     });
   }
   initHandoffFontSelect();
@@ -2050,6 +2098,7 @@
     if (!lightboxEl.hidden) closeLightbox();
     if (!confirmMock.hidden) closeConfirm();
     if (!renameMock.hidden) closeRenameOverlay();
+    if (wordMockEl && !wordMockEl.hidden) closeWordPreview();
     if (!mockMenu.hidden) closeMenu();
   });
 
