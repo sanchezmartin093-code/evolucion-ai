@@ -97,6 +97,21 @@
   color: var(--text-error);
 }
 
+.evolucion-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.evolucion-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--interactive-accent);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
 .evolucion-saved {
   font-size: var(--font-ui-small);
 }
@@ -331,6 +346,8 @@
 .evolucion-plain-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
   flex: 0 0 auto;
 }

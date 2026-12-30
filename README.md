@@ -18,7 +18,10 @@ Pega todas las evoluciones médicas previas de un paciente (texto plano, desorde
 - **Ampliar fotos**: un clic en la miniatura abre la imagen ampliada; otro clic acerca o aleja.
 - **Fotos de estudios con visión**: adjuntá fotos de laboratorio, ecografía, TAC, etc. (desde la galería o el archivo). La IA extrae valores, unidades y rangos del propio informe, y consigna hallazgos como `LEUCOCITOSIS: LEUCOCITOS 12.400/MM³` en el sistema que corresponda.
 - **Fechas de estudios**: siempre la fecha de realización del estudio. La IA la lee de la imagen; si no se puede leer escribe `FECHA NO LEGIBLE` y no inventa. Podés fijarla a mano con el campo "Fecha del estudio" de cada imagen.
-- **Camas (pestañas)**: una pestaña por cama (`CAMA 1`, `CAMA 2`, …). Cada cama tiene su propio borrador (texto pegado, paciente, columnas y fotos) y su propia nota al procesar (`CAMA 1 - Evolución AAA...md`). Se agregan con **+ Cama**, y la cama activa se puede **Renombrar** o **Borrar** (con confirmación). Pensado para las 6–10 camas de una terapia.
+- **Camas (pestañas)**: una pestaña por cama con el formato `C1: PÉREZ, JUAN`, `C2: GÓMEZ, ANA`, … (si la cama no tiene paciente, solo `C1`). Cada cama tiene su propio borrador (texto pegado, paciente, columnas y fotos) y su propia nota al procesar (`C1 - Evolución AAA...md`). Se agregan con **+ Cama**, se mueven con **← →**, y la activa se puede **Renombrar** o **Borrar** (con confirmación). Pensado para las 6–10 camas de una terapia.
+- **Procesar todas**: procesa en cola todas las camas que tengan texto o fotos, con barra de progreso y estado (`Procesando C2: GÓMEZ, ANA (2/3)…`); al terminar resume procesadas y errores por cama.
+- **Enviar por WhatsApp o correo**: botones **WhatsApp** y **Correo** en el bloque de texto plano que abren WhatsApp (`wa.me`) o el cliente de correo (`mailto:`) con el texto de la cama activa ya cargado y el asunto `C1 — PÉREZ, JUAN`. No envían solos: abren con el mensaje listo para confirmar.
+- **Backup y restauración** (Ajustes → Backup de camas): **Exportar JSON** guarda todas las camas con borradores, columnas y fotos en `Evoluciones/Exportadas/Backup camas <fecha>.json`; **Importar JSON** pide confirmación ("¿Reemplazar camas?") y reemplaza las camas actuales con las del archivo.
 - **Exportar todo**: reúne todas las camas con evolución procesada, una debajo de la otra (`=== CAMA 1 ===`, paciente, diagnóstico, evolución, plan), con **Copiar todo** y **Guardar .md** en `Evoluciones/Exportadas/`.
 - **Guardar en el vault**: nota `Evoluciones/CAMA X - Evolución AAAA-MM-DD HH-MM.md` con las tres columnas, el texto original y las fotos en `Evoluciones/adjuntos/`.
 - **Borrador persistente**: cada cama guarda su texto, paciente, fotos y columnas en el dispositivo (IndexedDB) mientras trabajás; si Obsidian se reinicia o Android cierra la app al ir a la galería, el panel restaura la cama activa (y las demás al cambiar de pestaña). **Limpiar** borra el borrador de la cama activa.
@@ -87,8 +90,9 @@ Valores iniciales (editables): Diagnóstico 500 caracteres, Evolución 2500, Pla
 3. Opcional: **Adjuntar fotos** → elegí una o más imágenes de estudios. Podés poner la fecha de realización de cada una en su tarjeta; si la dejás vacía, la IA intenta leerla de la imagen.
 4. **Procesar**.
 5. Revisá las tres columnas (son editables), mirá el contador y, si hace falta, **Acortar**.
-6. **Copiar** cada columna y pegarla en el sistema/WhatsApp/correo.
-7. Cuando terminaste la recorrida, **Exportar todo** arma todas las camas una debajo de la otra: **Copiar todo** o **Guardar .md**.
+6. **Copiar** cada columna y pegarla en el sistema/WhatsApp/correo, o usar **WhatsApp** / **Correo** para abrir la app con el texto plano de la cama listo para enviar.
+7. Para la recorrida completa, **Procesar todas** corre todas las camas en cola con barra de progreso.
+8. Cuando terminaste, **Exportar todo** arma todas las camas una debajo de la otra: **Copiar todo** o **Guardar .md**.
 
 ## Móvil (Android / iOS)
 

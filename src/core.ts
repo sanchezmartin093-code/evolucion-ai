@@ -217,6 +217,18 @@ export function checkCompleteness(columns: Columns): string[] {
   return warnings;
 }
 
+/** "PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA" -> "PÉREZ, JUAN" */
+export function shortPatientName(patient: string): string {
+  return (patient.split(/\s*(?:—|–|\|)\s*|\s+-\s+/)[0] ?? "").trim();
+}
+
+/** Tab label: "C1: PÉREZ, JUAN" (or just "C1" when the bed has no patient yet). */
+export function bedChipLabel(bed: { name: string; patient: string }): string {
+  const name = bed.name.trim();
+  const short = shortPatientName(bed.patient).toUpperCase();
+  return short ? `${name}: ${short}` : name;
+}
+
 export interface ExportBed {
   name: string;
   patient: string;

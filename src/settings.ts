@@ -3,6 +3,8 @@ import type EvolucionPlugin from "./main";
 import type { ColumnSpec } from "./core";
 import { DEFAULT_COLUMNS, mergeColumnSpecs } from "./core";
 import { testConnection } from "./ai";
+import { exportAllData, importAllData, parseBackupJson } from "./draft";
+import { saveBackupFile } from "./notes";
 
 export interface EvolucionSettings {
   baseUrl: string;
@@ -315,6 +317,94 @@ export class EvolucionSettingTab extends PluginSettingTab {
         area.setValue(settings.extraInstructions).onChange(async (value) => {
           settings.extraInstructions = value;
           await this.plugin.saveSettings();
+        });
+      });
+
+    new Setting(containerEl).setName("Backup de camas").setHeading();
+
+    new Setting(containerEl)
+      .setName("Exportar camas a JSON")
+      .setDesc(
+        "Guarda todas las camas con sus borradores, columnas y fotos en Evoluciones/Exportadas/Backup camas <fecha>.json",
+      )
+      .addButton((button) =>
+        button.setButtonText("Exportar JSON").onClick(async () => {
+          button.setDisabled(true);
+          try {
+            const payload = await exportAllData();
+            const file = await saveBackupFile(this.app, {
+              notesFolder: settings.notesFolder,
+              createdAt: new Date(),
+              json: JSON.stringify(payload, null, 2),
+            });
+            new Notice(`Backup guardado: ${file.path}`, 6000);
+          } catch (error) {
+            new Notice(
+              `No se pudo exportar: ${error instanceof Error ? error.message : String(error)}`,
+              6000,
+            );
+          } finally {
+            button.setDisabled(false);
+          }
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Importar camas desde JSON")
+      .setDesc(
+        "Reemplaza todas las camas actuales por las del backup. Pide confirmación antes de abrir el archivo.",
+      )
+      .addButton((button) => {
+        let armed = false;
+        let armTimer: number | null = null;
+        const input = containerEl.createEl("input", {
+          cls: "evolucion-visually-hidden",
+          attr: { type: "file", accept: ".json,application/json" },
+        });
+        const disarm = (): void => {
+          armed = false;
+          if (armTimer !== null) {
+            window.clearTimeout(armTimer);
+            armTimer = null;
+          }
+          button.setButtonText("Importar JSON");
+          button.buttonEl.removeClass("mod-warning");
+        };
+        input.addEventListener("change", () => {
+          void (async () => {
+            const file = input.files?.[0];
+            input.value = "";
+            if (!file) return;
+            try {
+              const payload = parseBackupJson(await file.text());
+              const count = await importAllData(payload);
+              this.plugin.reloadViewBeds();
+              new Notice(
+                `Importadas ${count} camas. Se reemplazaron las camas actuales.`,
+                6000,
+              );
+            } catch (error) {
+              new Notice(
+                `No se pudo importar: ${error instanceof Error ? error.message : String(error)}`,
+                6000,
+              );
+            }
+          })();
+        });
+        button.onClick(() => {
+          if (!armed) {
+            armed = true;
+            button.setButtonText("¿Reemplazar camas?");
+            button.setWarning();
+            armTimer = window.setTimeout(() => {
+              armTimer = null;
+              disarm();
+            }, 4000);
+            return;
+          }
+          disarm();
+          input.value = "";
+          input.click();
         });
       });
 

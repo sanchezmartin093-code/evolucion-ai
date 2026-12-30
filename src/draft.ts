@@ -63,10 +63,15 @@ export function isBedEmpty(bed: BedRecord): boolean {
 export function nextBedName(beds: BedRecord[]): string {
   let max = 0;
   for (const bed of beds) {
-    const match = /^cama\s+(\d+)$/i.exec(bed.name.trim());
+    const match = /^(?:c|cama)\s*(\d+)$/i.exec(bed.name.trim());
     if (match) max = Math.max(max, Number.parseInt(match[1], 10));
   }
-  return `CAMA ${Math.max(max, beds.length) + 1}`;
+  return `C${Math.max(max, beds.length) + 1}`;
+}
+
+function normalizeBedName(name: string): string {
+  const match = /^cama\s+(\d+)$/i.exec(name.trim());
+  return match ? `C${match[1]}` : name;
 }
 
 export function sortBeds(beds: BedRecord[]): BedRecord[] {
@@ -163,7 +168,7 @@ async function migrateLegacyDraft(db: IDBDatabase): Promise<BedRecord | null> {
   );
   if (!hasText && !images.length) return null;
 
-  const base = createBed("CAMA 1", 1);
+  const base = createBed("C1", 1);
   const bed: BedRecord = {
     ...base,
     input: typeof legacy?.input === "string" ? legacy.input : "",
@@ -193,7 +198,7 @@ async function migrateLegacyDraft(db: IDBDatabase): Promise<BedRecord | null> {
 /** Beds sorted by order; always returns at least one bed. Falls back to a plain default when IndexedDB is unavailable. */
 export async function listBeds(): Promise<BedRecord[]> {
   const db = await openDb();
-  if (!db) return [createBed("CAMA 1", 1)];
+  if (!db) return [createBed("C1", 1)];
   try {
     let beds = await getAllBeds(db);
     if (!beds.length) {
@@ -201,13 +206,18 @@ export async function listBeds(): Promise<BedRecord[]> {
       if (migrated) beds = [migrated];
     }
     if (!beds.length) {
-      const fresh = createBed("CAMA 1", 1);
+      const fresh = createBed("C1", 1);
       await putBed(db, fresh);
       beds = [fresh];
     }
-    return sortBeds(beds);
+    const normalized = beds.map((bed) => ({ ...bed, name: normalizeBedName(bed.name) }));
+    for (const bed of normalized) {
+      const original = beds.find((item) => item.id === bed.id);
+      if (original && original.name !== bed.name) await putBed(db, bed);
+    }
+    return sortBeds(normalized);
   } catch {
-    return [createBed("CAMA 1", 1)];
+    return [createBed("C1", 1)];
   } finally {
     db.close();
   }
@@ -310,6 +320,151 @@ export async function clearBedImages(bedId: string): Promise<void> {
     await transactionDone(tx);
   } catch {
     // best-effort
+  } finally {
+    db.close();
+  }
+}
+
+/* ---------- Backup / restore de todas las camas ---------- */
+
+export interface BackupImage extends DraftImage {
+  bedId: string;
+}
+
+export interface BackupPayload {
+  app: "evolucion-ai";
+  version: 1;
+  exportedAt: string;
+  beds: BedRecord[];
+  images: BackupImage[];
+}
+
+function str(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+export function parseBackupJson(text: string): BackupPayload {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error("El archivo no es un JSON válido.");
+  }
+  if (!raw || typeof raw !== "object") {
+    throw new Error("El archivo no tiene el formato de backup de Evolución AI.");
+  }
+  const data = raw as Record<string, unknown>;
+  if (data.app !== "evolucion-ai" || !Array.isArray(data.beds)) {
+    throw new Error("El archivo no es un backup de Evolución AI.");
+  }
+  const beds: BedRecord[] = [];
+  for (const item of data.beds as unknown[]) {
+    if (!item || typeof item !== "object") continue;
+    const bed = item as Record<string, unknown>;
+    if (typeof bed.id !== "string" || typeof bed.name !== "string") continue;
+    const columns = (bed.columns && typeof bed.columns === "object"
+      ? (bed.columns as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    beds.push({
+      id: bed.id,
+      name: bed.name,
+      order:
+        typeof bed.order === "number" && Number.isFinite(bed.order)
+          ? bed.order
+          : beds.length + 1,
+      input: str(bed.input),
+      patient: str(bed.patient),
+      columns: {
+        diagnostico: str(columns.diagnostico),
+        evolucion: str(columns.evolucion),
+        plan: str(columns.plan),
+      },
+      updatedAt: typeof bed.updatedAt === "number" ? bed.updatedAt : Date.now(),
+    });
+  }
+  if (!beds.length) throw new Error("El backup no contiene camas.");
+
+  const images: BackupImage[] = [];
+  if (Array.isArray(data.images)) {
+    for (const item of data.images as unknown[]) {
+      if (!item || typeof item !== "object") continue;
+      const image = item as Record<string, unknown>;
+      if (
+        typeof image.id === "string" &&
+        typeof image.dataUrl === "string" &&
+        typeof image.bedId === "string"
+      ) {
+        images.push({
+          id: image.id,
+          bedId: image.bedId,
+          name: str(image.name, "imagen"),
+          dataUrl: image.dataUrl,
+          date: str(image.date),
+        });
+      }
+    }
+  }
+  return {
+    app: "evolucion-ai",
+    version: 1,
+    exportedAt: str(data.exportedAt, new Date().toISOString()),
+    beds,
+    images,
+  };
+}
+
+export async function exportAllData(): Promise<BackupPayload> {
+  const db = await openDb();
+  if (!db) {
+    return {
+      app: "evolucion-ai",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      beds: await listBeds(),
+      images: [],
+    };
+  }
+  try {
+    const beds = sortBeds(await getAllBeds(db));
+    const stored = await getStoredImages(db);
+    const images = stored
+      .filter((image) => typeof image.bedId === "string")
+      .map((image) => ({
+        id: image.id,
+        bedId: image.bedId as string,
+        name: image.name,
+        dataUrl: image.dataUrl,
+        date: image.date ?? "",
+      }));
+    return {
+      app: "evolucion-ai",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      beds,
+      images,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+/** Replaces every stored bed and image with the backup contents. Returns how many beds were imported. */
+export async function importAllData(payload: BackupPayload): Promise<number> {
+  const db = await openDb();
+  if (!db) {
+    throw new Error("El almacenamiento local (IndexedDB) no está disponible en este dispositivo.");
+  }
+  try {
+    const tx = db.transaction([BED_STORE, IMAGE_STORE, LEGACY_META_STORE], "readwrite");
+    tx.objectStore(BED_STORE).clear();
+    tx.objectStore(IMAGE_STORE).clear();
+    tx.objectStore(LEGACY_META_STORE).delete(LEGACY_KEY);
+    const bedStore = tx.objectStore(BED_STORE);
+    const imageStore = tx.objectStore(IMAGE_STORE);
+    for (const bed of payload.beds) bedStore.put(JSON.parse(JSON.stringify(bed)));
+    for (const image of payload.images) imageStore.put(image);
+    await transactionDone(tx);
+    return payload.beds.length;
   } finally {
     db.close();
   }

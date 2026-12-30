@@ -465,6 +465,10 @@
   .evolucion-status:empty { display: none; }
   .evolucion-status.is-error { color: var(--text-error); }
 
+  .evolucion-progress { height: 6px; border-radius: 999px; background: var(--background-modifier-border); overflow: hidden; }
+  .evolucion-progress.evolucion-hidden { display: none; }
+  .evolucion-progress-bar { height: 100%; width: 0%; background: var(--interactive-accent); border-radius: 999px; transition: width 0.25s ease; }
+
   .evolucion-saved { font-size: 11px; }
   .evolucion-saved a { color: var(--text-accent); cursor: pointer; text-decoration: none; }
   .evolucion-saved a:hover { text-decoration: underline; }
@@ -682,7 +686,7 @@
   .evolucion-plain-text::-webkit-scrollbar-thumb { background: #3f3f3f; border-radius: 4px; }
   .evolucion-plain-text::-webkit-scrollbar-track { background: transparent; }
 
-  .evolucion-plain-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .evolucion-plain-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
 
   .evolucion-patient { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .evolucion-patient-label { flex: 0 0 auto; font-size: 9.5px; letter-spacing: 0.04em; color: var(--text-muted); }
@@ -902,6 +906,8 @@
         <div class="evolucion-beds">
           <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
           <div class="evolucion-beds-actions">
+            <button type="button" class="evolucion-bed-tool" id="moveLeftBtn" title="Mover la cama a la izquierda" aria-label="Mover la cama a la izquierda">←</button>
+            <button type="button" class="evolucion-bed-tool" id="moveRightBtn" title="Mover la cama a la derecha" aria-label="Mover la cama a la derecha">→</button>
             <button type="button" class="evolucion-bed-tool" id="renameBedBtn" title="Renombrar la cama activa">Renombrar</button>
             <button type="button" class="evolucion-bed-tool" id="deleteBedBtn" title="Borrar la cama activa">Borrar</button>
           </div>
@@ -916,6 +922,7 @@
 
           <div class="evolucion-toolbar">
             <button type="button" id="processBtn" class="mod-cta">Procesar</button>
+            <button type="button" id="processAllBtn" title="Procesar en cola todas las camas con texto o fotos">Procesar todas</button>
             <button type="button" id="shortenBtn">Acortar</button>
             <button type="button" id="attachBtn" title="En el plugin real abre la galería / archivos (no la cámara)">Adjuntar fotos</button>
             <button type="button" id="limitsBtn" aria-expanded="false" aria-controls="limitsPanel">Límites de texto</button>
@@ -993,6 +1000,7 @@
           </div>
 
           <div class="evolucion-status" id="status"></div>
+          <div class="evolucion-progress evolucion-hidden" id="progress"><div class="evolucion-progress-bar" id="progressBar"></div></div>
           <div class="evolucion-saved" id="saved">
             <a href="#" id="savedLink">Nota guardada: Evoluciones/Evolución 2026-12-30 10-15.md</a>
           </div>
@@ -1044,6 +1052,8 @@
             <div class="evolucion-plain-actions">
               <button type="button" class="evolucion-copy" id="copyPlain">Copiar todo</button>
               <button type="button" class="evolucion-copy" id="expandPlain" title="Ver el texto plano completo">Expandir</button>
+              <button type="button" class="evolucion-copy" id="waBtn" title="Abrir WhatsApp con el texto de esta cama listo para enviar">WhatsApp</button>
+              <button type="button" class="evolucion-copy" id="mailBtn" title="Abrir el correo con el texto de esta cama listo para enviar">Correo</button>
             </div>
           </div>
           <div class="evolucion-patient">
@@ -1103,7 +1113,7 @@
   </div>
 </div>
 
-<p class="mock-caption">Mockup interactivo · Cambiá de <b>cama</b>, agregá una con <b>+ Cama</b>, y usá <b>Exportar todo</b> para ver todas las camas una debajo de la otra.</p>
+<p class="mock-caption">Mockup interactivo · Las pestañas se llaman <b>C1: paciente</b>, <b>C2: paciente</b>… · Mové camas con <b>← →</b>, probá <b>Procesar todas</b>, <b>WhatsApp</b>/<b>Correo</b> y <b>Exportar todo</b>.</p>
 
 <script>
 (function () {
@@ -1215,26 +1225,26 @@
 
   var BEDS = [
     {
-      name: "CAMA 1",
+      name: "C1",
       patient: "PÉREZ, JUAN — CLÍNICA MÉDICA",
       input: INPUT,
       fresh: { diagnostico: DX, evolucion: LONG_EVO, plan: PLAN },
       evoShort: SHORT_EVO,
-      saved: "Evoluciones/CAMA 1 - Evolución 2026-12-30 10-15.md"
+      saved: "Evoluciones/C1 - Evolución 2026-12-30 10-15.md"
     },
     {
-      name: "CAMA 2",
+      name: "C2",
       patient: "GÓMEZ, ANA — AISLAMIENTO",
       input: CAMA2_INPUT,
       fresh: { diagnostico: CAMA2_DX, evolucion: CAMA2_EVO, plan: CAMA2_PLAN },
-      saved: "Evoluciones/CAMA 2 - Evolución 2026-12-30 10-15.md"
+      saved: "Evoluciones/C2 - Evolución 2026-12-30 10-15.md"
     },
     {
-      name: "CAMA 3",
+      name: "C3",
       patient: "RODRÍGUEZ, LUIS — SALA COMÚN",
       input: CAMA3_INPUT,
       fresh: { diagnostico: CAMA3_DX, evolucion: CAMA3_EVO, plan: CAMA3_PLAN },
-      saved: "Evoluciones/CAMA 3 - Evolución 2026-12-30 10-15.md"
+      saved: "Evoluciones/C3 - Evolución 2026-12-30 10-15.md"
     }
   ];
 
@@ -1266,16 +1276,23 @@
   var savedLinkEl = document.getElementById("savedLink");
   var toastEl = document.getElementById("toast");
   var processBtn = document.getElementById("processBtn");
+  var processAllBtn = document.getElementById("processAllBtn");
   var shortenBtn = document.getElementById("shortenBtn");
   var clearBtn = document.getElementById("clearBtn");
   var attachBtn = document.getElementById("attachBtn");
   var bedsTabsEl = document.getElementById("bedsTabs");
+  var moveLeftBtn = document.getElementById("moveLeftBtn");
+  var moveRightBtn = document.getElementById("moveRightBtn");
   var renameBedBtn = document.getElementById("renameBedBtn");
   var deleteBedBtn = document.getElementById("deleteBedBtn");
   var exportAllBtn = document.getElementById("exportAllBtn");
   var exportAllEl = document.getElementById("exportAll");
   var exportAllTextEl = document.getElementById("exportAllText");
   var exportAllStatusEl = document.getElementById("exportAllStatus");
+  var progressEl = document.getElementById("progress");
+  var progressBarEl = document.getElementById("progressBar");
+  var waBtn = document.getElementById("waBtn");
+  var mailBtn = document.getElementById("mailBtn");
   var toastTimer = null;
   var busy = false;
 
@@ -1424,13 +1441,47 @@
   function setBusy(value) {
     busy = value;
     processBtn.disabled = value;
+    processAllBtn.disabled = value;
     shortenBtn.disabled = value;
     clearBtn.disabled = value;
     attachBtn.disabled = value;
+    exportAllBtn.disabled = value;
+    deleteBedBtn.disabled = value;
+    renameBedBtn.disabled = value;
+    moveLeftBtn.disabled = value;
+    moveRightBtn.disabled = value;
     processBtn.textContent = value ? "Procesando…" : "Procesar";
   }
 
+  function setProgress(done, total) {
+    if (done === null || !total) {
+      progressEl.classList.add("evolucion-hidden");
+      progressBarEl.style.width = "0%";
+      return;
+    }
+    progressEl.classList.remove("evolucion-hidden");
+    progressBarEl.style.width = Math.max(0, Math.min(100, Math.round((done / total) * 100))) + "%";
+  }
+
   /* ---------- Camas ---------- */
+
+  function shortPatient(value) {
+    return String(value || "").split(/\s*(?:—|–|\|)\s*|\s+-\s+/)[0].trim();
+  }
+
+  function bedChip(bed) {
+    var short = shortPatient(bed.patient).toUpperCase();
+    return short ? bed.name + ": " + short : bed.name;
+  }
+
+  function updateActiveChip() {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    var short = shortPatient(patientEl.value).toUpperCase();
+    var label = short ? bed.name + ": " + short : bed.name;
+    var chips = bedsTabsEl.querySelectorAll(".evolucion-bed:not(.evolucion-bed-add)");
+    if (chips[activeBed]) chips[activeBed].textContent = label;
+  }
 
   function renderBeds() {
     bedsTabsEl.innerHTML = "";
@@ -1438,7 +1489,7 @@
       var chip = document.createElement("button");
       chip.type = "button";
       chip.className = "evolucion-bed" + (index === activeBed ? " is-active" : "");
-      chip.textContent = bed.name;
+      chip.textContent = bedChip(bed);
       chip.setAttribute("role", "tab");
       chip.setAttribute("aria-selected", index === activeBed ? "true" : "false");
       chip.addEventListener("click", function () { selectBed(index); });
@@ -1490,7 +1541,7 @@
   function addBed() {
     if (busy) return;
     snapshotActiveBed();
-    var name = "CAMA " + (beds.length + 1);
+    var name = "C" + (beds.length + 1);
     beds.push({
       name: name,
       patient: "",
@@ -1548,6 +1599,21 @@
     showToast("Cama borrada: " + removed.name);
   }
 
+  function moveBed(delta) {
+    if (busy) return;
+    var target = activeBed + delta;
+    if (target < 0 || target >= beds.length) return;
+    var moved = beds[activeBed];
+    beds[activeBed] = beds[target];
+    beds[target] = moved;
+    activeBed = target;
+    renderBeds();
+    loadBedToDom();
+    showToast("Movida: " + bedChip(moved));
+  }
+
+  moveLeftBtn.addEventListener("click", function () { moveBed(-1); });
+  moveRightBtn.addEventListener("click", function () { moveBed(1); });
   renameBedBtn.addEventListener("click", renameBed);
   deleteBedBtn.addEventListener("click", requestDeleteBed);
 
@@ -1624,6 +1690,35 @@
       showToast("Evolución lista.");
     }, 1200);
   });
+
+  async function processAll() {
+    if (busy) return;
+    snapshotActiveBed();
+    var targets = beds.filter(function (bed) { return (bed.input || "").trim().length > 0; });
+    if (!targets.length) { showToast("No hay camas con texto o fotos para procesar."); return; }
+    setBusy(true);
+    setProgress(0, targets.length);
+    var processed = 0;
+    for (var i = 0; i < targets.length; i++) {
+      var bed = targets[i];
+      statusEl.textContent = "Procesando " + bedChip(bed) + " (" + (i + 1) + "/" + targets.length + ")…";
+      await new Promise(function (resolve) { setTimeout(resolve, 750); });
+      bed.result = {
+        diagnostico: bed.fresh.diagnostico,
+        evolucion: bed.fresh.evolucion,
+        plan: bed.fresh.plan
+      };
+      processed++;
+      setProgress(processed, targets.length);
+    }
+    setProgress(null);
+    statusEl.textContent = "";
+    setBusy(false);
+    loadBedToDom();
+    showToast("Procesadas " + processed + " de " + targets.length + " camas.");
+  }
+
+  processAllBtn.addEventListener("click", function () { void processAll(); });
 
   shortenBtn.addEventListener("click", function () {
     if (busy) return;
@@ -1707,7 +1802,20 @@
 
   attachCopy(document.getElementById("copyPlain"), function () { return plainEl ? plainEl.value : ""; });
 
-  patientEl.addEventListener("input", updatePlainText);
+  patientEl.addEventListener("input", function () {
+    updatePlainText();
+    updateActiveChip();
+  });
+
+  waBtn.addEventListener("click", function () {
+    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
+    showToast("En Obsidian abriría WhatsApp con el texto de " + bedChip(beds[activeBed]) + " listo para enviar.");
+  });
+
+  mailBtn.addEventListener("click", function () {
+    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
+    showToast("En Obsidian abriría el correo con asunto " + bedChip(beds[activeBed]) + " y el texto listo.");
+  });
 
   /* ---------- Expandir texto plano (vista completa) ---------- */
 

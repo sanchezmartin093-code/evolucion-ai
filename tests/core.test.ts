@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_COLUMNS,
   OutputError,
+  bedChipLabel,
   buildAllBedsText,
   checkCompleteness,
   countUnits,
@@ -10,6 +11,7 @@ import {
   normalizeColumn,
   parseColumnResponse,
   parseColumns,
+  shortPatientName,
   type ColumnSpec,
   type Columns,
 } from "../src/core";
@@ -335,5 +337,19 @@ describe("buildAllBedsText", () => {
       custom,
     );
     expect(text).toContain("CONDUCTA\n- alta");
+  });
+});
+
+describe("bed chip labels", () => {
+  it("extracts the short patient name", () => {
+    expect(shortPatientName("PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA")).toBe("PÉREZ, JUAN");
+    expect(shortPatientName("GÓMEZ, ANA - AISLAMIENTO")).toBe("GÓMEZ, ANA");
+    expect(shortPatientName("")).toBe("");
+  });
+
+  it("labels tabs as C1: PATIENT (uppercase) and just the bed name without patient", () => {
+    expect(bedChipLabel({ name: "C1", patient: "Pérez, Juan — Clínica Médica" })).toBe("C1: PÉREZ, JUAN");
+    expect(bedChipLabel({ name: "C2", patient: "" })).toBe("C2");
+    expect(bedChipLabel({ name: "AISLAMIENTO", patient: "  " })).toBe("AISLAMIENTO");
   });
 });

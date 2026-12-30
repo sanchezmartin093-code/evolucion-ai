@@ -5,10 +5,12 @@ import {
   COLUMN_KEYS,
   DEFAULT_COLUMNS,
   OutputError,
+  bedChipLabel,
   buildAllBedsText,
   checkCompleteness,
   countUnits,
   limitStatus,
+  shortPatientName,
 } from "./core";
 import { AIError } from "./ai";
 import { MAX_IMAGES, compressImageFile, type PendingImage } from "./images";
@@ -296,6 +298,13 @@ export class EvolucionView extends ItemView {
   private renameBedBtn!: HTMLButtonElement;
   private deleteBedBtn!: HTMLButtonElement;
   private exportAllBtn!: HTMLButtonElement;
+  private processAllBtn!: HTMLButtonElement;
+  private progressEl!: HTMLElement;
+  private progressBarEl!: HTMLElement;
+  private moveLeftBtn!: HTMLButtonElement;
+  private moveRightBtn!: HTMLButtonElement;
+  private waBtn!: HTMLButtonElement;
+  private mailBtn!: HTMLButtonElement;
   private deleteBedArmed = false;
   private deleteArmTimer: number | null = null;
 
@@ -348,6 +357,8 @@ export class EvolucionView extends ItemView {
       cls: "mod-cta",
       text: "Procesar",
     });
+    this.processAllBtn = toolbar.createEl("button", { text: "Procesar todas" });
+    this.processAllBtn.setAttribute("title", "Procesar en cola todas las camas con texto o fotos");
     this.shortenBtn = toolbar.createEl("button", { text: "Acortar" });
     this.attachBtn = toolbar.createEl("button", { text: "Adjuntar fotos" });
     this.limitsToggleBtn = toolbar.createEl("button", { text: "Límites de texto" });
@@ -366,6 +377,8 @@ export class EvolucionView extends ItemView {
 
     this.thumbsEl = inputWrap.createDiv({ cls: "evolucion-thumbs" });
     this.statusEl = inputWrap.createDiv({ cls: "evolucion-status" });
+    this.progressEl = inputWrap.createDiv({ cls: "evolucion-progress evolucion-hidden" });
+    this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
     this.savedEl = inputWrap.createDiv({ cls: "evolucion-saved" });
 
     this.rawDetailsEl = inputWrap.createEl("details", {
@@ -430,6 +443,16 @@ export class EvolucionView extends ItemView {
     });
     this.plainExpandBtn.setAttribute("title", "Ver el texto plano completo");
     this.plainExpandBtn.setAttribute("aria-label", "Ver el texto plano completo");
+    this.waBtn = plainActions.createEl("button", {
+      cls: "evolucion-copy",
+      text: "WhatsApp",
+    });
+    this.waBtn.setAttribute("title", "Abrir WhatsApp con el texto de esta cama listo para enviar");
+    this.mailBtn = plainActions.createEl("button", {
+      cls: "evolucion-copy",
+      text: "Correo",
+    });
+    this.mailBtn.setAttribute("title", "Abrir el correo con el texto de esta cama listo para enviar");
 
     const patientRow = plain.createDiv({ cls: "evolucion-patient" });
     patientRow.createDiv({
@@ -447,6 +470,7 @@ export class EvolucionView extends ItemView {
     });
     this.registerDomEvent(this.patientEl, "input", () => {
       this.updatePlainText();
+      this.updateActiveChipLabel();
       this.scheduleDraftSave();
     });
 
@@ -468,8 +492,17 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.plainExpandBtn, "click", () => {
       new PlainTextModal(this.app, this.plainTextEl.value).open();
     });
+    this.registerDomEvent(this.waBtn, "click", () => {
+      this.openWhatsApp();
+    });
+    this.registerDomEvent(this.mailBtn, "click", () => {
+      this.openMail();
+    });
     this.registerDomEvent(this.processBtn, "click", () => {
       void this.process();
+    });
+    this.registerDomEvent(this.processAllBtn, "click", () => {
+      void this.processAll();
     });
     this.registerDomEvent(this.shortenBtn, "click", () => {
       void this.shortenOverLimit();
@@ -515,6 +548,16 @@ export class EvolucionView extends ItemView {
       attr: { role: "tablist", "aria-label": "Camas" },
     });
     const actions = bar.createDiv({ cls: "evolucion-beds-actions" });
+    this.moveLeftBtn = actions.createEl("button", {
+      cls: "evolucion-bed-tool",
+      text: "←",
+      attr: { type: "button", title: "Mover la cama a la izquierda", "aria-label": "Mover la cama a la izquierda" },
+    });
+    this.moveRightBtn = actions.createEl("button", {
+      cls: "evolucion-bed-tool",
+      text: "→",
+      attr: { type: "button", title: "Mover la cama a la derecha", "aria-label": "Mover la cama a la derecha" },
+    });
     this.renameBedBtn = actions.createEl("button", {
       cls: "evolucion-bed-tool",
       text: "Renombrar",
@@ -524,6 +567,12 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-bed-tool",
       text: "Borrar",
       attr: { type: "button" },
+    });
+    this.registerDomEvent(this.moveLeftBtn, "click", () => {
+      this.moveBed(-1);
+    });
+    this.registerDomEvent(this.moveRightBtn, "click", () => {
+      this.moveBed(1);
     });
     this.registerDomEvent(this.renameBedBtn, "click", () => {
       this.openRenameBed();
@@ -540,11 +589,12 @@ export class EvolucionView extends ItemView {
       const isActive = bed.id === this.activeBedId;
       const chip = this.bedsTabsEl.createEl("button", {
         cls: isActive ? "evolucion-bed is-active" : "evolucion-bed",
-        text: bed.name,
+        text: bedChipLabel(bed),
         attr: {
           type: "button",
           role: "tab",
           "aria-selected": isActive ? "true" : "false",
+          "data-bed-id": bed.id,
         },
       });
       chip.addEventListener("click", () => {
@@ -563,6 +613,48 @@ export class EvolucionView extends ItemView {
 
   private activeBed(): BedRecord | undefined {
     return this.beds.find((bed) => bed.id === this.activeBedId);
+  }
+
+  async reloadBeds(): Promise<void> {
+    this.beds = [];
+    this.activeBedId = "";
+    await this.initBeds();
+  }
+
+  private updateActiveChipLabel(): void {
+    if (!this.bedsTabsEl) return;
+    const bed = this.activeBed();
+    if (!bed) return;
+    const label = bedChipLabel({
+      name: bed.name,
+      patient: this.patientEl?.value ?? bed.patient,
+    });
+    const chips = Array.from(
+      this.bedsTabsEl.querySelectorAll<HTMLButtonElement>(".evolucion-bed"),
+    );
+    for (const chip of chips) {
+      if (chip.dataset.bedId === bed.id) {
+        chip.setText(label);
+        return;
+      }
+    }
+  }
+
+  private moveBed(delta: number): void {
+    if (this.busy) return;
+    const index = this.beds.findIndex((bed) => bed.id === this.activeBedId);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= this.beds.length) return;
+    const list = this.beds.slice();
+    const moved = list[target];
+    list[target] = list[index];
+    list[index] = moved;
+    list.forEach((bed, position) => {
+      bed.order = position + 1;
+    });
+    this.beds = list;
+    for (const bed of list) void saveBed(bed);
+    this.renderBedTabs();
   }
 
   private async initBeds(): Promise<void> {
@@ -645,6 +737,7 @@ export class EvolucionView extends ItemView {
   }
 
   private openRenameBed(): void {
+    if (this.busy) return;
     const bed = this.activeBed();
     if (!bed) return;
     new BedNameModal(this.app, "Renombrar cama", bed.name, (value) => {
@@ -963,13 +1056,48 @@ export class EvolucionView extends ItemView {
     new Notice("Texto plano copiado.");
   }
 
+  private openWhatsApp(): void {
+    const text = this.plainTextEl.value.trim();
+    if (!text) {
+      new Notice("No hay texto para enviar todavía.");
+      return;
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  }
+
+  private openMail(): void {
+    const text = this.plainTextEl.value.trim();
+    if (!text) {
+      new Notice("No hay texto para enviar todavía.");
+      return;
+    }
+    const bed = this.activeBed();
+    const short = shortPatientName(this.patientEl.value).toUpperCase();
+    const subject = [bed?.name, short].filter(Boolean).join(" — ") || "Evolución";
+    const url = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+    window.open(url, "_blank");
+  }
+
   private setBusy(busy: boolean): void {
     this.busy = busy;
     this.processBtn.disabled = busy;
+    this.processAllBtn.disabled = busy;
     this.shortenBtn.disabled = busy;
     this.attachBtn.disabled = busy;
+    this.exportAllBtn.disabled = busy;
     this.clearBtn.disabled = busy;
     this.processBtn.setText(busy ? "Procesando…" : "Procesar");
+  }
+
+  private setProgress(done: number | null, total = 0): void {
+    if (done === null || total <= 0) {
+      this.progressEl.classList.add("evolucion-hidden");
+      this.progressBarEl.style.width = "0%";
+      return;
+    }
+    this.progressEl.classList.remove("evolucion-hidden");
+    const pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+    this.progressBarEl.style.width = `${pct}%`;
   }
 
   private setStatus(message: string, isError = false): void {
@@ -1150,6 +1278,66 @@ export class EvolucionView extends ItemView {
     } finally {
       this.setBusy(false);
     }
+  }
+
+  async processAll(): Promise<void> {
+    if (this.busy) return;
+    this.disarmDeleteBed();
+    await this.flushActiveBed();
+
+    const targets: BedRecord[] = [];
+    for (const bed of this.beds) {
+      const images = await loadBedImages(bed.id);
+      if (bed.input.trim() || images.length) targets.push(bed);
+    }
+    if (!targets.length) {
+      new Notice("No hay camas con texto o fotos para procesar.");
+      return;
+    }
+
+    this.setBusy(true);
+    this.showRaw(null);
+    this.savedEl.empty();
+    const errors: string[] = [];
+    let processed = 0;
+    this.setProgress(0, targets.length);
+    try {
+      for (const bed of targets) {
+        this.setStatus(
+          `Procesando ${bedChipLabel(bed)} (${processed + errors.length + 1}/${targets.length})…`,
+        );
+        try {
+          const images = (await loadBedImages(bed.id)).map((image) => ({
+            id: image.id,
+            name: image.name,
+            dataUrl: image.dataUrl,
+            date: image.date,
+          }));
+          const result = await this.plugin.runPipeline(
+            bed.input,
+            images,
+            bed.patient.trim(),
+            bed.name,
+          );
+          bed.columns = { ...result.columns };
+          bed.updatedAt = Date.now();
+          await saveBed(bed);
+          processed++;
+        } catch (error) {
+          errors.push(`${bed.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        this.setProgress(processed + errors.length, targets.length);
+      }
+    } finally {
+      this.setProgress(null);
+      this.setStatus("");
+      await this.loadActiveBed();
+      this.setBusy(false);
+    }
+
+    const summary = [`Procesadas ${processed} de ${targets.length} camas.`];
+    if (errors.length) summary.push(`Con error: ${errors.join(" · ")}`);
+    new Notice(summary.join(" "), errors.length ? 10000 : 5000);
   }
 
   async shortenOverLimit(): Promise<void> {

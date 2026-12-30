@@ -179,3 +179,14 @@ export async function saveExportNote(
   const file = await app.vault.create(path, buildExportMarkdown(opts.createdAt, opts.text));
   return { file, attachments: [] };
 }
+
+export async function saveBackupFile(
+  app: App,
+  opts: { notesFolder: string; createdAt: Date; json: string },
+): Promise<TFile> {
+  const baseFolder = await ensureFolder(app, opts.notesFolder);
+  const folder = await ensureFolder(app, baseFolder ? `${baseFolder}/Exportadas` : "Exportadas");
+  const stamp = formatStamp(opts.createdAt);
+  const path = uniquePath(app, folder, `Backup camas ${stamp}`, "json");
+  return app.vault.create(path, opts.json);
+}

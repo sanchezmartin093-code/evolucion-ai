@@ -77,6 +77,10 @@ export default class EvolucionPlugin extends Plugin {
     this.views.delete(view);
   }
 
+  reloadViewBeds(): void {
+    for (const view of this.views) void view.reloadBeds();
+  }
+
   columnSpec(key: ColumnKey): ColumnSpec {
     return specFor(this.settings.columns, key);
   }

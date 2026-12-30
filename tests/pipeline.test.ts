@@ -14,10 +14,13 @@ import {
   clearBedImages,
   createBed,
   deleteBed,
+  exportAllData,
+  importAllData,
   isBedEmpty,
   listBeds,
   loadBedImages,
   nextBedName,
+  parseBackupJson,
   saveBed,
   sortBeds,
 } from "../src/draft";
@@ -224,15 +227,16 @@ describe("beds helpers", () => {
     expect(isBedEmpty({ ...bed, columns: { ...bed.columns, plan: "- x" } })).toBe(false);
   });
 
-  it("names the next bed after the highest CAMA N", () => {
+  it("names the next bed C<n> after the highest C number", () => {
     const beds = [
-      createBed("CAMA 1", 1),
-      createBed("CAMA 3", 2),
+      createBed("C1", 1),
+      createBed("C3", 2),
       createBed("AISLAMIENTO", 3),
     ];
-    expect(nextBedName(beds)).toBe("CAMA 4");
-    expect(nextBedName([createBed("AISLAMIENTO", 1)])).toBe("CAMA 2");
-    expect(nextBedName([])).toBe("CAMA 1");
+    expect(nextBedName(beds)).toBe("C4");
+    expect(nextBedName([createBed("CAMA 6", 1)])).toBe("C7");
+    expect(nextBedName([createBed("AISLAMIENTO", 1)])).toBe("C2");
+    expect(nextBedName([])).toBe("C1");
   });
 
   it("sorts beds by order", () => {
@@ -243,10 +247,64 @@ describe("beds helpers", () => {
   it("degrades gracefully when IndexedDB is not available", async () => {
     const beds = await listBeds();
     expect(beds).toHaveLength(1);
-    expect(beds[0].name).toBe("CAMA 1");
+    expect(beds[0].name).toBe("C1");
     await expect(loadBedImages("bed-x")).resolves.toEqual([]);
     await expect(saveBed(beds[0])).resolves.toBeUndefined();
     await expect(deleteBed("bed-x")).resolves.toBeUndefined();
     await expect(clearBedImages("bed-x")).resolves.toBeUndefined();
+  });
+});
+
+describe("backup helpers", () => {
+  it("parses a valid backup and normalizes missing fields", () => {
+    const payload = parseBackupJson(
+      JSON.stringify({
+        app: "evolucion-ai",
+        version: 1,
+        beds: [
+          {
+            id: "b1",
+            name: "C1",
+            order: 1,
+            input: "texto",
+            patient: "PÉREZ, JUAN",
+            columns: { diagnostico: "- dx", evolucion: "- evo", plan: "- plan" },
+          },
+          { id: "b2", name: "C2" },
+          "basura",
+        ],
+        images: [
+          { id: "i1", bedId: "b1", name: "lab.jpg", dataUrl: "data:image/jpeg;base64,AAA", date: "2026-12-15" },
+          { id: "i2" },
+        ],
+      }),
+    );
+    expect(payload.app).toBe("evolucion-ai");
+    expect(payload.beds).toHaveLength(2);
+    expect(payload.beds[1]).toMatchObject({
+      id: "b2",
+      name: "C2",
+      input: "",
+      columns: { diagnostico: "", evolucion: "", plan: "" },
+    });
+    expect(payload.images).toHaveLength(1);
+    expect(payload.images[0]).toMatchObject({ bedId: "b1", name: "lab.jpg" });
+  });
+
+  it("rejects files that are not Evolución AI backups", () => {
+    expect(() => parseBackupJson("no es json")).toThrow(/JSON válido/);
+    expect(() => parseBackupJson(JSON.stringify({ app: "otra", beds: [] }))).toThrow(
+      /no es un backup/,
+    );
+    expect(() => parseBackupJson(JSON.stringify({ app: "evolucion-ai", beds: [] }))).toThrow(
+      /no contiene camas/,
+    );
+  });
+
+  it("exports a default payload and refuses import without IndexedDB", async () => {
+    const payload = await exportAllData();
+    expect(payload.app).toBe("evolucion-ai");
+    expect(payload.beds.length).toBeGreaterThanOrEqual(1);
+    await expect(importAllData(payload)).rejects.toThrow(/IndexedDB/);
   });
 });
