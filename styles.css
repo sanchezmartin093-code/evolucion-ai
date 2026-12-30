@@ -997,57 +997,66 @@
 
 @container (max-width: 760px) {
   .evolucion-shell {
-    padding: 10px 10px 0;
-    gap: 10px;
+    padding: 8px 8px 0;
+    gap: 8px;
   }
 
   /* --- Cabecera: solo camas + menús --- */
   .evolucion-beds {
     flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
   }
 
   .evolucion-beds-tabs {
-    gap: 6px;
-    padding-bottom: 4px;
+    gap: 5px;
+    padding-bottom: 2px;
   }
 
   .evolucion-bed {
-    height: 40px;
-    padding: 0 14px;
-    font-size: 13px;
+    height: 30px;
+    gap: 5px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .evolucion-bed[data-status]::before {
+    width: 6px;
+    height: 6px;
   }
 
   .evolucion-icon-btn {
-    height: 40px;
-    min-width: 40px;
-    padding: 0 12px;
-    font-size: 14px;
+    height: 30px;
+    min-width: 30px;
+    padding: 0 8px;
+    font-size: 12px;
   }
 
   .evolucion-round-btn {
-    padding: 0 12px;
+    padding: 0 9px;
   }
 
   .evolucion-key-banner {
-    padding: 8px 10px;
+    padding: 6px 8px;
+    font-size: 12px;
   }
 
   .evolucion-key-btn {
-    height: 40px;
-    padding: 0 14px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   /* --- Switch Cargar / Resultado --- */
   .evolucion-stage {
     display: flex;
-    gap: 6px;
+    gap: 5px;
   }
 
   .evolucion-stage-btn {
-    height: 42px;
-    font-size: 14px;
+    height: 32px;
+    padding: 0 6px;
+    font-size: 12px;
   }
 
   /* --- Ocultar la barra de escritorio; la barra fija hace el trabajo --- */
@@ -1070,9 +1079,9 @@
   }
 
   .evolucion-patient-input {
-    height: 44px;
+    height: 38px;
     font-size: 16px;
-    padding: 0 12px;
+    padding: 0 10px;
   }
 
   .evolucion-input {
@@ -1086,9 +1095,9 @@
   }
 
   .evolucion-stop-btn {
-    height: 40px;
-    padding: 0 14px;
-    font-size: 13px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   /* --- Etapas --- */
@@ -1109,18 +1118,25 @@
 
   .evolucion-result-tabs {
     display: flex;
-    gap: 6px;
+    gap: 5px;
     position: sticky;
     top: 0;
     z-index: 4;
-    padding: 4px 0;
+    padding: 3px 0;
     background: var(--background-primary);
   }
 
   .evolucion-result-tab {
-    height: 42px;
-    font-size: 13px;
+    height: 32px;
+    gap: 5px;
+    padding: 0 4px;
+    font-size: 12px;
     letter-spacing: 0.02em;
+  }
+
+  .evolucion-tab-dot {
+    width: 6px;
+    height: 6px;
   }
 
   .evolucion-results {
@@ -1140,9 +1156,9 @@
   }
 
   .evolucion-col-head .evolucion-copy {
-    height: 40px;
-    padding: 0 14px;
-    font-size: 13px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   /* En móvil, solo se ve la columna/elemento de la pestaña activa */
@@ -1191,9 +1207,9 @@
 
   .evolucion-plain-actions .evolucion-copy {
     flex: 1 1 0;
-    height: 40px;
-    padding: 0 10px;
-    font-size: 13px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 12px;
   }
 
   .evolucion-plain-text {
@@ -1227,11 +1243,11 @@
   }
 
   .evolucion-thumb-remove {
-    width: 36px;
-    height: 36px;
-    font-size: 18px;
-    top: 4px;
-    right: 4px;
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
+    top: 3px;
+    right: 3px;
   }
 
   /* --- Límites --- */
@@ -1240,8 +1256,9 @@
   }
 
   .evolucion-limits-reset {
-    height: 40px;
-    padding: 0 14px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .evolucion-limit-row {
@@ -1268,15 +1285,27 @@
   .evolucion-mobile-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
     position: sticky;
     bottom: 0;
     z-index: 6;
-    margin: auto -10px 0;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    margin: auto -8px 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background: var(--background-primary);
     border-top: 1px solid var(--background-modifier-border);
-    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.22);
+  }
+
+  .evolucion-bar-btn {
+    height: 36px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+
+  .evolucion-bar-btn.evolucion-stop-btn {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar {
