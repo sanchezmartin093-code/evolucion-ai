@@ -25,7 +25,7 @@ const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
 ];
 
 interface RowRefs {
-  rowEl: HTMLTableRowElement;
+  rowEl: HTMLElement;
   badgeEl: HTMLElement;
   cells: Record<HandoffCellKey, HTMLTextAreaElement>;
 }
@@ -112,8 +112,9 @@ function makeButton(
 export class HandoffView extends ItemView {
   private plugin: EvolucionPlugin;
   private dateEl!: HTMLElement;
+  private summaryEl!: HTMLElement;
   private statusEl!: HTMLElement;
-  private tbodyEl!: HTMLElement;
+  private listEl!: HTMLElement;
   private generateBtn!: HTMLButtonElement;
   private regenBtn!: HTMLButtonElement;
   private refreshBtn!: HTMLButtonElement;
@@ -172,8 +173,12 @@ export class HandoffView extends ItemView {
 
     const bar = shell.createDiv({ cls: "evolucion-handoff-bar" });
     const titles = bar.createDiv({ cls: "evolucion-handoff-titles" });
-    titles.createDiv({ cls: "evolucion-handoff-title", text: "ENTREGA DE GUARDIA" });
-    this.dateEl = titles.createDiv({ cls: "evolucion-handoff-date" });
+    const title = titles.createDiv({ cls: "evolucion-handoff-title" });
+    setIcon(title.createSpan({ cls: "evolucion-handoff-title-icon" }), "clipboard-list");
+    title.createSpan({ text: "ENTREGA DE GUARDIA" });
+    const subrow = titles.createDiv({ cls: "evolucion-handoff-subrow" });
+    this.dateEl = subrow.createDiv({ cls: "evolucion-handoff-date" });
+    this.summaryEl = subrow.createDiv({ cls: "evolucion-handoff-summary" });
 
     const actions = bar.createDiv({ cls: "evolucion-handoff-actions" });
     this.generateBtn = makeButton(actions, {
@@ -211,14 +216,14 @@ export class HandoffView extends ItemView {
     this.statusEl = shell.createDiv({ cls: "evolucion-handoff-status" });
 
     const scroll = shell.createDiv({ cls: "evolucion-handoff-scroll" });
-    const table = scroll.createEl("table", { cls: "evolucion-handoff-table" });
-    const thead = table.createEl("thead");
-    const tr = thead.createEl("tr");
-    tr.createEl("th", { text: "Cama", attr: { scope: "col" } });
+    this.listEl = scroll.createDiv({ cls: "evolucion-handoff-list" });
+    const head = this.listEl.createDiv({
+      cls: "evolucion-handoff-row evolucion-handoff-head",
+    });
+    head.createDiv({ cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" });
     for (const column of COLUMNS) {
-      tr.createEl("th", { text: column.label, attr: { scope: "col" } });
+      head.createDiv({ cls: "evolucion-handoff-th", text: column.label });
     }
-    this.tbodyEl = table.createEl("tbody");
 
     this.registerDomEvent(this.generateBtn, "click", () => {
       void this.generate(false);
@@ -272,22 +277,48 @@ export class HandoffView extends ItemView {
     if (this.dateEl) this.dateEl.setText(`HOY ${formatDayLabel(new Date())}`);
   }
 
+  private updateSummary(fallbackBeds?: BedRecord[]): void {
+    if (!this.summaryEl) return;
+    const beds = fallbackBeds ?? this.beds;
+    const withContent = beds.filter(hasContent);
+    const pending = withContent.filter((bed) => !bed.handoff).length;
+    const outdated = withContent.filter((bed) => bed.handoff && isOutdated(bed)).length;
+    this.summaryEl.empty();
+    const chip = (text: string, cls?: string): void => {
+      this.summaryEl.createSpan({
+        cls: `evolucion-handoff-chip${cls ? ` ${cls}` : ""}`,
+        text,
+      });
+    };
+    chip(`${beds.length} CAMA${beds.length === 1 ? "" : "S"}`);
+    if (pending) chip(`${pending} A GENERAR`, "is-pending");
+    if (outdated) chip(`${outdated} DESACTUALIZADA${outdated === 1 ? "" : "S"}`, "is-outdated");
+    if (withContent.length && !pending && !outdated) chip("AL DÍA", "is-ok");
+  }
+
   private renderRows(): void {
-    this.tbodyEl.empty();
+    if (!this.listEl) return;
+    this.listEl.querySelectorAll(".evolucion-handoff-row:not(.evolucion-handoff-head)").forEach(
+      (el) => el.remove(),
+    );
     this.rows.clear();
     for (const bed of this.beds) {
       const data = rowData(bed);
-      const tr = this.tbodyEl.createEl("tr", {
-        cls: hasContent(bed) ? "" : "is-empty",
+      const row = this.listEl.createDiv({
+        cls: hasContent(bed)
+          ? "evolucion-handoff-row"
+          : "evolucion-handoff-row is-empty",
         attr: { "data-bed-id": bed.id },
       });
-      const bedCell = tr.createEl("td", { cls: "evolucion-handoff-bedcell" });
-      bedCell.createDiv({ cls: "evolucion-handoff-bed-name", text: bed.name });
+
+      const bedCell = row.createDiv({ cls: "evolucion-handoff-bedcell" });
+      const bedTop = bedCell.createDiv({ cls: "evolucion-handoff-bed-top" });
+      bedTop.createSpan({ cls: "evolucion-handoff-bed-name", text: bed.name });
+      const badgeEl = bedTop.createSpan({ cls: "evolucion-handoff-badge" });
       const patient = bed.patient.trim();
       if (patient) {
         bedCell.createDiv({ cls: "evolucion-handoff-bed-meta", text: patient });
       }
-      const badgeEl = bedCell.createDiv({ cls: "evolucion-handoff-badge" });
       if (hasContent(bed)) {
         if (!bed.handoff) {
           badgeEl.setText("A GENERAR");
@@ -300,28 +331,33 @@ export class HandoffView extends ItemView {
 
       const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
       for (const column of COLUMNS) {
-        const td = tr.createEl("td");
-        const area = td.createEl("textarea", {
+        const field = row.createDiv({
+          cls: "evolucion-handoff-field",
+          attr: { "data-field": column.key },
+        });
+        field.createDiv({ cls: "evolucion-handoff-label", text: column.label });
+        const area = field.createEl("textarea", {
           cls: "evolucion-handoff-cell",
           attr: {
             spellcheck: "false",
-            rows: "7",
+            rows: column.key === "afiliacion" ? "9" : "6",
             "aria-label": `${column.title} de ${bed.name}`,
+            placeholder: "SIN DATOS",
           },
         });
         area.value = data[column.key] ?? "";
         cells[column.key] = area;
         area.addEventListener("input", () => this.onCellInput(bed));
       }
-      this.rows.set(bed.id, { rowEl: tr, badgeEl, cells });
+      this.rows.set(bed.id, { rowEl: row, badgeEl, cells });
     }
     if (!this.beds.length) {
-      this.tbodyEl.createEl("tr").createEl("td", {
+      this.listEl.createDiv({
         cls: "evolucion-handoff-empty",
         text: "No hay camas todavía. Agregá camas en Evolución AI.",
-        attr: { colspan: "5" },
       });
     }
+    this.updateSummary();
   }
 
   private onCellInput(bed: BedRecord): void {

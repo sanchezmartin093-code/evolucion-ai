@@ -1181,21 +1181,39 @@
   function closeExportAll() { exportAllEl.hidden = true; }
 
   var handoffMockEl = $("handoffMock");
-  var handoffMockTable = $("handoffMockTable");
+  var handoffMockList = $("handoffMockList");
+  var HANDOFF_DEMO = [
+    {
+      nombre: "PÉREZ, JUAN (72 AÑOS)",
+      afiliacion: ["CI: 12.345.678", "FI: 25/12/2026 · DI: D6", "VVP: 27/12 · D4", "VVC: 26/12 · D5", "SVD: 28/12 · D3", "SNG: SIN DATOS"],
+      tratamiento: "- CEFTRIAXONA D(5)\n- ATORVASTATINA 80 MG\n- ENOXAPARINA 40 MG\n- O2 0 L (AIRE AMBIENTE)"
+    },
+    {
+      nombre: "GÓMEZ, ANA (58 AÑOS)",
+      afiliacion: ["CI: 20.111.222", "FI: 26/12/2026 · DI: D5", "VVP: 27/12 · D4", "VVC: SIN DATOS", "SVD: 26/12 · D5", "SNG: 26/12 · D5"],
+      tratamiento: "- PIPERACILINA-TAZOBACTAM D(5)\n- NORADRENALINA SUSPENDIDA (16/12)\n- INSULINA NPH SEGÚN GLICEMIA"
+    },
+    {
+      nombre: "RODRÍGUEZ, LUIS (67 AÑOS)",
+      afiliacion: ["CI: 18.222.333", "FI: 29/12/2026 · DI: D2", "VVP: 29/12 · D2", "VVC: SIN DATOS", "SVD: SIN DATOS", "SNG: SIN DATOS"],
+      tratamiento: "- CEFTRIAXONA + CLARITROMICINA D(2)\n- PREDNISONA 40 MG\n- SALBUTAMOL + IPRATROPIO A DEMANDA\n- O2 2 L/PM"
+    }
+  ];
 
   function openHandoffMock() {
-    if (!handoffMockEl || !handoffMockTable) return;
-    var thead = document.createElement("thead");
-    var headRow = document.createElement("tr");
+    if (!handoffMockEl || !handoffMockList) return;
+    handoffMockList.innerHTML = "";
+    var head = document.createElement("div");
+    head.className = "hm-head";
     ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"].forEach(function (label) {
-      var th = document.createElement("th");
+      var th = document.createElement("div");
+      th.className = "hm-th";
       th.textContent = label;
-      headRow.appendChild(th);
+      head.appendChild(th);
     });
-    thead.appendChild(headRow);
-    var tbody = document.createElement("tbody");
-    beds.forEach(function (bed) {
-      var isActive = beds.indexOf(bed) === activeBed;
+    handoffMockList.appendChild(head);
+    beds.forEach(function (bed, index) {
+      var isActive = index === activeBed;
       var result = isActive
         ? {
             diagnostico: areaOf("diagnostico").value,
@@ -1204,41 +1222,53 @@
           }
         : bed.result;
       var patient = isActive ? patientEl.value : bed.patient;
-      var nombre = shortPatient(patient).toUpperCase() || "SIN DATOS";
+      var demo = HANDOFF_DEMO[index] || {};
       var cells = {
-        afiliacion: [
-          "BOX: " + bed.name,
-          nombre,
-          "CI: SIN DATOS",
-          "FI: SIN DATOS",
-          "VVP: SIN DATOS",
-          "VVC: SIN DATOS",
-          "SVD: SIN DATOS",
-          "SNG: SIN DATOS"
-        ].join("\n"),
+        afiliacion: ["BOX: " + bed.name, demo.nombre || shortPatient(patient).toUpperCase() || "SIN DATOS"]
+          .concat(demo.afiliacion || ["CI: SIN DATOS", "FI: SIN DATOS", "VVP: SIN DATOS", "VVC: SIN DATOS", "SVD: SIN DATOS", "SNG: SIN DATOS"])
+          .join("\n"),
         diagnosticos: (result.diagnostico || "").trim() || "SIN DATOS",
-        tratamiento: "SIN DATOS",
+        tratamiento: demo.tratamiento || "SIN DATOS",
         planes: (result.plan || "").trim() || "SIN DATOS"
       };
-      var tr = document.createElement("tr");
-      var tdName = document.createElement("td");
-      tdName.textContent = bed.name;
-      tr.appendChild(tdName);
+      var row = document.createElement("div");
+      row.className = "hm-row";
+      var bedCell = document.createElement("div");
+      bedCell.className = "hm-bed";
+      var bedTop = document.createElement("div");
+      bedTop.className = "hm-bed-top";
+      var name = document.createElement("span");
+      name.className = "hm-name";
+      name.textContent = bed.name;
+      var badge = document.createElement("span");
+      badge.className = "hm-badge";
+      badge.textContent = "AL DÍA";
+      bedTop.appendChild(name);
+      bedTop.appendChild(badge);
+      bedCell.appendChild(bedTop);
+      var meta = document.createElement("div");
+      meta.className = "hm-meta";
+      meta.textContent = patient;
+      bedCell.appendChild(meta);
+      row.appendChild(bedCell);
       ["afiliacion", "diagnosticos", "tratamiento", "planes"].forEach(function (key) {
-        var td = document.createElement("td");
+        var field = document.createElement("div");
+        field.className = "hm-field";
+        field.setAttribute("data-field", key);
+        var label = document.createElement("div");
+        label.className = "hm-label";
+        label.textContent = { afiliacion: "Datos de afiliación", diagnosticos: "Diagnósticos", tratamiento: "Tratamiento", planes: "Planes" }[key];
         var area = document.createElement("textarea");
-        area.className = "handoff-mock-cell";
+        area.className = "hm-cell";
         area.spellcheck = false;
-        area.setAttribute("aria-label", key + " de " + bed.name);
+        area.setAttribute("aria-label", label.textContent + " de " + bed.name);
         area.value = cells[key];
-        td.appendChild(area);
-        tr.appendChild(td);
+        field.appendChild(label);
+        field.appendChild(area);
+        row.appendChild(field);
       });
-      tbody.appendChild(tr);
+      handoffMockList.appendChild(row);
     });
-    handoffMockTable.innerHTML = "";
-    handoffMockTable.appendChild(thead);
-    handoffMockTable.appendChild(tbody);
     handoffMockEl.hidden = false;
   }
 
@@ -1356,6 +1386,18 @@
   }
   var barHandoff = $("barHandoff");
   if (barHandoff) barHandoff.addEventListener("click", openHandoffMock);
+  var handoffButtons = {
+    handoffMockGen: "En Obsidian generaría con IA las filas faltantes o desactualizadas.",
+    handoffMockRegen: "En Obsidian regeneraría todas las camas con datos.",
+    handoffMockRefresh: "En Obsidian releería las camas.",
+    handoffMockCopy: "En Obsidian copiaría la entrega como texto.",
+    handoffMockWa: "En Obsidian abriría WhatsApp con la entrega (guiones en vez de viñetas).",
+    handoffMockNote: "En Obsidian guardaría Evoluciones/YY-MM-DD Entrega de guardia.md."
+  };
+  Object.keys(handoffButtons).forEach(function (id) {
+    var btn = $(id);
+    if (btn) btn.addEventListener("click", function () { showToast(handoffButtons[id]); });
+  });
   $("exportAllCopy").addEventListener("click", function () {
     var btn = $("exportAllCopy");
     copyViaClipboard(exportAllTextEl.value, function () {
