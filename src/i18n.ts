@@ -514,6 +514,7 @@ const EN: Record<string, string> = {
   "Modo local (Ollama) seleccionado. Arrancá Ollama y probá la conexión; los datos quedan en tu red.": "Local mode (Ollama) selected. Start Ollama and test the connection; data stays on your network."
 ,
   "Pegar": "Paste",
+  "PENDIENTES REALIZADOS": "COMPLETED PENDING ITEMS",
   "Carga de datos: pegar notas y fotos": "Data entry: paste notes and photos",
   "Pegar del portapapeles": "Paste from clipboard",
   "Copiar evoluciones previas": "Copy previous evolutions",

@@ -5,7 +5,9 @@ import {
   PROVIDER_PRESETS,
   bedChipLabel,
   bedStatus,
+  appendEvoExtras,
   buildAllBedsText,
+  buildEvoExtrasBlock,
   buildNextDayInput,
   checkCompleteness,
   countUnits,
@@ -30,6 +32,40 @@ import {
   buildUserContent,
   buildUserText,
 } from "../src/prompt";
+
+describe("evolution extras (recorrida + done pendientes)", () => {
+  it("builds a block with the recorrida and only the done pending items", () => {
+    const block = buildEvoExtrasBlock({
+      recorrida: "  Agregar enoxaparina. Solicitar eco.  ",
+      pendientes: [
+        { text: "Solicitar ecografía abdominal", done: true },
+        { text: "Interconsulta cardiología", done: false },
+        { text: "  Controlar laboratorio  ", done: true },
+        { text: "   ", done: true },
+      ],
+    });
+    expect(block).toBe(
+      "RECORRIDA\nAgregar enoxaparina. Solicitar eco.\n\nPENDIENTES REALIZADOS\n- Solicitar ecografía abdominal\n- Controlar laboratorio",
+    );
+  });
+
+  it("returns an empty block when there is nothing to add and handles blank/unchecked cases", () => {
+    expect(buildEvoExtrasBlock()).toBe("");
+    expect(buildEvoExtrasBlock({ recorrida: "   ", pendientes: [] })).toBe("");
+    expect(buildEvoExtrasBlock({ pendientes: [{ text: "Pendiente sin hacer", done: false }] })).toBe("");
+    expect(buildEvoExtrasBlock({ pendientes: [{ text: "- Ya con guion", done: true }] })).toBe(
+      "PENDIENTES REALIZADOS\n- Ya con guion",
+    );
+  });
+
+  it("appends the block after the EVO and removes it without leaving trailing blank lines", () => {
+    const block = buildEvoExtrasBlock({ recorrida: "Ronda: sigue estable." });
+    const withBlock = appendEvoExtras("- EVOLUCIÓN BASE  ", block);
+    expect(withBlock).toBe("- EVOLUCIÓN BASE\n\nRECORRIDA\nRonda: sigue estable.");
+    expect(appendEvoExtras("- EVOLUCIÓN BASE  ", "")).toBe("- EVOLUCIÓN BASE");
+    expect(appendEvoExtras("", "RECORRIDA\nSolo extras")).toBe("RECORRIDA\nSolo extras");
+  });
+});
 
 describe("normalizeColumn", () => {
   it("forces uppercase and normalizes line endings", () => {

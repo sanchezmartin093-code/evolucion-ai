@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0 — 2026-12-30
+
+### Added
+- **Recorrida and done Pendientes now flow into the evolution**: the Recorrida text and only the pendientes marked **done / hecho** are appended automatically at the end of the **EVO** column (`RECORRIDA` and `PENDIENTES REALIZADOS` blocks). Because the EVO feeds the plain text (**Enviar**), the saved `.md` note, and **Export all**, the blocks appear in both the day's evolution and the complete output; undone pendientes are not added.
+- Live synchronization: checking/unchecking a pending, removing it, or editing the Recorrida updates the EVO immediately; the managed suffix is replaced without duplication. The saved note is kept in sync.
+- Shortening shortens the EVO base without sending the extras block to the model, then re-appends it unchanged.
+- Shared helpers `buildEvoExtrasBlock` / `appendEvoExtras` in `src/core.ts` with unit tests; `BedRecord.evoExtras` tracks the managed suffix.
+
+### Changed
+- Mockup parity for pre- and post-process appending and live updates; E2E covers EVO + plain-text inclusion, unchecking/rechecking, removal, and recorrida edits with no duplicate block. Docs updated (README EN/ES, WORKFLOW, DATA-AND-PRIVACY, DEVELOPMENT, PRIVACY, FAQ); versions bumped to 1.9.0.
+
 ## 1.8.0 — 2026-12-30
 
 ### Changed

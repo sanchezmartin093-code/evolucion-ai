@@ -433,6 +433,35 @@ export function providerIdFor(baseUrl: string): string {
  * Concatenates every bed's processed columns, one below another, ready to
  * copy or save as .md. Beds without any result are skipped.
  */
+export interface EvolutionExtrasInput {
+  recorrida?: string;
+  pendientes?: Array<{ text?: string; done?: boolean }>;
+}
+
+/**
+ * Bloque determinístico que se anexa a la EVO (evolución del día):
+ * la recorrida médica y solo los pendientes marcados como hechos.
+ */
+export function buildEvoExtrasBlock(extras?: EvolutionExtrasInput | null): string {
+  if (!extras) return "";
+  const blocks: string[] = [];
+  const recorrida = (extras.recorrida ?? "").trim();
+  if (recorrida) blocks.push(`RECORRIDA\n${recorrida}`);
+  const done = (extras.pendientes ?? [])
+    .filter((item) => item && item.done && (item.text ?? "").trim())
+    .map((item) => `- ${(item.text ?? "").trim().replace(/^[-*•]\s+/, "")}`);
+  if (done.length) blocks.push(`PENDIENTES REALIZADOS\n${done.join("\n")}`);
+  return blocks.join("\n\n");
+}
+
+/** Anexa (o quita, con block vacío) el bloque de extras al final de la EVO. */
+export function appendEvoExtras(base: string, block: string): string {
+  const cleanBase = (base ?? "").replace(/\s+$/, "");
+  const cleanBlock = (block ?? "").trim();
+  if (!cleanBlock) return cleanBase;
+  return cleanBase ? `${cleanBase}\n\n${cleanBlock}` : cleanBlock;
+}
+
 export function buildAllBedsText(beds: ExportBed[], specs: ColumnSpec[]): string {
   const blocks: string[] = [];
   for (const bed of beds) {

@@ -956,6 +956,68 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#prevBox .evolucion-input")).toBeVisible();
   });
 
+  test("Recorrida y pendientes hechos se agregan a la EVO y al texto completo", async ({ page }) => {
+    const openExtra = async (tab: "recorrida" | "pendientes" | "entrada"): Promise<void> => {
+      if (isMobile(page)) await showTab(page, tab);
+    };
+    const evo = page.locator('.evolucion-col[data-column="evolucion"] .evolucion-col-text');
+    const evoText = async (): Promise<string> => evo.inputValue();
+    const openBlock = async (): Promise<void> => {
+      await openExtra("recorrida");
+      await page.locator("#recorrida").fill("Agregar enoxaparina. Solicitar ecografía abdominal.");
+      await openExtra("pendientes");
+      await page.locator("#pendingInput").fill("Interconsulta cardiología");
+      await page.locator("#pendingAdd").click();
+      await page.locator("#pendingInput").fill("Pendiente sin hacer XYZ");
+      await page.locator("#pendingInput").press("Enter");
+      // Mark only the first one as done.
+      await page.locator("#pendingList .evolucion-pending-check").first().click();
+      await expect(page.locator("#pendingCount")).toHaveText("1 de 2 hechos");
+    };
+
+    await openBlock();
+    await openExtra("entrada");
+    await processActive(page);
+    await expect(page.locator('.evolucion-col[data-column="evolucion"]')).toBeVisible();
+    await expect.poll(evoText).toContain("RECORRIDA\nAgregar enoxaparina. Solicitar ecografía abdominal.");
+    await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Interconsulta cardiología");
+    expect(await evoText()).not.toContain("Pendiente sin hacer XYZ");
+    await expect.poll(evoText).toMatch(/PENDIENTES REALIZADOS\n- Interconsulta cardiología\s*$/);
+
+    // Full plain text / complete evolution includes the same blocks.
+    await showTab(page, "todo");
+    await expect(page.locator("#plainText")).toHaveValue(/RECORRIDA\nAGREGAR ENOXAPARINA\. SOLICITAR ECOGRAFÍA ABDOMINAL\./);
+    await expect(page.locator("#plainText")).toHaveValue(/PENDIENTES REALIZADOS\n- INTERCONSULTA CARDIOLOGÍA/);
+    await expect(page.locator("#plainText")).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
+
+    // Marking it as not done removes it from the EVO; marking the other one done adds that one.
+    await openExtra("pendientes");
+    await page.locator("#pendingList .evolucion-pending-check").first().click();
+    await expect.poll(evoText).not.toContain("Interconsulta cardiología");
+    await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
+    await expect.poll(evoText).toContain("RECORRIDA\nAgregar enoxaparina.");
+    await page.locator("#pendingList .evolucion-pending-check").nth(1).click();
+    await expect.poll(evoText).toContain("- Pendiente sin hacer XYZ");
+    await expect.poll(evoText).not.toContain("Interconsulta cardiología");
+
+    // Removing the done pending removes its bullet; editing the recorrida replaces the block (no duplicates).
+    await page.locator("#pendingList .evolucion-pending-remove").nth(1).click();
+    await expect.poll(evoText).not.toContain("Pendiente sin hacer XYZ");
+    await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
+    await openExtra("recorrida");
+    await page.locator("#recorrida").fill("Ronda: ajustar diurético y controlar peso.");
+    await expect.poll(evoText).toContain("RECORRIDA\nRonda: ajustar diurético y controlar peso.");
+    await expect.poll(evoText).not.toContain("Solicitar ecografía abdominal");
+    const current = await evoText();
+    expect((current.match(/RECORRIDA/g) || []).length).toBe(1);
+    await expect.poll(evoText).toMatch(/RECORRIDA\nRonda: ajustar diurético y controlar peso\.\s*$/);
+
+    // The complete plain text reflects the latest EVO too.
+    await showTab(page, "todo");
+    await expect(page.locator("#plainText")).toHaveValue(/RECORRIDA\nRONDA: AJUSTAR DIURÉTICO Y CONTROLAR PESO\./);
+    await expect(page.locator("#plainText")).not.toHaveValue(/SOLICITAR ECOGRAFÍA ABDOMINAL/);
+  });
+
   test("Recorrida y Pendientes: notas y tags por cama con hecho/no hecho", async ({ page }) => {
     const openExtra = async (tab: "recorrida" | "pendientes"): Promise<void> => {
       if (isMobile(page)) await showTab(page, tab);

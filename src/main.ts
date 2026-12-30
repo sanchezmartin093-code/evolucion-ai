@@ -1,6 +1,6 @@
 import { Notice, Plugin, TFile, getLanguage } from "obsidian";
 import type { ChatMessage, ColumnKey, ColumnSpec, Columns } from "./core";
-import { PROVIDER_PRESETS, providerIdFor } from "./core";
+import { PROVIDER_PRESETS, appendEvoExtras, buildEvoExtrasBlock, providerIdFor, type EvolutionExtrasInput } from "./core";
 import { resolveUiLanguage, setUiLanguage, tf, tr } from "./i18n";
 import {
   EvolucionSettingTab,
@@ -385,6 +385,7 @@ export default class EvolucionPlugin extends Plugin {
     patientLabel = "",
     bedName = "",
     templateId?: string,
+    extras?: EvolutionExtrasInput,
   ): Promise<PipelineResult> {
     const template = this.templateFor(templateId);
     const result = await runPipelineSteps({
@@ -397,6 +398,15 @@ export default class EvolucionPlugin extends Plugin {
       config: this.pipelineConfig(template),
       chat: this.chatFn(),
     });
+
+    // La recorrida y los pendientes hechos forman parte de la evolución del día (EVO) y de la nota completa.
+    const extrasBlock = buildEvoExtrasBlock(extras);
+    if (extrasBlock) {
+      result.columns = {
+        ...result.columns,
+        evolucion: appendEvoExtras(result.columns.evolucion, extrasBlock),
+      };
+    }
 
     let savedFile: TFile | null = null;
     let savedAttachments: TFile[] = [];
