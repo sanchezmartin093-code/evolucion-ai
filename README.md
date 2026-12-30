@@ -183,6 +183,7 @@ e2e/plugin.spec.ts         E2E Playwright (escritorio + móvil): procesar, camas
                            alineada, pantalla completa, menú ⋯, filtro, columnas redimensionables,
                            copiar/WhatsApp/Nota .md/Word .doc), sin errores JS
 playwright.config.ts       Proyectos desktop (1440×900) y mobile (Pixel 7, 412×924) + webServer del mockup
+Vitest solo corre `tests/**/*.test.ts` (excluye `e2e/` para no mezclar con Playwright)
 tests/ai.test.ts
 tests/core.test.ts
 tests/guardians.test.ts
@@ -195,7 +196,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `0.7.11` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
+2. Creá un release con tag `0.7.12` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` lo arma al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Licencia
