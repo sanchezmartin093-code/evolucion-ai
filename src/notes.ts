@@ -265,3 +265,23 @@ export async function saveHandoffNote(
   const path = uniquePath(app, folder, base, "md");
   return app.vault.create(path, opts.markdown);
 }
+
+/** Saves/updates the handoff Word document: "YY-MM-DD Entrega de guardia.doc". */
+export async function saveHandoffWord(
+  app: App,
+  opts: { notesFolder: string; createdAt: Date; html: string },
+): Promise<TFile> {
+  const folder = await ensureFolder(app, opts.notesFolder);
+  const base = opts.html && opts.createdAt ? `${formatShortDate(opts.createdAt)} Entrega de guardia` : "Entrega de guardia";
+  const prefix = folder ? `${folder}/` : "";
+  const candidate = normalizePath(`${prefix}${base}.doc`);
+  const bytes = new TextEncoder().encode(`\uFEFF${opts.html}`);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const existing = app.vault.getAbstractFileByPath(candidate);
+  if (existing instanceof TFile) {
+    await app.vault.modifyBinary(existing, buffer);
+    return existing;
+  }
+  const path = uniquePath(app, folder, base, "doc");
+  return app.vault.createBinary(path, buffer);
+}

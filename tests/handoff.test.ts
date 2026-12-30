@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildHandoffMarkdown,
   buildHandoffPlainText,
+  buildHandoffWordHtml,
+  handoffWordBaseName,
   buildHandoffSystemPrompt,
   buildHandoffUserPrompt,
   daysSince,
@@ -223,5 +225,75 @@ describe("exportar la entrega", () => {
     expect(
       handoffSignature({ ...base, columns: { ...base.columns, plan: "- OTRO" } }),
     ).not.toBe(handoffSignature(base));
+  });
+});
+
+
+describe("exportación a Word (.doc A4 una hoja)", () => {
+  const rows = [
+    {
+      bedName: "C1",
+      patient: "PÉREZ, JUAN",
+      data: {
+        afiliacion: "PÉREZ, JUAN (72 AÑOS)\nCI: 12.345.678\nFI: 25/12/2026 · DI: D6",
+        diagnosticos: "- NAC <GRAVE> & EPOC\n- IAM",
+        tratamiento: "- CEFTRIAXONA D(5)\n- ATORVASTATINA 80 MG",
+        planes: "- PASA A SALA\n- TAC CONTROL PENDIENTE",
+      },
+    },
+    {
+      bedName: "C2",
+      patient: "GÓMEZ, ANA",
+      data: {
+        afiliacion: "GÓMEZ, ANA (58 AÑOS)",
+        diagnosticos: "- SEPSIS",
+        tratamiento: "SIN DATOS",
+        planes: "- CULTIVO PENDIENTE",
+      },
+    },
+  ];
+
+  it("genera HTML compatible con Word, A4 horizontal y márgenes de 8 mm", () => {
+    const html = buildHandoffWordHtml(rows, TODAY);
+    expect(html).toContain('xmlns:w="urn:schemas-microsoft-com:office:word"');
+    expect(html).toContain("size: 841.9pt 595.3pt");
+    expect(html).toContain("mso-page-orientation: landscape");
+    expect(html).toContain("margin: 22.68pt 22.68pt 22.68pt 22.68pt");
+    expect(html).toContain("size: A4 landscape; margin: 8mm");
+    expect(html).toContain("ENTREGA DE GUARDIA — 30/12/2026");
+    expect(html).toContain("30/12/2026 · 2 CAMAS");
+    expect(html).toContain("<colgroup><col style=\"width:8%\"><col style=\"width:22%\"><col style=\"width:22%\"><col style=\"width:22%\"><col style=\"width:26%\"></colgroup>");
+    expect(html).toContain("<th>Cama</th><th>Datos de afiliación</th><th>Diagnósticos</th><th>Tratamiento</th><th>Planes</th>");
+  });
+
+  it("escapa HTML y convierte saltos de línea en <br>", () => {
+    const html = buildHandoffWordHtml(rows, TODAY);
+    expect(html).toContain("- NAC &lt;GRAVE&gt; &amp; EPOC<br>- IAM");
+    expect(html).toContain("PÉREZ, JUAN (72 AÑOS)<br>CI: 12.345.678<br>FI: 25/12/2026 · DI: D6");
+    expect(html).not.toContain("<GRAVE>");
+  });
+
+  it("reduce el tamaño de letra para que muchas camas entren en una sola hoja", () => {
+    const small = buildHandoffWordHtml(rows, TODAY);
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      ...rows[0],
+      bedName: `C${i + 1}`,
+      data: {
+        ...rows[0].data,
+        tratamiento: "- CEFTRIAXONA D(5)\n- ATORVASTATINA 80 MG\n- ENOXAPARINA 40 MG\n- INSULINA NPH\n- FUROSEMIDA 40 MG",
+      },
+    }));
+    const large = buildHandoffWordHtml(many, TODAY);
+    const fontOf = (html: string): number => {
+      const match = /table \{ width: 100%;[^}]*font-size: ([0-9.]+)pt/.exec(html);
+      return match ? Number(match[1]) : NaN;
+    };
+    expect(fontOf(small)).toBe(8.5);
+    expect(fontOf(large)).toBeLessThan(fontOf(small));
+    expect(fontOf(large)).toBeGreaterThanOrEqual(5);
+  });
+
+  it("arma el nombre de archivo YY-MM-DD", () => {
+    expect(handoffWordBaseName(TODAY)).toBe("26-12-30 Entrega de guardia");
   });
 });

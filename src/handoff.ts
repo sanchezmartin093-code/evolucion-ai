@@ -379,3 +379,130 @@ export function handoffSignature(source: {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}-${text.length}`;
 }
+
+/* ============================================================
+ * Exportación a Word (.doc): A4 horizontal, márgenes estrechos,
+ * tamaño de letra autoajustado para que entre en una sola hoja.
+ * ============================================================ */
+
+const WORD_FONT_SIZES = [8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
+const WORD_COL_PERCENTS = [8, 22, 22, 22, 26];
+// A4 horizontal (297 x 210 mm) con márgenes de 8 mm.
+const WORD_USABLE_WIDTH_MM = 297 - 16;
+const WORD_USABLE_HEIGHT_MM = 210 - 16;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function htmlMultiline(value: string): string {
+  const text = value.trim() || SIN_DATOS;
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => escapeHtml(line))
+    .join("<br>");
+}
+
+function estimateWordHeightMm(rows: HandoffRowText[], fontSize: number): number {
+  const lineHeightMm = fontSize * 1.2 * 0.3528;
+  const rowPadMm = 1.8;
+  let total = 7 + 5.5; // título + fila de encabezados
+  for (const row of rows) {
+    const texts = [
+      row.bedName,
+      row.data.afiliacion,
+      row.data.diagnosticos,
+      row.data.tratamiento,
+      row.data.planes,
+    ];
+    let maxLines = 1;
+    texts.forEach((text, index) => {
+      const colWidthMm = (WORD_USABLE_WIDTH_MM * WORD_COL_PERCENTS[index]) / 100 - 2.4;
+      const charsPerLine = Math.max(4, Math.floor(colWidthMm / (fontSize * 0.52 * 0.3528)));
+      const lines = (text.trim() || SIN_DATOS)
+        .replace(/\r\n?/g, "\n")
+        .split("\n")
+        .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
+      maxLines = Math.max(maxLines, lines);
+    });
+    total += maxLines * lineHeightMm + rowPadMm;
+  }
+  return total;
+}
+
+/**
+ * Word HTML (.doc) ready to open in Word/Google Docs: one A4 landscape sheet,
+ * 8 mm margins, and the largest font size that keeps the whole handoff on one page.
+ */
+export function buildHandoffWordHtml(rows: HandoffRowText[], date: Date): string {
+  let fontSize = WORD_FONT_SIZES[WORD_FONT_SIZES.length - 1];
+  for (const candidate of WORD_FONT_SIZES) {
+    fontSize = candidate;
+    if (estimateWordHeightMm(rows, candidate) <= WORD_USABLE_HEIGHT_MM) break;
+  }
+  const titleSize = fontSize + 2.5;
+  const cols = WORD_COL_PERCENTS.map((pct) => `<col style="width:${pct}%">`).join("");
+  const headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"]
+    .map((label) => `<th>${escapeHtml(label)}</th>`)
+    .join("");
+  const bodyRows = rows
+    .map((row) => {
+      const cells = [
+        row.bedName,
+        row.data.afiliacion,
+        row.data.diagnosticos,
+        row.data.tratamiento,
+        row.data.planes,
+      ]
+        .map((text) => `<td>${htmlMultiline(text)}</td>`)
+        .join("");
+      return `<tr>${cells}</tr>`;
+    })
+    .join("\n");
+  const subtitle = `${formatFullDate(date)} · ${rows.length} CAMA${rows.length === 1 ? "" : "S"}`;
+  return [
+    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
+    "<head>",
+    '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
+    `<title>Entrega de guardia — ${formatFullDate(date)}</title>`,
+    "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->",
+    "<style>",
+    "@page WordSection1 { size: 841.9pt 595.3pt; mso-page-orientation: landscape; margin: 22.68pt 22.68pt 22.68pt 22.68pt; }",
+    "div.WordSection1 { page: WordSection1; }",
+    "@page { size: A4 landscape; margin: 8mm; }",
+    "body { font-family: Arial, Helvetica, sans-serif; color: #111111; margin: 0; }",
+    `h1 { font-size: ${titleSize}pt; margin: 0 0 1pt 0; letter-spacing: 0.2pt; }`,
+    `.sub { font-size: ${Math.max(6, fontSize - 1)}pt; color: #444444; margin: 0 0 3pt 0; }`,
+    `table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${fontSize}pt; line-height: 1.2; }`,
+    "th { background: #e6e6e6; border: 0.5pt solid #555555; text-align: left; text-transform: uppercase; letter-spacing: 0.2pt; padding: 2pt 3pt; vertical-align: bottom; }",
+    "td { border: 0.5pt solid #555555; vertical-align: top; padding: 2pt 3pt; white-space: pre-wrap; word-wrap: break-word; }",
+    "tr { page-break-inside: avoid; }",
+    "</style>",
+    "</head>",
+    "<body>",
+    '<div class="WordSection1">',
+    `<h1>ENTREGA DE GUARDIA — ${formatFullDate(date)}</h1>`,
+    `<div class="sub">${escapeHtml(subtitle)}</div>`,
+    "<table>",
+    `<colgroup>${cols}</colgroup>`,
+    `<thead><tr>${headers}</tr></thead>`,
+    `<tbody>${bodyRows || '<tr><td colspan="5">SIN DATOS</td></tr>'}</tbody>`,
+    "</table>",
+    "</div>",
+    "</body>",
+    "</html>",
+  ].join("\n");
+}
+
+/** File-name friendly stamp for the Word export. */
+export function handoffWordBaseName(date: Date): string {
+  const y = String(date.getFullYear() % 100).padStart(2, "0");
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d} Entrega de guardia`;
+}

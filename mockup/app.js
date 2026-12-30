@@ -1383,6 +1383,92 @@
     return lines.join("\n") + "\n";
   }
 
+  function escapeMockHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function mockHtmlMultiline(value) {
+    var text = String(value || "").trim() || "SIN DATOS";
+    return text.replace(/\r\n?/g, "\n").split("\n").map(escapeMockHtml).join("<br>");
+  }
+
+  function estimateMockWordHeight(rows, fontSize) {
+    var lineHeightMm = fontSize * 1.2 * 0.3528;
+    var colPercents = [8, 22, 22, 22, 26];
+    var usableWidth = 297 - 16;
+    var total = 7 + 5.5;
+    rows.forEach(function (row) {
+      var texts = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento, row.cells.planes];
+      var maxLines = 1;
+      texts.forEach(function (text, index) {
+        var colWidthMm = (usableWidth * colPercents[index]) / 100 - 2.4;
+        var charsPerLine = Math.max(4, Math.floor(colWidthMm / (fontSize * 0.52 * 0.3528)));
+        var lines = (String(text || "").trim() || "SIN DATOS").replace(/\r\n?/g, "\n").split("\n").reduce(function (sum, line) {
+          return sum + Math.max(1, Math.ceil(line.length / charsPerLine));
+        }, 0);
+        maxLines = Math.max(maxLines, lines);
+      });
+      total += maxLines * lineHeightMm + 1.8;
+    });
+    return total;
+  }
+
+  function buildHandoffMockWordHtml() {
+    var rows = collectHandoffMockRows();
+    var sizes = [8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
+    var fontSize = sizes[sizes.length - 1];
+    for (var i = 0; i < sizes.length; i++) {
+      fontSize = sizes[i];
+      if (estimateMockWordHeight(rows, fontSize) <= (210 - 16)) break;
+    }
+    var titleSize = fontSize + 2.5;
+    var cols = [8, 22, 22, 22, 26].map(function (pct) { return '<col style="width:' + pct + '%">'; }).join("");
+    var headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"].map(function (label) { return "<th>" + escapeMockHtml(label) + "</th>"; }).join("");
+    var bodyRows = rows.map(function (row) {
+      var cells = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento, row.cells.planes]
+        .map(function (text) { return "<td>" + mockHtmlMultiline(text) + "</td>"; })
+        .join("");
+      return "<tr>" + cells + "</tr>";
+    }).join("\n");
+    var subtitle = "30/12/2026 · " + rows.length + (rows.length === 1 ? " CAMA" : " CAMAS");
+    return [
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
+      "<head>",
+      '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
+      "<title>Entrega de guardia — 30/12/2026</title>",
+      "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->",
+      "<style>",
+      "@page WordSection1 { size: 841.9pt 595.3pt; mso-page-orientation: landscape; margin: 22.68pt 22.68pt 22.68pt 22.68pt; }",
+      "div.WordSection1 { page: WordSection1; }",
+      "@page { size: A4 landscape; margin: 8mm; }",
+      "body { font-family: Arial, Helvetica, sans-serif; color: #111111; margin: 0; }",
+      "h1 { font-size: " + titleSize + "pt; margin: 0 0 1pt 0; letter-spacing: 0.2pt; }",
+      ".sub { font-size: " + Math.max(6, fontSize - 1) + "pt; color: #444444; margin: 0 0 3pt 0; }",
+      "table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: " + fontSize + "pt; line-height: 1.2; }",
+      "th { background: #e6e6e6; border: 0.5pt solid #555555; text-align: left; text-transform: uppercase; letter-spacing: 0.2pt; padding: 2pt 3pt; vertical-align: bottom; }",
+      "td { border: 0.5pt solid #555555; vertical-align: top; padding: 2pt 3pt; white-space: pre-wrap; word-wrap: break-word; }",
+      "tr { page-break-inside: avoid; }",
+      "</style>",
+      "</head>",
+      "<body>",
+      '<div class="WordSection1">',
+      "<h1>ENTREGA DE GUARDIA — 30/12/2026</h1>",
+      '<div class="sub">' + escapeMockHtml(subtitle) + "</div>",
+      "<table>",
+      "<colgroup>" + cols + "</colgroup>",
+      "<thead><tr>" + headers + "</tr></thead>",
+      "<tbody>" + (bodyRows || '<tr><td colspan="5">SIN DATOS</td></tr>') + "</tbody>",
+      "</table>",
+      "</div>",
+      "</body>",
+      "</html>"
+    ].join("\n");
+  }
+
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
     handoffMockList.innerHTML = "";
@@ -1669,6 +1755,26 @@
         showToast("Nota guardada: Evoluciones/26-12-30 Entrega de guardia.md (descargada en el mockup).");
       } catch (e) {
         showToast("No se pudo descargar la nota en el mockup.");
+      }
+    });
+  }
+  var handoffWordBtn = $("handoffMockWord");
+  if (handoffWordBtn) {
+    handoffWordBtn.addEventListener("click", function () {
+      try {
+        var html = buildHandoffMockWordHtml();
+        var blob = new Blob(["\uFEFF" + html], { type: "application/msword" });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = "26-12-30 Entrega de guardia.doc";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+        showToast("Word exportado: 26-12-30 Entrega de guardia.doc (A4 horizontal, márgenes 8 mm, 1 hoja).");
+      } catch (e) {
+        showToast("No se pudo exportar el Word en el mockup.");
       }
     });
   }

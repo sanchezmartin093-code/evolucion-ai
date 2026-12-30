@@ -5,13 +5,14 @@ import { listBeds, saveBed } from "./draft";
 import {
   buildHandoffMarkdown,
   buildHandoffPlainText,
+  buildHandoffWordHtml,
   fallbackHandoff,
   handoffSignature,
   type HandoffData,
   type HandoffRowText,
 } from "./handoff";
 import { formatDayLabel, stripAccents, whatsAppDashes } from "./core";
-import { saveHandoffNote } from "./notes";
+import { saveHandoffNote, saveHandoffWord } from "./notes";
 
 export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 
@@ -143,6 +144,7 @@ export class HandoffView extends ItemView {
   private copyBtn!: HTMLButtonElement;
   private waBtn!: HTMLButtonElement;
   private noteBtn!: HTMLButtonElement;
+  private wordBtn!: HTMLButtonElement;
   private fontSelect!: HTMLSelectElement;
   private fullscreenBtn!: HTMLButtonElement;
   private rotateBtn!: HTMLButtonElement;
@@ -283,6 +285,11 @@ export class HandoffView extends ItemView {
       icon: "file-text",
       title: "Guardar la entrega como nota en la carpeta de evoluciones",
     });
+    this.wordBtn = makeButton(actions, {
+      text: "Word",
+      icon: "download",
+      title: "Exportar a Word (.doc): A4 horizontal, márgenes estrechos, una hoja",
+    });
     this.fontSelect = actions.createEl("select", {
       cls: "evolucion-handoff-fontselect",
       attr: {
@@ -371,6 +378,9 @@ export class HandoffView extends ItemView {
     });
     this.registerDomEvent(this.noteBtn, "click", () => {
       void this.saveNote();
+    });
+    this.registerDomEvent(this.wordBtn, "click", () => {
+      void this.exportWord();
     });
     this.registerDomEvent(this.fullscreenBtn, "click", () => {
       if (this.fullscreen) this.exitFullscreen();
@@ -488,6 +498,7 @@ export class HandoffView extends ItemView {
       this.copyBtn,
       this.waBtn,
       this.noteBtn,
+      this.wordBtn,
     ]) {
       if (btn) btn.disabled = busy;
     }
@@ -826,6 +837,50 @@ export class HandoffView extends ItemView {
       const text = whatsAppDashes(buildHandoffPlainText(this.collectRows(), new Date()));
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     })();
+  }
+
+  private async exportWord(): Promise<void> {
+    await this.flushPending();
+    try {
+      const date = new Date();
+      const html = buildHandoffWordHtml(this.collectRows(), date);
+      const file = await saveHandoffWord(this.app, {
+        notesFolder: this.plugin.settings.notesFolder,
+        createdAt: date,
+        html,
+      });
+      const opener = this.app as unknown as { openWithDefaultApp?: (path: string) => void };
+      let opened = false;
+      try {
+        if (typeof opener.openWithDefaultApp === "function") {
+          opener.openWithDefaultApp(file.path);
+          opened = true;
+        }
+      } catch {
+        opened = false;
+      }
+      this.statusEl.empty();
+      const link = this.statusEl.createEl("a", {
+        text: `Word guardado: ${file.path}`,
+        href: "#",
+      });
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        try {
+          opener.openWithDefaultApp?.(file.path);
+        } catch {
+          // ignore
+        }
+      });
+      new Notice(
+        `Word guardado (A4 horizontal, 1 hoja): ${file.path}${opened ? "" : " — abrilo desde la carpeta Evoluciones"}`,
+        7000,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.setStatus(`No se pudo exportar a Word: ${message}`, true);
+      new Notice(message, 6000);
+    }
   }
 
   private async saveNote(): Promise<void> {
