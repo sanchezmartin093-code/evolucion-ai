@@ -941,16 +941,24 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       expect(overflow, "sin scroll horizontal de página en " + tag).toBe(true);
     };
     const hit = async (selector: string): Promise<void> => {
-      const box = (await page.locator(selector).first().boundingBox())!;
-      const ok = await page.evaluate(
-        ([x, y, sel]) => {
-          const el = document.elementFromPoint(x, y);
-          const target = document.querySelector(sel);
-          return Boolean(el && target && (el === target || target.contains(el)));
-        },
-        [box.x + box.width / 2, box.y + box.height / 2, selector] as const,
-      );
-      expect(ok, selector + " debe ser clicable sin superposición").toBe(true);
+      const locator = page.locator(selector).first();
+      const check = async (): Promise<boolean> => {
+        const box = await locator.boundingBox();
+        if (!box) return false;
+        return page.evaluate(
+          ([x, y, sel]) => {
+            const el = document.elementFromPoint(x, y);
+            const target = document.querySelector(sel);
+            return Boolean(el && target && (el === target || target.contains(el)));
+          },
+          [box.x + box.width / 2, box.y + box.height / 2, selector] as const,
+        );
+      };
+      if (!(await check())) {
+        await locator.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await page.waitForTimeout(180);
+      }
+      expect(await check(), selector + " debe ser clicable sin superposición").toBe(true);
     };
 
     // Datos (cargar)

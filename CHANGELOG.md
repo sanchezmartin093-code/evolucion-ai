@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 — 2026-12-30
+
+### Fixed
+- Pixel 9 E2E hit-check helper scrolls a target into view before asserting it is unobstructed, removing a Linux/font-metric flake on **Límites de texto → Restaurar**.
+
 ## 1.3.0 — 2026-12-30
 
 ### Changed (mobile reading mode)
