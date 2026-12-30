@@ -1182,6 +1182,7 @@
 
   var handoffMockEl = $("handoffMock");
   var handoffMockList = $("handoffMockList");
+  var handoffMockFilter = $("handoffMockFilter");
   var HANDOFF_DEMO = [
     {
       nombre: "PÉREZ, JUAN (72 AÑOS)",
@@ -1199,6 +1200,26 @@
       tratamiento: "- CEFTRIAXONA + CLARITROMICINA D(2)\n- PREDNISONA 40 MG\n- SALBUTAMOL + IPRATROPIO A DEMANDA\n- O2 2 L/PM"
     }
   ];
+
+  function autoResizeHandoffCell(area) {
+    area.style.height = "auto";
+    var next = area.scrollHeight;
+    if (next > 0) area.style.height = next + 2 + "px";
+  }
+
+  function fitHandoffCells() {
+    if (!handoffMockList) return;
+    handoffMockList.querySelectorAll(".hm-cell").forEach(autoResizeHandoffCell);
+  }
+
+  function applyHandoffFilter() {
+    if (!handoffMockList) return;
+    var query = stripAccents((handoffMockFilter && handoffMockFilter.value || "").trim().toLowerCase());
+    handoffMockList.querySelectorAll(".hm-row").forEach(function (row) {
+      var haystack = stripAccents((row.getAttribute("data-search") || "").toLowerCase());
+      row.classList.toggle("is-hidden", !!query && haystack.indexOf(query) === -1);
+    });
+  }
 
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
@@ -1233,6 +1254,7 @@
       };
       var row = document.createElement("div");
       row.className = "hm-row";
+      row.setAttribute("data-search", bed.name + " " + patient);
       var bedCell = document.createElement("div");
       bedCell.className = "hm-bed";
       var bedTop = document.createElement("div");
@@ -1263,13 +1285,20 @@
         area.spellcheck = false;
         area.setAttribute("aria-label", label.textContent + " de " + bed.name);
         area.value = cells[key];
+        area.addEventListener("input", function () { autoResizeHandoffCell(area); });
         field.appendChild(label);
         field.appendChild(area);
         row.appendChild(field);
       });
       handoffMockList.appendChild(row);
     });
+    handoffMockEl.classList.remove("is-rotated");
+    var fullBtn = $("handoffMockFull");
+    if (fullBtn) fullBtn.textContent = "Ampliar";
+    if (handoffMockFilter) handoffMockFilter.value = "";
     handoffMockEl.hidden = false;
+    fitHandoffCells();
+    requestAnimationFrame(fitHandoffCells);
   }
 
   function closeHandoffMock() {
@@ -1386,6 +1415,24 @@
   }
   var barHandoff = $("barHandoff");
   if (barHandoff) barHandoff.addEventListener("click", openHandoffMock);
+  if (handoffMockFilter) handoffMockFilter.addEventListener("input", applyHandoffFilter);
+  var handoffFullBtn = $("handoffMockFull");
+  if (handoffFullBtn) {
+    handoffFullBtn.addEventListener("click", function () {
+      var rotated = handoffMockEl.classList.toggle("is-rotated");
+      handoffFullBtn.textContent = rotated ? "Normal" : "Ampliar";
+      setTimeout(fitHandoffCells, 30);
+      window.setTimeout(fitHandoffCells, 350);
+    });
+  }
+  window.addEventListener("resize", function () {
+    if (!handoffMockEl || handoffMockEl.hidden) return;
+    if (handoffMockEl.classList.contains("is-rotated") && window.innerWidth > window.innerHeight) {
+      handoffMockEl.classList.remove("is-rotated");
+      if (handoffFullBtn) handoffFullBtn.textContent = "Ampliar";
+    }
+    fitHandoffCells();
+  });
   var handoffButtons = {
     handoffMockGen: "En Obsidian generaría con IA las filas faltantes o desactualizadas.",
     handoffMockRegen: "En Obsidian regeneraría todas las camas con datos.",

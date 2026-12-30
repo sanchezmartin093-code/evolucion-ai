@@ -10,7 +10,7 @@ import {
   type HandoffData,
   type HandoffRowText,
 } from "./handoff";
-import { formatDayLabel, whatsAppDashes } from "./core";
+import { formatDayLabel, stripAccents, whatsAppDashes } from "./core";
 import { saveHandoffNote } from "./notes";
 
 export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
@@ -96,36 +96,59 @@ function rowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | "sourceSig"> {
   });
 }
 
+function resizeArea(area: HTMLTextAreaElement): void {
+  area.style.height = "auto";
+  const next = area.scrollHeight;
+  if (next > 0) area.style.height = `${next + 2}px`;
+}
+
+function setButtonContent(button: HTMLButtonElement, icon: string, text: string): void {
+  button.empty();
+  if (icon === "whatsapp") button.appendChild(whatsappIconSvg());
+  else setIcon(button, icon);
+  button.createSpan({ text });
+}
+
 function makeButton(
   parent: HTMLElement,
   opts: { text: string; icon?: string; cls?: string; title?: string },
 ): HTMLButtonElement {
   const button = parent.createEl("button", {
     cls: opts.cls ?? "evolucion-handoff-btn",
-    attr: { type: "button", title: opts.title ?? opts.text },
+    attr: { type: "button", title: opts.title ?? opts.text, "aria-label": opts.title ?? opts.text },
   });
-  if (opts.icon) setIcon(button, opts.icon);
-  if (opts.text) button.createSpan({ text: opts.text });
+  setButtonContent(button, opts.icon ?? "", opts.text);
   return button;
 }
 
+type OrientationWithLock = {
+  lock?: (orientation: string) => Promise<void>;
+  unlock?: () => void;
+};
+
 export class HandoffView extends ItemView {
   private plugin: EvolucionPlugin;
+  private shellEl!: HTMLElement;
   private dateEl!: HTMLElement;
   private summaryEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private listEl!: HTMLElement;
+  private filterEl!: HTMLInputElement;
   private generateBtn!: HTMLButtonElement;
   private regenBtn!: HTMLButtonElement;
   private refreshBtn!: HTMLButtonElement;
   private copyBtn!: HTMLButtonElement;
   private waBtn!: HTMLButtonElement;
   private noteBtn!: HTMLButtonElement;
+  private fullscreenBtn!: HTMLButtonElement;
+  private rotateBtn!: HTMLButtonElement;
   private beds: BedRecord[] = [];
   private rows = new Map<string, RowRefs>();
   private saveTimer: number | null = null;
   private pendingBed: BedRecord | null = null;
   private busy = false;
+  private fullscreen = false;
+  private rotated = false;
   private ready: Promise<void> = Promise.resolve();
 
   constructor(leaf: WorkspaceLeaf, plugin: EvolucionPlugin) {
@@ -162,7 +185,26 @@ export class HandoffView extends ItemView {
       this.pendingBed = null;
       await saveBed(bed);
     }
+    this.leaveFullscreenQuietly();
     this.plugin.removeHandoffView(this);
+  }
+
+  private orientationApi(): OrientationWithLock | undefined {
+    if (typeof screen === "undefined") return undefined;
+    return screen.orientation as unknown as OrientationWithLock | undefined;
+  }
+
+  private leaveFullscreenQuietly(): void {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen?.();
+    } catch {
+      // ignore
+    }
+    try {
+      this.orientationApi()?.unlock?.();
+    } catch {
+      // ignore
+    }
   }
 
   private build(): void {
@@ -170,17 +212,41 @@ export class HandoffView extends ItemView {
     root.empty();
     root.addClass("evolucion-root", "evolucion-handoff-root");
     const shell = root.createDiv({ cls: "evolucion-handoff-shell" });
+    this.shellEl = shell;
 
     const bar = shell.createDiv({ cls: "evolucion-handoff-bar" });
-    const titles = bar.createDiv({ cls: "evolucion-handoff-titles" });
+    const head = bar.createDiv({ cls: "evolucion-handoff-head" });
+    const titles = head.createDiv({ cls: "evolucion-handoff-titles" });
     const title = titles.createDiv({ cls: "evolucion-handoff-title" });
     setIcon(title.createSpan({ cls: "evolucion-handoff-title-icon" }), "clipboard-list");
     title.createSpan({ text: "ENTREGA DE GUARDIA" });
     const subrow = titles.createDiv({ cls: "evolucion-handoff-subrow" });
     this.dateEl = subrow.createDiv({ cls: "evolucion-handoff-date" });
     this.summaryEl = subrow.createDiv({ cls: "evolucion-handoff-summary" });
+    const headActions = head.createDiv({ cls: "evolucion-handoff-headactions" });
+    this.rotateBtn = makeButton(headActions, {
+      text: "Girar",
+      icon: "rotate-cw",
+      title: "Girar la hoja para verla horizontal",
+    });
+    this.rotateBtn.addClass("evolucion-handoff-rotate-btn", "evolucion-hidden");
+    this.fullscreenBtn = makeButton(headActions, {
+      text: "Ampliar",
+      icon: "maximize-2",
+      title: "Ver la hoja a pantalla completa (en horizontal)",
+    });
+    this.fullscreenBtn.addClass("evolucion-handoff-fullscreen-btn");
 
     const actions = bar.createDiv({ cls: "evolucion-handoff-actions" });
+    this.filterEl = actions.createEl("input", {
+      cls: "evolucion-handoff-filter",
+      attr: {
+        type: "search",
+        placeholder: "Buscar cama o paciente…",
+        "aria-label": "Buscar cama o paciente",
+        spellcheck: "false",
+      },
+    });
     this.generateBtn = makeButton(actions, {
       text: "Generar",
       icon: "sparkles",
@@ -204,9 +270,9 @@ export class HandoffView extends ItemView {
     });
     this.waBtn = makeButton(actions, {
       text: "WhatsApp",
+      icon: "whatsapp",
       title: "Compartir la entrega por WhatsApp (con guiones)",
     });
-    this.waBtn.prepend(whatsappIconSvg());
     this.noteBtn = makeButton(actions, {
       text: "Nota",
       icon: "file-text",
@@ -217,14 +283,15 @@ export class HandoffView extends ItemView {
 
     const scroll = shell.createDiv({ cls: "evolucion-handoff-scroll" });
     this.listEl = scroll.createDiv({ cls: "evolucion-handoff-list" });
-    const head = this.listEl.createDiv({
+    const headRow = this.listEl.createDiv({
       cls: "evolucion-handoff-row evolucion-handoff-head",
     });
-    head.createDiv({ cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" });
+    headRow.createDiv({ cls: "evolucion-handoff-th evolucion-handoff-th-bed", text: "Cama" });
     for (const column of COLUMNS) {
-      head.createDiv({ cls: "evolucion-handoff-th", text: column.label });
+      headRow.createDiv({ cls: "evolucion-handoff-th", text: column.label });
     }
 
+    this.registerDomEvent(this.filterEl, "input", () => this.applyFilter());
     this.registerDomEvent(this.generateBtn, "click", () => {
       void this.generate(false);
     });
@@ -242,6 +309,22 @@ export class HandoffView extends ItemView {
     });
     this.registerDomEvent(this.noteBtn, "click", () => {
       void this.saveNote();
+    });
+    this.registerDomEvent(this.fullscreenBtn, "click", () => {
+      if (this.fullscreen) this.exitFullscreen();
+      else void this.enterFullscreen();
+    });
+    this.registerDomEvent(this.rotateBtn, "click", () => this.toggleRotate());
+    this.registerDomEvent(window, "resize", () => this.handleResize());
+    this.registerDomEvent(document, "fullscreenchange", () => {
+      // If the user leaves browser fullscreen with Back/Esc, restore the normal view.
+      if (this.fullscreen && !document.fullscreenElement && !this.rotated) {
+        this.fullscreen = false;
+        this.shellEl.classList.remove("is-fullscreen");
+        setButtonContent(this.fullscreenBtn, "maximize-2", "Ampliar");
+        this.updateRotateVisibility();
+        this.resizeAllCells();
+      }
     });
   }
 
@@ -265,6 +348,81 @@ export class HandoffView extends ItemView {
     }
   }
 
+  private async enterFullscreen(): Promise<void> {
+    this.fullscreen = true;
+    this.shellEl.classList.add("is-fullscreen");
+    setButtonContent(this.fullscreenBtn, "minimize-2", "Salir");
+    this.updateRotateVisibility();
+    try {
+      const el = this.shellEl as HTMLElement & { requestFullscreen?: () => Promise<void> };
+      if (el.requestFullscreen) await el.requestFullscreen();
+    } catch {
+      // El overlay fixed ya ocupa toda la pantalla aunque el navegador no permita fullscreen.
+    }
+    try {
+      void this.orientationApi()?.lock?.("landscape")?.catch(() => undefined);
+    } catch {
+      // ignore
+    }
+    this.statusEl.empty();
+    this.resizeAllCells();
+  }
+
+  private exitFullscreen(): void {
+    this.fullscreen = false;
+    this.rotated = false;
+    this.shellEl.classList.remove("is-fullscreen", "is-rotated");
+    setButtonContent(this.fullscreenBtn, "maximize-2", "Ampliar");
+    this.updateRotateVisibility();
+    this.leaveFullscreenQuietly();
+    this.resizeAllCells();
+  }
+
+  private toggleRotate(): void {
+    if (!this.fullscreen) return;
+    this.rotated = !this.rotated;
+    this.shellEl.classList.toggle("is-rotated", this.rotated);
+    setButtonContent(this.rotateBtn, "rotate-cw", this.rotated ? "Normal" : "Girar");
+    if (this.rotated) {
+      try {
+        this.orientationApi()?.unlock?.();
+      } catch {
+        // ignore
+      }
+    } else {
+      try {
+        void this.orientationApi()?.lock?.("landscape")?.catch(() => undefined);
+      } catch {
+        // ignore
+      }
+    }
+    this.resizeAllCells();
+  }
+
+  private updateRotateVisibility(): void {
+    const portrait = window.innerHeight > window.innerWidth;
+    this.rotateBtn?.classList.toggle("evolucion-hidden", !(this.fullscreen && portrait));
+  }
+
+  private handleResize(): void {
+    if (!this.fullscreen) return;
+    if (this.rotated && window.innerWidth > window.innerHeight) {
+      this.rotated = false;
+      this.shellEl.classList.remove("is-rotated");
+      setButtonContent(this.rotateBtn, "rotate-cw", "Girar");
+    }
+    this.updateRotateVisibility();
+    this.resizeAllCells();
+  }
+
+  private resizeAllCells(): void {
+    for (const refs of this.rows.values()) {
+      for (const key of Object.keys(refs.cells) as HandoffCellKey[]) {
+        resizeArea(refs.cells[key]);
+      }
+    }
+  }
+
   async reload(): Promise<void> {
     if (this.busy) return;
     try {
@@ -275,11 +433,13 @@ export class HandoffView extends ItemView {
     this.beds = await listBeds();
     this.renderRows();
     if (this.dateEl) this.dateEl.setText(`HOY ${formatDayLabel(new Date())}`);
+    this.applyFilter();
+    this.updateRotateVisibility();
   }
 
-  private updateSummary(fallbackBeds?: BedRecord[]): void {
+  private updateSummary(): void {
     if (!this.summaryEl) return;
-    const beds = fallbackBeds ?? this.beds;
+    const beds = this.beds;
     const withContent = beds.filter(hasContent);
     const pending = withContent.filter((bed) => !bed.handoff).length;
     const outdated = withContent.filter((bed) => bed.handoff && isOutdated(bed)).length;
@@ -298,9 +458,9 @@ export class HandoffView extends ItemView {
 
   private renderRows(): void {
     if (!this.listEl) return;
-    this.listEl.querySelectorAll(".evolucion-handoff-row:not(.evolucion-handoff-head)").forEach(
-      (el) => el.remove(),
-    );
+    this.listEl
+      .querySelectorAll(".evolucion-handoff-row:not(.evolucion-handoff-head)")
+      .forEach((el) => el.remove());
     this.rows.clear();
     for (const bed of this.beds) {
       const data = rowData(bed);
@@ -317,7 +477,8 @@ export class HandoffView extends ItemView {
       const badgeEl = bedTop.createSpan({ cls: "evolucion-handoff-badge" });
       const patient = bed.patient.trim();
       if (patient) {
-        bedCell.createDiv({ cls: "evolucion-handoff-bed-meta", text: patient });
+        const meta = bedCell.createDiv({ cls: "evolucion-handoff-bed-meta", text: patient });
+        meta.setAttribute("title", patient);
       }
       if (hasContent(bed)) {
         if (!bed.handoff) {
@@ -340,14 +501,17 @@ export class HandoffView extends ItemView {
           cls: "evolucion-handoff-cell",
           attr: {
             spellcheck: "false",
-            rows: column.key === "afiliacion" ? "9" : "6",
+            rows: "1",
             "aria-label": `${column.title} de ${bed.name}`,
             placeholder: "SIN DATOS",
           },
         });
         area.value = data[column.key] ?? "";
         cells[column.key] = area;
-        area.addEventListener("input", () => this.onCellInput(bed));
+        area.addEventListener("input", () => {
+          this.onCellInput(bed);
+          resizeArea(area);
+        });
       }
       this.rows.set(bed.id, { rowEl: row, badgeEl, cells });
     }
@@ -358,6 +522,18 @@ export class HandoffView extends ItemView {
       });
     }
     this.updateSummary();
+    this.resizeAllCells();
+  }
+
+  private applyFilter(): void {
+    const query = stripAccents((this.filterEl?.value ?? "").trim().toLowerCase());
+    for (const bed of this.beds) {
+      const refs = this.rows.get(bed.id);
+      if (!refs) continue;
+      const haystack = stripAccents(`${bed.name} ${bed.patient}`.toLowerCase());
+      const match = !query || haystack.includes(query);
+      refs.rowEl.classList.toggle("evolucion-handoff-hidden", !match);
+    }
   }
 
   private onCellInput(bed: BedRecord): void {
