@@ -14,9 +14,11 @@ import {
   formatDayLabel,
   isBedPending,
   limitStatus,
+  parsePlainText,
   processingSignature,
   providerIdFor,
   shortPatientName,
+  whatsAppDashes,
 } from "./core";
 import {
   AIError,
@@ -43,7 +45,6 @@ import {
   type BedRecord,
   type DraftImage,
 } from "./draft";
-import { saveExportNote } from "./notes";
 import { groundingViolations, guardianWarnings, type GuardianViolation } from "./guardians";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
@@ -295,12 +296,10 @@ class BedNameModal extends Modal {
 
 class ExportAllModal extends Modal {
   private text: string;
-  private onSave: (text: string) => Promise<TFile | null>;
 
-  constructor(app: App, text: string, onSave: (text: string) => Promise<TFile | null>) {
+  constructor(app: App, text: string) {
     super(app);
     this.text = text;
-    this.onSave = onSave;
   }
 
   onOpen(): void {
@@ -309,7 +308,7 @@ class ExportAllModal extends Modal {
     const body = this.contentEl.createDiv({ cls: "evolucion-export-body" });
     body.createDiv({
       cls: "evolucion-export-sub",
-      text: "Todas las camas con evolución procesada, una debajo de la otra. Copiá todo, compartí o guardalo como nota .md.",
+      text: "Todas las camas con evolución procesada, una debajo de la otra. Copiá todo, compartí o mandá por WhatsApp.",
     });
     const area = body.createEl("textarea", {
       cls: "evolucion-export-text",
@@ -327,11 +326,9 @@ class ExportAllModal extends Modal {
     waBtn.appendChild(whatsappIconSvg());
     waBtn.createSpan({ text: "WhatsApp" });
     const shareBtn = actions.createEl("button", { text: "Compartir" });
-    const saveBtn = actions.createEl("button", { text: "Guardar .md" });
     if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
       shareBtn.addClass("evolucion-hidden");
     }
-    const status = body.createDiv({ cls: "evolucion-export-status" });
 
     copyBtn.addEventListener("click", () => {
       void (async () => {
@@ -347,7 +344,7 @@ class ExportAllModal extends Modal {
     });
 
     waBtn.addEventListener("click", () => {
-      const text = this.text.trim();
+      const text = whatsAppDashes(this.text.trim());
       if (!text) return;
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     });
@@ -360,32 +357,6 @@ class ExportAllModal extends Modal {
           if (!(error instanceof DOMException && error.name === "AbortError")) {
             new Notice("No se pudo abrir el menú de compartir.", 4000);
           }
-        }
-      })();
-    });
-
-    saveBtn.addEventListener("click", () => {
-      void (async () => {
-        saveBtn.disabled = true;
-        saveBtn.setText("Guardando…");
-        try {
-          const file = await this.onSave(this.text);
-          status.empty();
-          if (file) {
-            const link = status.createEl("a", { text: `Guardado en: ${file.path}`, href: "#" });
-            link.addEventListener("click", (event) => {
-              event.preventDefault();
-              void this.app.workspace.getLeaf(true).openFile(file);
-            });
-            new Notice(`Exportado: ${file.path}`, 5000);
-          }
-        } catch (error) {
-          status.setText(
-            `No se pudo guardar: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        } finally {
-          saveBtn.disabled = false;
-          saveBtn.setText("Guardar .md");
         }
       })();
     });
@@ -449,6 +420,8 @@ export class EvolucionView extends ItemView {
   private reviewChipTextEl!: HTMLElement;
   private reviewBodyEl!: HTMLElement;
   private reviewOpen = false;
+  private plainEditTimer: number | null = null;
+  private skipPlainSync = false;
   private barPasteBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
   private barProcessBtn!: HTMLButtonElement;
@@ -641,12 +614,6 @@ export class EvolucionView extends ItemView {
 
     const plain = output.createDiv({ cls: "evolucion-plain" });
     const plainHead = plain.createDiv({ cls: "evolucion-plain-head" });
-    const plainTitles = plainHead.createDiv({ cls: "evolucion-col-titles" });
-    plainTitles.createDiv({ cls: "evolucion-plain-title", text: "TEXTO PLANO PARA ENVIAR" });
-    plainTitles.createDiv({
-      cls: "evolucion-plain-sub",
-      text: "Las tres columnas, una debajo de la otra, listas para copiar y pegar en el correo o WhatsApp.",
-    });
     const plainActions = plainHead.createDiv({ cls: "evolucion-plain-actions" });
     this.plainCopyBtn = plainActions.createEl("button", {
       cls: "evolucion-copy evolucion-plain-copy-all",
@@ -693,11 +660,11 @@ export class EvolucionView extends ItemView {
     this.plainTextEl = plain.createEl("textarea", {
       cls: "evolucion-plain-text",
       attr: {
-        placeholder: "El texto plano aparece acá…",
+        placeholder: "Acá aparece el texto plano; podés editarlo y se actualizan las columnas…",
         spellcheck: "false",
+        "aria-label": "Texto plano editable",
       },
     });
-    this.plainTextEl.readOnly = true;
 
     this.buildMobileBar(shell);
 
@@ -717,8 +684,19 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.plainShareBtn, "click", () => {
       void this.sharePlain();
     });
+    this.registerDomEvent(this.plainTextEl, "input", () => {
+      this.schedulePlainSync();
+    });
+    this.registerDomEvent(this.plainTextEl, "blur", () => {
+      if (this.plainEditTimer !== null) {
+        window.clearTimeout(this.plainEditTimer);
+        this.plainEditTimer = null;
+      }
+      this.syncPlainToColumns();
+      this.updatePlainText();
+    });
     this.registerDomEvent(this.plainExpandBtn, "click", () => {
-      new PlainTextModal(this.app, this.plainTextEl.value).open();
+      new PlainTextModal(this.app, this.buildPlainText()).open();
     });
     this.registerDomEvent(this.waBtn, "click", () => {
       this.openWhatsApp();
@@ -766,6 +744,10 @@ export class EvolucionView extends ItemView {
     if (this.noteSyncTimer !== null) {
       window.clearTimeout(this.noteSyncTimer);
       this.noteSyncTimer = null;
+    }
+    if (this.plainEditTimer !== null) {
+      window.clearTimeout(this.plainEditTimer);
+      this.plainEditTimer = null;
     }
     if (this.inputEl) this.persistDraft();
     this.plugin.removeViewInstance(this);
@@ -1733,14 +1715,7 @@ export class EvolucionView extends ItemView {
       new Notice("No hay evoluciones procesadas para exportar.");
       return;
     }
-    new ExportAllModal(this.app, text, async (content) => {
-      const saved = await saveExportNote(this.app, {
-        notesFolder: this.plugin.settings.notesFolder,
-        createdAt: new Date(),
-        text: content,
-      });
-      return saved.file;
-    }).open();
+    new ExportAllModal(this.app, text).open();
   }
 
   private persistDraft(): void {
@@ -1954,9 +1929,53 @@ export class EvolucionView extends ItemView {
   }
 
   private updatePlainText(): void {
-    if (!this.plainTextEl) return;
+    if (!this.plainTextEl || this.skipPlainSync) return;
     const text = this.buildPlainText();
     if (this.plainTextEl.value !== text) this.plainTextEl.value = text;
+  }
+
+  private schedulePlainSync(): void {
+    if (this.plainEditTimer !== null) window.clearTimeout(this.plainEditTimer);
+    this.plainEditTimer = window.setTimeout(() => {
+      this.plainEditTimer = null;
+      this.syncPlainToColumns();
+    }, 200);
+  }
+
+  /** Applies edits made in the plain text back to the patient and the three columns. */
+  private syncPlainToColumns(): void {
+    if (!this.plainTextEl || !this.patientEl) return;
+    const parsed = parsePlainText(this.plainTextEl.value, this.plugin.settings.columns);
+    const keys = COLUMN_KEYS.filter((key) => parsed.columns[key] !== undefined);
+    if (!keys.length && parsed.patient === undefined) return;
+    if (parsed.patient !== undefined && this.patientEl.value !== parsed.patient) {
+      this.patientEl.value = parsed.patient;
+    }
+    if (!keys.length) {
+      this.updateActiveChipLabel();
+      this.scheduleDraftSave();
+      return;
+    }
+    this.skipPlainSync = true;
+    try {
+      for (const key of keys) {
+        const box = this.boxes.get(key);
+        if (!box) continue;
+        const value = parsed.columns[key] ?? "";
+        if (box.textEl.value !== value) {
+          box.textEl.value = value;
+          this.markCopied(key, false);
+        }
+        this.updateCounter(key);
+      }
+      this.updateChecklist();
+      this.updateActiveChipLabel();
+    } finally {
+      this.skipPlainSync = false;
+    }
+    this.scheduleDraftSave();
+    const bed = this.activeBed();
+    if (bed) this.scheduleNoteSync(bed);
   }
 
   private updateChecklist(): void {
@@ -2060,7 +2079,7 @@ export class EvolucionView extends ItemView {
   }
 
   private async copyPlain(): Promise<void> {
-    const text = this.plainTextEl.value;
+    const text = this.buildPlainText();
     if (!text.trim()) {
       new Notice("No hay texto para copiar todavía.");
       return;
@@ -2075,6 +2094,7 @@ export class EvolucionView extends ItemView {
       return;
     }
     this.flashCopied(this.plainCopyBtn, "Copiar todo");
+    this.flashCopied(this.barCopyBtn, "Copiar");
     new Notice("Texto plano copiado.");
   }
 
@@ -2114,12 +2134,13 @@ export class EvolucionView extends ItemView {
 
   private openWhatsApp(): void {
     void (async () => {
-      const text = this.plainTextEl.value.trim();
-      if (!text) {
+      const raw = this.buildPlainText().trim();
+      if (!raw) {
         new Notice("No hay texto para enviar todavía.");
         return;
       }
       if (!(await this.confirmIfUngrounded("enviar"))) return;
+      const text = whatsAppDashes(raw);
       if (await this.tryShare(text, this.shareTitle())) return;
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     })();
@@ -2127,7 +2148,7 @@ export class EvolucionView extends ItemView {
 
   private openMail(): void {
     void (async () => {
-      const text = this.plainTextEl.value.trim();
+      const text = this.buildPlainText().trim();
       if (!text) {
         new Notice("No hay texto para enviar todavía.");
         return;

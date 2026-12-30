@@ -16,9 +16,11 @@ import {
   normalizeColumn,
   parseColumnResponse,
   parseColumns,
+  parsePlainText,
   processingSignature,
   providerIdFor,
   shortPatientName,
+  whatsAppDashes,
   type ColumnSpec,
   type Columns,
 } from "../src/core";
@@ -472,5 +474,66 @@ describe("provider presets", () => {
     expect(providerIdFor("https://mi-servidor.local/v1")).toBe("custom");
     expect(providerIdFor("")).toBe("custom");
     expect(PROVIDER_PRESETS.some((preset) => preset.id === "gemini" && preset.model.includes("gemini"))).toBe(true);
+  });
+});
+
+
+describe("texto plano editable", () => {
+  const cols = [
+    { key: "diagnostico" as const, title: "Diagnóstico", instruction: "", limit: 500, unit: "chars" as const },
+    { key: "evolucion" as const, title: "Evolución", instruction: "", limit: 2500, unit: "chars" as const },
+    { key: "plan" as const, title: "Plan", instruction: "", limit: 1000, unit: "chars" as const },
+  ];
+
+  it("parsea paciente y las tres secciones de vuelta a columnas", () => {
+    const plain = [
+      "PACIENTE: PÉREZ, JUAN — CLÍNICA MÉDICA",
+      "",
+      "DIAGNÓSTICO",
+      "- NAC",
+      "- EPOC",
+      "",
+      "EVOLUCIÓN",
+      "- NEUROLÓGICO: SIN CAMBIOS.",
+      "* HEMOGRAMA 15/12: HB 12,8.",
+      "",
+      "PLAN",
+      "- NAC: AMOXICILINA.",
+    ].join("\n");
+    const parsed = parsePlainText(plain, cols);
+    expect(parsed.patient).toBe("PÉREZ, JUAN — CLÍNICA MÉDICA");
+    expect(parsed.columns.diagnostico).toBe("- NAC\n- EPOC");
+    expect(parsed.columns.evolucion).toBe(
+      "- NEUROLÓGICO: SIN CAMBIOS.\n* HEMOGRAMA 15/12: HB 12,8.",
+    );
+    expect(parsed.columns.plan).toBe("- NAC: AMOXICILINA.");
+  });
+
+  it("una sección vacía borra la columna y no confunde líneas con encabezados", () => {
+    const plain = [
+      "DIAGNÓSTICO",
+      "- NAC",
+      "EVOLUCIÓN",
+      "- PLAN: SE AGREGA DIETA.",
+      "PLAN",
+      "",
+    ].join("\n");
+    const parsed = parsePlainText(plain, cols);
+    expect(parsed.columns.diagnostico).toBe("- NAC");
+    expect(parsed.columns.evolucion).toBe("- PLAN: SE AGREGA DIETA.");
+    expect(parsed.columns.plan).toBe("");
+    expect(parsed.patient).toBeUndefined();
+  });
+
+  it("mantiene el texto tal cual si no hay encabezados reconocibles", () => {
+    const parsed = parsePlainText("texto suelto sin secciones", cols);
+    expect(parsed.columns).toEqual({});
+  });
+
+  it("WhatsApp: cambia viñetas - y * por guion largo sin tocar el resto", () => {
+    const text = "PACIENTE: X\n\nDIAGNÓSTICO\n- NAC\n  * HEMOGRAMA 15/12: HB 12,8\n- EPOC";
+    expect(whatsAppDashes(text)).toBe(
+      "PACIENTE: X\n\nDIAGNÓSTICO\n– NAC\n  – HEMOGRAMA 15/12: HB 12,8\n– EPOC",
+    );
   });
 });

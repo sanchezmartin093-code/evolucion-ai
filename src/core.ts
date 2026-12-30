@@ -559,3 +559,81 @@ export function parseColumnResponse(raw: string, key: ColumnKey): string {
   }
   return value;
 }
+
+/* ============================================================
+ * Texto plano editable → columnas
+ * ============================================================ */
+
+function plainHeadingKey(line: string, specs: ColumnSpec[]): ColumnKey | undefined {
+  const normalized = stripAccents(line.trim().toUpperCase())
+    .replace(/^[-*•]\s*/, "")
+    .replace(/[:\s]+$/, "");
+  if (!normalized) return undefined;
+  for (const spec of specs) {
+    const title = stripAccents(spec.title.trim().toUpperCase()).replace(/[:\s]+$/, "");
+    if (title && normalized === title) return spec.key;
+  }
+  const aliases: Record<string, ColumnKey> = {
+    DIAGNOSTICO: "diagnostico",
+    DX: "diagnostico",
+    EVOLUCION: "evolucion",
+    EVO: "evolucion",
+    PLAN: "plan",
+  };
+  return aliases[normalized];
+}
+
+export interface PlainTextColumns {
+  patient?: string;
+  columns: Partial<Columns>;
+}
+
+/**
+ * Parses the editable plain text ("PACIENTE: …" + sections "DIAGNÓSTICO",
+ * "EVOLUCIÓN", "PLAN") back into columns. Sections keep their line breaks;
+ * a heading with no content clears that column. Unknown text is ignored.
+ */
+export function parsePlainText(text: string, specs: ColumnSpec[]): PlainTextColumns {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const buckets: Partial<Record<ColumnKey, string[]>> = {};
+  const found: ColumnKey[] = [];
+  let patient: string | undefined;
+  let current: ColumnKey | null = null;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!current) {
+      const match = /^PACIENTE\s*:\s*(.*)$/i.exec(trimmed);
+      if (match) {
+        patient = match[1].trim();
+        continue;
+      }
+    }
+    const key = plainHeadingKey(trimmed, specs);
+    if (key) {
+      if (!buckets[key]) {
+        buckets[key] = [];
+        found.push(key);
+      }
+      current = key;
+      continue;
+    }
+    if (current) buckets[current]!.push(line);
+  }
+
+  const columns: Partial<Columns> = {};
+  for (const key of found) {
+    columns[key] = normalizeColumn((buckets[key] ?? []).join("\n"));
+  }
+  const result: PlainTextColumns = { columns };
+  if (patient !== undefined) result.patient = patient.toUpperCase();
+  return result;
+}
+
+/**
+ * WhatsApp turns lines starting with "- " or "* " into bullets ("•").
+ * Replacing them with an en dash keeps visible dashes in the sent message.
+ */
+export function whatsAppDashes(text: string): string {
+  return text.replace(/^(\s*)[-*]\s+/gm, "$1\u2013 ");
+}

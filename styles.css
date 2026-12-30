@@ -772,6 +772,7 @@
   flex-wrap: wrap;
   gap: 6px;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .evolucion-plain-text {
@@ -1535,21 +1536,36 @@
     font-size: 12px;
   }
 
-  /* En Obsidian móvil, la barra flotante (navbar + botón +) se superpone al
-     borde inferior: reservamos su altura para que la barra del plugin quede
+  /* En Obsidian móvil la navbar flotante (píldora + botón +) está fija abajo.
+     Obsidian publica su geometría en --navbar-height y --navbar-bottom-offset;
+     reservamos exactamente eso (+ margen) para que la barra del plugin quede
      siempre por encima y ningún botón quede tapado. */
+  .evolucion-root {
+    --evolucion-navbar-reserve: 0px;
+  }
+
+  body.is-mobile .evolucion-root,
+  body.is-phone .evolucion-root,
+  .is-mobile .evolucion-root,
+  .is-phone .evolucion-root {
+    --evolucion-navbar-reserve: calc(
+      var(--navbar-height, 64px) +
+        var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 12px))
+    );
+  }
+
   body.is-mobile .evolucion-shell,
   body.is-phone .evolucion-shell,
   .is-mobile .evolucion-shell,
   .is-phone .evolucion-shell {
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 66px);
+    padding-bottom: calc(var(--evolucion-navbar-reserve) + 64px);
   }
 
   body.is-mobile .evolucion-mobile-bar,
   body.is-phone .evolucion-mobile-bar,
   .is-mobile .evolucion-mobile-bar,
   .is-phone .evolucion-mobile-bar {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 58px);
+    bottom: calc(var(--evolucion-navbar-reserve) + 8px);
   }
 
   .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar {

@@ -229,6 +229,8 @@
   var thumbsEl = $("thumbs");
   var toastTimer = null;
   var reviewOpen = false;
+  var plainEditing = false;
+  var plainEditTimer = null;
   var confirmCallback = null;
   var renameCallback = null;
   var flashTimer = null;
@@ -298,8 +300,61 @@
   }
 
   function updatePlainText() {
+    if (plainEditing) return;
     var text = buildPlainText();
     if (plainEl.value !== text) plainEl.value = text;
+  }
+
+  function whatsAppDashes(text) {
+    return text.replace(/^(\s*)[-*]\s+/gm, "$1\u2013 ");
+  }
+
+  function normPlainHeading(value) {
+    return stripAccents(value.trim().toUpperCase()).replace(/^[-*\u2022]\s*/, "").replace(/[:\s]+$/, "");
+  }
+
+  function parsePlainTextMock(text) {
+    var lines = text.replace(/\r\n?/g, "\n").split("\n");
+    var headings = { DIAGNOSTICO: "diagnostico", DX: "diagnostico", EVOLUCION: "evolucion", EVO: "evolucion", PLAN: "plan" };
+    KEYS.forEach(function (key) { headings[stripAccents(TITLES[key].trim().toUpperCase())] = key; });
+    var buckets = {};
+    var found = [];
+    var patient;
+    var current = null;
+    lines.forEach(function (line) {
+      var trimmed = line.trim();
+      if (!current) {
+        var match = /^PACIENTE\s*:\s*(.*)$/i.exec(trimmed);
+        if (match) { patient = match[1].trim().toUpperCase(); return; }
+      }
+      var heading = normPlainHeading(trimmed);
+      if (heading && headings[heading]) {
+        current = headings[heading];
+        if (!buckets[current]) { buckets[current] = []; found.push(current); }
+        return;
+      }
+      if (current) buckets[current].push(line);
+    });
+    return { patient: patient, found: found, columns: buckets };
+  }
+
+  function syncPlainFromText() {
+    var parsed = parsePlainTextMock(plainEl.value);
+    if (parsed.patient !== undefined) patientEl.value = parsed.patient;
+    if (!parsed.found.length) { updateActiveChip(); return; }
+    plainEditing = true;
+    try {
+      parsed.found.forEach(function (key) {
+        var value = parsed.columns[key].join("\n").trim().toUpperCase();
+        if (areaOf(key).value !== value) areaOf(key).value = value;
+        markCopied(key, false);
+        updateCounter(key);
+      });
+      updateChecklist();
+      updateActiveChip();
+    } finally {
+      plainEditing = false;
+    }
   }
 
   function updateCounter(key) {
@@ -515,7 +570,7 @@
   }
 
   function copyPlain() {
-    var text = plainEl.value;
+    var text = buildPlainText();
     if (!text.trim()) { showToast("No hay texto para copiar todavía."); return; }
     copyViaClipboard(text, function () {
       copyPlainBtn.textContent = "¡Copiado!";
@@ -1134,7 +1189,7 @@
   var lightboxBodyEl = $("lightboxBody");
 
   function openPlainExpand() {
-    plainExpandTextEl.value = plainEl.value;
+    plainExpandTextEl.value = buildPlainText();
     plainExpandEl.hidden = false;
   }
 
@@ -1239,15 +1294,11 @@
   $("exportAllWhatsApp").addEventListener("click", function () {
     var text = exportAllTextEl.value.trim();
     if (!text) { showToast("No hay evoluciones procesadas para exportar."); return; }
-    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
-    showToast("Abriendo WhatsApp con todas las camas…");
+    window.open("https://wa.me/?text=" + encodeURIComponent(whatsAppDashes(text)), "_blank");
+    showToast("Abriendo WhatsApp con todas las camas (guiones en vez de viñetas)…");
   });
   $("exportAllShare").addEventListener("click", function () {
     shareText(exportAllTextEl.value, "Evoluciones");
-  });
-  $("exportAllSave").addEventListener("click", function () {
-    exportAllStatusEl.textContent = "En Obsidian guardaría: Evoluciones/Exportadas/Evolución todas las camas 2026-12-30 10-15.md";
-    showToast("Guardado como .md (demo).");
   });
 
   [processBtn, processAllBtn, shortenBtn, pasteBtn, attachBtn, exportAllBtn, barPaste, barAttach, barProcess, barShorten, barCopy, barShare].forEach(function (btn) {
@@ -1291,13 +1342,29 @@
   patientEl.addEventListener("input", onPatientInput);
   inputEl.addEventListener("input", updateActiveChip);
 
+  plainEl.addEventListener("input", function () {
+    if (plainEditTimer) clearTimeout(plainEditTimer);
+    plainEditTimer = setTimeout(function () {
+      plainEditTimer = null;
+      syncPlainFromText();
+    }, 200);
+  });
+  plainEl.addEventListener("blur", function () {
+    if (plainEditTimer) { clearTimeout(plainEditTimer); plainEditTimer = null; }
+    syncPlainFromText();
+    plainEditing = false;
+    updatePlainText();
+  });
+
   waBtn.addEventListener("click", function () {
-    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
-    if (typeof navigator.share === "function") { sharePlain(); return; }
-    showToast("En Obsidian abriría WhatsApp con el texto de " + bedChip(beds[activeBed]) + " listo para enviar.");
+    var raw = buildPlainText().trim();
+    if (!raw) { showToast("No hay texto para enviar todavía."); return; }
+    var text = whatsAppDashes(raw);
+    if (typeof navigator.share === "function") { shareText(text, shareTitle()); return; }
+    showToast("En Obsidian abriría WhatsApp con " + bedChip(beds[activeBed]) + " y guiones en vez de viñetas.");
   });
   mailBtn.addEventListener("click", function () {
-    if (!plainEl.value.trim()) { showToast("No hay texto para enviar todavía."); return; }
+    if (!buildPlainText().trim()) { showToast("No hay texto para enviar todavía."); return; }
     if (typeof navigator.share === "function") { sharePlain(); return; }
     showToast("En Obsidian abriría el correo con asunto " + bedChip(beds[activeBed]) + " y el texto listo.");
   });
