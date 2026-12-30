@@ -399,11 +399,14 @@ export async function testConnection(cfg: ChatConfig): Promise<string> {
  * Catálogo de modelos
  * ============================================================ */
 
-function modelsBase(baseUrl: string): string {
+function chatBase(baseUrl: string): string {
   let base = baseUrl.trim().replace(/\/+$/, "");
   base = base.replace(/\/chat\/completions$/i, "");
-  base = base.replace(/\/v1$/i, "");
   return base;
+}
+
+function ollamaRoot(baseUrl: string): string {
+  return chatBase(baseUrl).replace(/\/v1$/i, "");
 }
 
 async function getJson(
@@ -549,7 +552,7 @@ export async function listModels(cfg: { baseUrl: string; apiKey: string }): Prom
   }
 
   if (provider === "ollama" || /localhost|127\.0\.0\.1/i.test(baseUrl) && /:11434/.test(baseUrl)) {
-    const root = modelsBase(baseUrl);
+    const root = ollamaRoot(baseUrl);
     const res = await getJson(`${root}/api/tags`, {});
     if (res.status >= 400) throw failModels(res.status, res.text);
     return parseOllamaModels(res.data, "ollama").sort((a, b) => a.id.localeCompare(b.id));
@@ -557,7 +560,7 @@ export async function listModels(cfg: { baseUrl: string; apiKey: string }): Prom
 
   const headers: Record<string, string> = {};
   if (key) headers.Authorization = `Bearer ${key}`;
-  const root = modelsBase(baseUrl);
+  const root = chatBase(baseUrl);
   const res = await getJson(`${root}/models`, headers);
   if (res.status >= 400) throw failModels(res.status, res.text);
   return parseGenericModels(res.data, provider).sort((a, b) => a.id.localeCompare(b.id));

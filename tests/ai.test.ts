@@ -233,6 +233,8 @@ describe("catálogo de modelos", () => {
       vision: true,
     });
     expect(models.find((m) => m.id === "modelo-raro")?.contextWindow).toBeUndefined();
+    const call = mockRequestUrl.mock.calls[0][0] as { url: string };
+    expect(call.url).toBe("https://api.openai.com/v1/models");
   });
 
   it("reports a readable error when the provider rejects the model list", async () => {
