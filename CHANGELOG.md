@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2 — 2026-12-30
+
+### Fixed
+- Pixel 9 handoff E2E: after the sticky-column/vertical-scroll checks, reliably restore the collapsed header (scroll to top, then use the **▾** restore button if still collapsed) before opening the ⋯ menu. Fixes Linux CI timing where a scroll-up event lands inside the collapse-clamp guard window.
+
 ## 1.2.1 — 2026-12-30
 
 ### Fixed
