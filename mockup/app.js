@@ -1180,6 +1180,72 @@
 
   function closeExportAll() { exportAllEl.hidden = true; }
 
+  var handoffMockEl = $("handoffMock");
+  var handoffMockTable = $("handoffMockTable");
+
+  function openHandoffMock() {
+    if (!handoffMockEl || !handoffMockTable) return;
+    var thead = document.createElement("thead");
+    var headRow = document.createElement("tr");
+    ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"].forEach(function (label) {
+      var th = document.createElement("th");
+      th.textContent = label;
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    var tbody = document.createElement("tbody");
+    beds.forEach(function (bed) {
+      var isActive = beds.indexOf(bed) === activeBed;
+      var result = isActive
+        ? {
+            diagnostico: areaOf("diagnostico").value,
+            evolucion: areaOf("evolucion").value,
+            plan: areaOf("plan").value
+          }
+        : bed.result;
+      var patient = isActive ? patientEl.value : bed.patient;
+      var nombre = shortPatient(patient).toUpperCase() || "SIN DATOS";
+      var cells = {
+        afiliacion: [
+          "BOX: " + bed.name,
+          nombre,
+          "CI: SIN DATOS",
+          "FI: SIN DATOS",
+          "VVP: SIN DATOS",
+          "VVC: SIN DATOS",
+          "SVD: SIN DATOS",
+          "SNG: SIN DATOS"
+        ].join("\n"),
+        diagnosticos: (result.diagnostico || "").trim() || "SIN DATOS",
+        tratamiento: "SIN DATOS",
+        planes: (result.plan || "").trim() || "SIN DATOS"
+      };
+      var tr = document.createElement("tr");
+      var tdName = document.createElement("td");
+      tdName.textContent = bed.name;
+      tr.appendChild(tdName);
+      ["afiliacion", "diagnosticos", "tratamiento", "planes"].forEach(function (key) {
+        var td = document.createElement("td");
+        var area = document.createElement("textarea");
+        area.className = "handoff-mock-cell";
+        area.spellcheck = false;
+        area.setAttribute("aria-label", key + " de " + bed.name);
+        area.value = cells[key];
+        td.appendChild(area);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    handoffMockTable.innerHTML = "";
+    handoffMockTable.appendChild(thead);
+    handoffMockTable.appendChild(tbody);
+    handoffMockEl.hidden = false;
+  }
+
+  function closeHandoffMock() {
+    if (handoffMockEl) handoffMockEl.hidden = true;
+  }
+
   /* ---------- Lightbox y expandir ---------- */
 
   var plainExpandEl = $("plainExpand");
@@ -1283,6 +1349,13 @@
   exportAllEl.querySelectorAll("[data-close-export]").forEach(function (el) {
     el.addEventListener("click", closeExportAll);
   });
+  if (handoffMockEl) {
+    handoffMockEl.querySelectorAll("[data-close-handoff]").forEach(function (el) {
+      el.addEventListener("click", closeHandoffMock);
+    });
+  }
+  var barHandoff = $("barHandoff");
+  if (barHandoff) barHandoff.addEventListener("click", openHandoffMock);
   $("exportAllCopy").addEventListener("click", function () {
     var btn = $("exportAllCopy");
     copyViaClipboard(exportAllTextEl.value, function () {

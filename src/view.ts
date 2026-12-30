@@ -423,6 +423,7 @@ export class EvolucionView extends ItemView {
   private reviewOpen = false;
   private plainEditTimer: number | null = null;
   private skipPlainSync = false;
+  private barHandoffBtn!: HTMLButtonElement;
   private barPasteBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
   private barProcessBtn!: HTMLButtonElement;
@@ -906,6 +907,18 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-bar-btn",
       text: "Compartir",
       attr: { type: "button" },
+    });
+    this.barHandoffBtn = bar.createEl("button", {
+      cls: "evolucion-bar-btn evolucion-bar-handoff",
+      text: "Entrega",
+      attr: {
+        type: "button",
+        title: "Abrir la entrega de guardia (resumen de todas las camas)",
+        "aria-label": "Entrega de guardia",
+      },
+    });
+    this.registerDomEvent(this.barHandoffBtn, "click", () => {
+      void this.plugin.activateHandoffView();
     });
     const stop = bar.createEl("button", {
       cls: "evolucion-bar-btn evolucion-stop-btn evolucion-hidden",

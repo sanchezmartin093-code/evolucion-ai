@@ -1536,6 +1536,11 @@
     font-size: 12px;
   }
 
+  .evolucion-bar-btn.evolucion-bar-handoff {
+    flex: 0 0 auto;
+    padding: 0 11px;
+  }
+
   /* En Obsidian móvil la navbar flotante (píldora + botón +) está fija abajo.
      Obsidian publica su geometría en --navbar-height y --navbar-bottom-offset;
      reservamos exactamente eso (+ margen) para que la barra del plugin quede
