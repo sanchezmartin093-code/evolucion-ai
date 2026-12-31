@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.1 — 2026-12-31
+
+### Fixed
+- **Manifest name**: renamed display name to `Evolucion AI` (Basic Latin only) to meet the Obsidian Community directory manifest naming guidelines.
+
 ## 1.25.0 — 2026-12-31
 
 ### Added
