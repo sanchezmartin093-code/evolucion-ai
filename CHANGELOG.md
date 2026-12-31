@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.0 — 2026-12-31
+
+### Changed
+- **Handoff fullscreen/rotate controller extracted**: moved the fullscreen + rotate state machine out of `HandoffView` into `src/handoffLayout.ts` (`HandoffLayoutController` + `HandoffLayoutHost`): browser fullscreen fallback, orientation lock/unlock, auto-unrotate when the viewport returns to landscape, restore-on-fullscreen-exit (Back/Esc), rotate button visibility and quiet cleanup on close/back. `handoffView.ts` is now ~971 lines (from ~1.111 in 1.13) and only wires DOM events to the controller; resizer uses `layout.isRotated()`.
+- Docs updated (README source layout, DEVELOPMENT view modules); versions bumped to 1.17.0.
+
 ## 1.16.0 — 2026-12-31
 
 ### Changed

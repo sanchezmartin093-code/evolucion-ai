@@ -22,6 +22,7 @@ import {
 import { formatDayLabel, stripAccents, whatsAppDashes } from "./core";
 import { saveHandoffNote, saveHandoffWord } from "./notes";
 import { ScrollCollapseController, isEditableElement } from "./interaction";
+import { HandoffLayoutController } from "./handoffLayout";
 import {
   WHATSAPP_TEXT_LIMIT,
   copyText,
@@ -66,11 +67,6 @@ function makeButton(
   return button;
 }
 
-type OrientationWithLock = {
-  lock?: (orientation: string) => Promise<void>;
-  unlock?: () => void;
-};
-
 export class HandoffView extends ItemView {
   private plugin: EvolucionPlugin;
   private shellEl!: HTMLElement;
@@ -103,8 +99,7 @@ export class HandoffView extends ItemView {
   private saveTimer: number | null = null;
   private pendingBed: BedRecord | null = null;
   private busy = false;
-  private fullscreen = false;
-  private rotated = false;
+  private layout!: HandoffLayoutController;
   private ready: Promise<void> = Promise.resolve();
   private collapseController = new ScrollCollapseController({
     collapseAfter: 24,
@@ -148,27 +143,9 @@ export class HandoffView extends ItemView {
       this.pendingBed = null;
       await saveBed(bed);
     }
-    this.leaveFullscreenQuietly();
+    this.layout?.exitQuietly();
     this.contentEl.removeClass("is-handoff-expanded");
     this.plugin.removeHandoffView(this);
-  }
-
-  private orientationApi(): OrientationWithLock | undefined {
-    if (typeof screen === "undefined") return undefined;
-    return screen.orientation as unknown as OrientationWithLock | undefined;
-  }
-
-  private leaveFullscreenQuietly(): void {
-    try {
-      if (document.fullscreenElement) void document.exitFullscreen?.();
-    } catch {
-      // ignore
-    }
-    try {
-      this.orientationApi()?.unlock?.();
-    } catch {
-      // ignore
-    }
   }
 
   private build(): void {
@@ -428,23 +405,19 @@ export class HandoffView extends ItemView {
       this.closeMoreMenu();
       void this.exportWord();
     });
-    this.registerDomEvent(this.fullscreenBtn, "click", () => {
-      if (this.fullscreen) this.exitFullscreen();
-      else void this.enterFullscreen();
+    this.layout = new HandoffLayoutController({
+      shellEl: this.shellEl,
+      contentEl: this.contentEl,
+      fullscreenBtn: this.fullscreenBtn,
+      rotateBtn: this.rotateBtn,
+      setCollapsed: (collapsed) => this.setCollapsed(collapsed),
+      clearStatus: () => this.statusEl.empty(),
+      onLayoutChange: () => this.resizeAllCells(),
     });
-    this.registerDomEvent(this.rotateBtn, "click", () => this.toggleRotate());
-    this.registerDomEvent(window, "resize", () => this.handleResize());
-    this.registerDomEvent(document, "fullscreenchange", () => {
-      // If the user leaves browser fullscreen with Back/Esc, restore the normal view.
-      if (this.fullscreen && !document.fullscreenElement && !this.rotated) {
-        this.fullscreen = false;
-        this.shellEl.classList.remove("is-fullscreen");
-        this.contentEl.removeClass("is-handoff-expanded");
-        setButtonContent(this.fullscreenBtn, "maximize-2", tr("Ampliar"));
-        this.updateRotateVisibility();
-        this.resizeAllCells();
-      }
-    });
+    this.registerDomEvent(this.fullscreenBtn, "click", () => this.layout.toggleFullscreen());
+    this.registerDomEvent(this.rotateBtn, "click", () => this.layout.toggleRotate());
+    this.registerDomEvent(window, "resize", () => this.layout.handleResize());
+    this.registerDomEvent(document, "fullscreenchange", () => this.layout.handleFullscreenChange());
   }
 
   private applyFontSize(size: number): void {
@@ -507,7 +480,7 @@ export class HandoffView extends ItemView {
       const min = index === 0 ? 34 : 58;
       const move = (ev: PointerEvent): void => {
         const next = base.slice();
-        const delta = this.rotated ? ev.clientY - startY : ev.clientX - startX;
+        const delta = this.layout.isRotated() ? ev.clientY - startY : ev.clientX - startX;
         next[index] = Math.max(min, Math.round(startWidth + delta));
         this.customCols = true;
         this.applyColumns(next);
@@ -564,77 +537,6 @@ export class HandoffView extends ItemView {
     }
   }
 
-  private async enterFullscreen(): Promise<void> {
-    this.setCollapsed(false);
-    this.fullscreen = true;
-    this.shellEl.classList.add("is-fullscreen");
-    this.contentEl.addClass("is-handoff-expanded");
-    setButtonContent(this.fullscreenBtn, "minimize-2", "Salir");
-    this.updateRotateVisibility();
-    try {
-      const el = this.shellEl as HTMLElement & { requestFullscreen?: () => Promise<void> };
-      if (el.requestFullscreen) await el.requestFullscreen();
-    } catch {
-      // El overlay fixed ya ocupa toda la pantalla aunque el navegador no permita fullscreen.
-    }
-    try {
-      void this.orientationApi()?.lock?.("landscape")?.catch(() => undefined);
-    } catch {
-      // ignore
-    }
-    this.statusEl.empty();
-    this.resizeAllCells();
-  }
-
-  private exitFullscreen(): void {
-    this.setCollapsed(false);
-    this.fullscreen = false;
-    this.rotated = false;
-    this.shellEl.classList.remove("is-fullscreen", "is-rotated");
-    this.contentEl.removeClass("is-handoff-expanded");
-    setButtonContent(this.fullscreenBtn, "maximize-2", tr("Ampliar"));
-    this.updateRotateVisibility();
-    this.leaveFullscreenQuietly();
-    this.resizeAllCells();
-  }
-
-  private toggleRotate(): void {
-    if (!this.fullscreen) return;
-    this.rotated = !this.rotated;
-    this.shellEl.classList.toggle("is-rotated", this.rotated);
-    setButtonContent(this.rotateBtn, "rotate-cw", this.rotated ? tr("Normal") : tr("Girar"));
-    if (this.rotated) {
-      try {
-        this.orientationApi()?.unlock?.();
-      } catch {
-        // ignore
-      }
-    } else {
-      try {
-        void this.orientationApi()?.lock?.("landscape")?.catch(() => undefined);
-      } catch {
-        // ignore
-      }
-    }
-    this.resizeAllCells();
-  }
-
-  private updateRotateVisibility(): void {
-    const portrait = window.innerHeight > window.innerWidth;
-    this.rotateBtn?.classList.toggle("evolucion-hidden", !(this.fullscreen && portrait));
-  }
-
-  private handleResize(): void {
-    if (!this.fullscreen) return;
-    if (this.rotated && window.innerWidth > window.innerHeight) {
-      this.rotated = false;
-      this.shellEl.classList.remove("is-rotated");
-      setButtonContent(this.rotateBtn, "rotate-cw", tr("Girar"));
-    }
-    this.updateRotateVisibility();
-    this.resizeAllCells();
-  }
-
   private resizeAllCells(): void {
     this.applyColumns(this.customCols && this.colWidths ? this.colWidths : null);
     for (const refs of this.rows.values()) {
@@ -660,7 +562,7 @@ export class HandoffView extends ItemView {
     this.renderRows();
     if (this.dateEl) this.dateEl.setText(tf("HOY {date}", { date: formatDayLabel(new Date()) }));
     this.applyFilter();
-    this.updateRotateVisibility();
+    this.layout?.updateRotateVisibility();
   }
 
   private updateSummary(): void {
@@ -969,7 +871,7 @@ export class HandoffView extends ItemView {
 
   private async goBack(): Promise<void> {
     this.closeMoreMenu();
-    if (this.fullscreen) this.exitFullscreen();
+    this.layout.exitIfFullscreen();
     await this.flushPending();
     await this.plugin.activateView();
   }
@@ -977,7 +879,7 @@ export class HandoffView extends ItemView {
   private async openBed(bedId: string): Promise<void> {
     if (this.busy) return;
     this.closeMoreMenu();
-    if (this.fullscreen) this.exitFullscreen();
+    this.layout.exitIfFullscreen();
     await this.flushPending();
     await this.plugin.activateView(bedId);
   }
