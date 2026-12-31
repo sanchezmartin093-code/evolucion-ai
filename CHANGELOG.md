@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.25.0 — 2026-12-31
+
+### Added
+- **Modo revisión inline**: overlay con `<mark>` dentro de cada textarea de DX/EVO/PLAN para datos sin respaldo (fármacos, fechas, números, diagnósticos), contorno de columna y confirmación al copiar/compartir (activando el modo revisión automáticamente).
+- **Historial y deshacer por cama**: versiones de columnas con diff por líneas, origen (IA / manual / Nuevo día), restaurar/deshacer sin duplicar entradas y persistencia en el backup JSON.
+- **Primeros pasos**: guía de 3 pasos (proveedor/conexión → ejemplo → primera nota) que se abre sola la primera vez y guarda el progreso en Ajustes del plugin.
+- **Costo estimado**: chip de costo antes de procesar, precios de entrada/salida configurables por modelo, chip de costo en la Entrega y aviso si se supera el presupuesto diario de tokens.
+- **UX**: atajos `Ctrl/Cmd+Enter`, `Alt+N`, `Alt+E`, `Alt+R`, `Alt+Z`; indicador **Guardando… / Guardado ✓**; doble clic/toque para renombrar cama; arrastrar pestañas de camas para reordenar; botón **Nuevo día** en la barra superior.
+- **Galería / Google Fotos**: botón **Cargar desde Google Fotos o galería** con miniaturas reales (y se quitó el duplicado **Adjuntar fotos**).
+
+### Changed
+- **Menú reorganizado y sin duplicados**: secciones **Cama**, **Procesar y exportar** y **Ajustes**; se quitaron del menú las acciones que ya están en la barra superior o en la barra de herramientas.
+- **Campo de paciente** simplificado a solo nombre (**PACIENTE**); barra de herramientas móvil en una sola fila.
+- **Barra inferior móvil eliminada**: las acciones quedan en la barra de herramientas, las columnas muestran **Copiar** y el texto plano **Copiar todo**.
+- **Smoke real de Obsidian** ampliado para verificar onboarding (3 pasos), historial y modo revisión inline.
+
 ## 1.24.0 — 2026-12-31
 
 ### Fixed
