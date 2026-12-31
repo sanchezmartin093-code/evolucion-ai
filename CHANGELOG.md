@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.0 — 2026-12-31
+
+### Changed
+- **Handoff rows extracted**: `src/handoffRows.ts` now builds the table body (`renderHandoffRows`: per-bed name input, **Ir →**, 4 editable cells with labels/placeholders, empty row) through a `HandoffRowsHost` callback interface; `HandoffView.renderRows()` only supplies callbacks and updates summary/sizes. `handoffView.ts` is ~731 lines (from ~1.111 in 1.13).
+- **More view builders extracted**: `buildMobileBarSection` moved the sticky bottom mobile bar DOM to `src/viewSections.ts`; `fillTemplateMenu` moved the global/bed template picker to `src/viewMenus.ts` (with a new unit test). `EvolucionView.buildMobileBar/openTemplateMenu` now only wire refs/callbacks. `view.ts` is ~2.111 lines.
+- Docs updated (README source layout, DEVELOPMENT); versions bumped to 1.21.0.
+
 ## 1.20.0 — 2026-12-31
 
 ### Changed

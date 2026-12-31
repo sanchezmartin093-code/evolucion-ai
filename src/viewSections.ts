@@ -284,3 +284,57 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
     plainTextEl,
   };
 }
+
+export interface MobileBarRefs {
+  barAttachBtn: HTMLButtonElement;
+  barProcessBtn: HTMLButtonElement;
+  barShortenBtn: HTMLButtonElement;
+  barCopyBtn: HTMLButtonElement;
+  barHandoffBtn: HTMLButtonElement;
+  stopBtn: HTMLButtonElement;
+}
+
+/** Sticky bottom mobile action bar (Fotos/Procesar; Acortar/Copiar; Entrega; Detener). */
+export function buildMobileBarSection(parent: HTMLElement): MobileBarRefs {
+  const bar = parent.createDiv({
+    cls: "evolucion-mobile-bar",
+    attr: { role: "toolbar", "aria-label": "Acciones" },
+  });
+  const cargar = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-cargar" });
+  const barAttachBtn = cargar.createEl("button", {
+    cls: "evolucion-bar-btn",
+    text: tr("Fotos"),
+    attr: { type: "button", title: "Adjuntar fotos de estudios" },
+  });
+  const barProcessBtn = cargar.createEl("button", {
+    cls: "evolucion-bar-btn mod-cta",
+    text: tr("Procesar"),
+    attr: { type: "button" },
+  });
+  const resultado = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-resultado" });
+  const barShortenBtn = resultado.createEl("button", {
+    cls: "evolucion-bar-btn",
+    text: tr("Acortar"),
+    attr: { type: "button" },
+  });
+  const barCopyBtn = resultado.createEl("button", {
+    cls: "evolucion-bar-btn mod-cta",
+    text: tr("Copiar"),
+    attr: { type: "button" },
+  });
+  const barHandoffBtn = bar.createEl("button", {
+    cls: "evolucion-bar-btn evolucion-bar-handoff",
+    text: tr("Entrega"),
+    attr: {
+      type: "button",
+      title: tr("Abrir la entrega de guardia (resumen de todas las camas)"),
+      "aria-label": tr("Entrega de guardia"),
+    },
+  });
+  const stopBtn = bar.createEl("button", {
+    cls: "evolucion-bar-btn evolucion-stop-btn evolucion-hidden",
+    text: tr("Detener"),
+    attr: { type: "button" },
+  });
+  return { barAttachBtn, barProcessBtn, barShortenBtn, barCopyBtn, barHandoffBtn, stopBtn };
+}

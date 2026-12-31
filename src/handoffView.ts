@@ -11,11 +11,9 @@ import {
   type HandoffRowText,
 } from "./handoff";
 import {
-  HANDOFF_COLUMNS as COLUMNS,
   handoffHasContent as hasContent,
   handoffIsOutdated as isOutdated,
   handoffPendingBlockFor,
-  handoffRowData as rowData,
   syncHandoffPendingInBed,
   type HandoffCellKey,
 } from "./handoffTable";
@@ -24,6 +22,7 @@ import { saveHandoffNote, saveHandoffWord } from "./notes";
 import { ScrollCollapseController, isEditableElement } from "./interaction";
 import { HandoffLayoutController } from "./handoffLayout";
 import { buildHandoffDom, FONT_SIZE_DEFAULT } from "./handoffDom";
+import { renderHandoffRows, resizeArea, type RowRefs } from "./handoffRows";
 import {
   WHATSAPP_TEXT_LIMIT,
   copyText,
@@ -33,17 +32,6 @@ import {
 import { tr, tf } from "./i18n";
 
 export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
-
-interface RowRefs {
-  rowEl: HTMLElement;
-  cells: Record<HandoffCellKey, HTMLTextAreaElement>;
-}
-
-function resizeArea(area: HTMLTextAreaElement): void {
-  area.style.height = "auto";
-  const next = area.scrollHeight;
-  if (next > 0) area.style.height = `${next + 2}px`;
-}
 
 export class HandoffView extends ItemView {
   private plugin: EvolucionPlugin;
@@ -430,93 +418,28 @@ export class HandoffView extends ItemView {
 
   private renderRows(): void {
     if (!this.tbodyEl) return;
-    this.tbodyEl.empty();
-    this.rows.clear();
-    for (const bed of this.beds) {
-      const data = rowData(bed);
-      const row = this.tbodyEl.createEl("tr", {
-        cls: hasContent(bed)
-          ? "evolucion-handoff-row"
-          : "evolucion-handoff-row is-empty",
-        attr: { "data-bed-id": bed.id },
-      });
-
-      const bedTd = row.createEl("td", { cls: "evolucion-handoff-bedcell" });
-      const bedCell = bedTd.createDiv({ cls: "evolucion-handoff-bedcell-inner" });
-      const nameInput = bedCell.createEl("input", {
-        cls: "evolucion-handoff-bed-input",
-        attr: {
-          type: "text",
-          value: bed.name,
-          title: tr("Editar nombre de la cama"),
-          "aria-label": tf("Nombre de la cama {name}", { name: bed.name }),
-          spellcheck: "false",
-        },
-      });
-      nameInput.addEventListener("input", () => this.onBedNameInput(bed, nameInput));
-      nameInput.addEventListener("blur", () => {
-        const cleaned = nameInput.value.trim();
+    this.rows = renderHandoffRows(this.tbodyEl, this.beds, {
+      busy: () => this.busy,
+      onBedNameInput: (bed, input) => this.onBedNameInput(bed, input),
+      onBedNameCommitted: (bed, input) => {
+        const cleaned = input.value.trim();
         if (!cleaned) {
-          nameInput.value = bed.name;
+          input.value = bed.name;
           return;
         }
         if (cleaned !== bed.name) {
           bed.name = cleaned;
           this.queueSave(bed);
         }
-        nameInput.value = bed.name;
+        input.value = bed.name;
         this.plugin.reloadViewBeds();
-      });
-
-      const openRow = bedCell.createEl("button", {
-        cls: "evolucion-handoff-open-row",
-        text: tr("Ir →"),
-        attr: {
-          type: "button",
-          title: tf("Abrir este paciente en Evolución AI: {name}", { name: bed.name }),
-          "aria-label": tf("Abrir {name} en Evolución AI", { name: bed.name }),
-        },
-      });
-      openRow.disabled = this.busy;
-      openRow.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void this.openBed(bed.id);
-      });
-
-      const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
-      for (const column of COLUMNS) {
-        const field = row.createEl("td", {
-          cls: "evolucion-handoff-field",
-          attr: { "data-field": column.key },
-        });
-        field.createDiv({ cls: "evolucion-handoff-label", text: tr(column.label) });
-        const area = field.createEl("textarea", {
-          cls: "evolucion-handoff-cell",
-          attr: {
-            spellcheck: "false",
-            rows: "1",
-            "aria-label": tf("{title} de {bed}", { title: tr(column.title), bed: bed.name }),
-            placeholder: "SIN DATOS",
-          },
-        });
-        area.value = data[column.key] ?? "";
-        cells[column.key] = area;
-        area.addEventListener("input", () => {
-          this.onCellInput(bed);
-          resizeArea(area);
-        });
-      }
-      this.rows.set(bed.id, { rowEl: row, cells });
-    }
-    if (!this.beds.length) {
-      const emptyRow = this.tbodyEl.createEl("tr", { cls: "evolucion-handoff-emptyrow" });
-      emptyRow.createEl("td", {
-        cls: "evolucion-handoff-empty",
-        attr: { colspan: "5" },
-        text: tr("No hay camas todavía. Agregá camas en Evolución AI."),
-      });
-    }
+      },
+      onOpenBed: (bedId) => {
+        void this.openBed(bedId);
+      },
+      onCellInput: (bed) => this.onCellInput(bed),
+      resizeArea: (area) => resizeArea(area),
+    });
     this.updateSummary();
     this.resizeAllCells();
   }

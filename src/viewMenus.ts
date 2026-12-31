@@ -1,5 +1,5 @@
 import type { Menu } from "obsidian";
-import { tr } from "./i18n";
+import { tf, tr } from "./i18n";
 
 export interface MainMenuHost {
   busy: boolean;
@@ -131,5 +131,56 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
       .setTitle(host.advanced ? tr("Modo avanzado (activo)") : tr("Modo avanzado"))
       .setChecked(host.advanced)
       .onClick(() => host.toggleAdvancedMode()),
+  );
+}
+
+
+export interface TemplateChoice {
+  id: string;
+  name: string;
+  source?: string;
+}
+
+export interface TemplateMenuHost {
+  bedScoped: boolean;
+  activeId: string;
+  bedHasTemplate: boolean;
+  globalName: string;
+  templates: TemplateChoice[];
+  useGlobal(): void | Promise<void>;
+  choose(template: TemplateChoice): void | Promise<void>;
+  openSettings(): void;
+}
+
+/** Template picker menu (global or bed-scoped). Extracted from EvolucionView. */
+export function fillTemplateMenu(menu: Menu, host: TemplateMenuHost): void {
+  menu.addItem((item) =>
+    item
+      .setTitle(host.bedScoped ? tr("Plantilla de esta cama") : tr("Plantilla clínica global"))
+      .setDisabled(true),
+  );
+  menu.addSeparator();
+  if (host.bedScoped) {
+    menu.addItem((item) =>
+      item
+        .setTitle(tf("Usar la global ({name})", { name: host.globalName }))
+        .setChecked(!host.bedHasTemplate)
+        .onClick(() => host.useGlobal()),
+    );
+  }
+  for (const template of host.templates) {
+    menu.addItem((item) =>
+      item
+        .setTitle(`${template.name}${template.source === "vault" ? tr("(vault)") : ""}`)
+        .setChecked(template.id === host.activeId)
+        .onClick(() => host.choose(template)),
+    );
+  }
+  menu.addSeparator();
+  menu.addItem((item) =>
+    item
+      .setTitle(tr("Administrar plantillas…"))
+      .setIcon("settings")
+      .onClick(() => host.openSettings()),
   );
 }

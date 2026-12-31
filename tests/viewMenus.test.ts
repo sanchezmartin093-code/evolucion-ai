@@ -101,3 +101,44 @@ describe("viewMenus consolidated menu", () => {
     expect(separators.length).toBeGreaterThan(0);
   });
 });
+
+describe("viewMenus template picker", () => {
+  it("lists global + vault templates, checks the active one and routes selection", async () => {
+    const { fillTemplateMenu } = await import("../src/viewMenus");
+    const { menu, items } = fakeMenu();
+    const choose = vi.fn();
+    const useGlobal = vi.fn();
+    const openSettings = vi.fn();
+    fillTemplateMenu(menu as never, {
+      bedScoped: true,
+      activeId: "clinica",
+      bedHasTemplate: true,
+      globalName: "Clínica Médica",
+      templates: [
+        { id: "clinica", name: "Clínica" },
+        { id: "uti", name: "UTI", source: "vault" },
+      ],
+      useGlobal,
+      choose,
+      openSettings,
+    });
+    const titles = items.map((item) => item.title);
+    expect(titles).toEqual([
+      "Plantilla de esta cama",
+      "Usar la global (Clínica Médica)",
+      "Clínica",
+      "UTI(vault)",
+      "Administrar plantillas…",
+    ]);
+    expect(items[0].disabled).toBe(true);
+    expect(items[1].checked).toBe(false);
+    expect(items[2].checked).toBe(true);
+    expect(items[3].checked).toBe(false);
+    (items[1].click as () => void)();
+    expect(useGlobal).toHaveBeenCalledOnce();
+    (items[3].click as () => void)();
+    expect(choose).toHaveBeenCalledWith({ id: "uti", name: "UTI", source: "vault" });
+    (items[4].click as () => void)();
+    expect(openSettings).toHaveBeenCalledOnce();
+  });
+});

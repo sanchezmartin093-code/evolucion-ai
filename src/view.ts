@@ -62,10 +62,11 @@ import {
 } from "./viewModals";
 import { tr, tf } from "./i18n";
 import { ExtrasPanel } from "./extrasPanel";
-import { fillMainMenu, type MainMenuHost } from "./viewMenus";
+import { fillMainMenu, fillTemplateMenu, type MainMenuHost } from "./viewMenus";
 import { LimitsPanel } from "./limitsPanel";
 import {
   buildFeedbackSection,
+  buildMobileBarSection,
   buildOutputSection,
   buildPrevInputSection,
   type ColumnBox,
@@ -583,52 +584,17 @@ export class EvolucionView extends ItemView {
   }
 
   private buildMobileBar(parent: HTMLElement): void {
-    const bar = parent.createDiv({
-      cls: "evolucion-mobile-bar",
-      attr: { role: "toolbar", "aria-label": "Acciones" },
-    });
-    const cargar = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-cargar" });
-    this.barAttachBtn = cargar.createEl("button", {
-      cls: "evolucion-bar-btn",
-      text: tr("Fotos"),
-      attr: { type: "button", title: "Adjuntar fotos de estudios" },
-    });
-    this.barProcessBtn = cargar.createEl("button", {
-      cls: "evolucion-bar-btn mod-cta",
-      text: tr("Procesar"),
-      attr: { type: "button" },
-    });
-    const resultado = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-resultado" });
-    this.barShortenBtn = resultado.createEl("button", {
-      cls: "evolucion-bar-btn",
-      text: tr("Acortar"),
-      attr: { type: "button" },
-    });
-    this.barCopyBtn = resultado.createEl("button", {
-      cls: "evolucion-bar-btn mod-cta",
-      text: tr("Copiar"),
-      attr: { type: "button" },
-    });
-    this.barHandoffBtn = bar.createEl("button", {
-      cls: "evolucion-bar-btn evolucion-bar-handoff",
-      text: tr("Entrega"),
-      attr: {
-        type: "button",
-        title: tr("Abrir la entrega de guardia (resumen de todas las camas)"),
-        "aria-label": tr("Entrega de guardia"),
-      },
-    });
+    const bar = buildMobileBarSection(parent);
+    this.barAttachBtn = bar.barAttachBtn;
+    this.barProcessBtn = bar.barProcessBtn;
+    this.barShortenBtn = bar.barShortenBtn;
+    this.barCopyBtn = bar.barCopyBtn;
+    this.barHandoffBtn = bar.barHandoffBtn;
+    this.stopBtns.push(bar.stopBtn);
+    this.registerDomEvent(bar.stopBtn, "click", () => this.requestStopAll());
     this.registerDomEvent(this.barHandoffBtn, "click", () => {
       void this.plugin.activateHandoffView();
     });
-    const stop = bar.createEl("button", {
-      cls: "evolucion-bar-btn evolucion-stop-btn evolucion-hidden",
-      text: tr("Detener"),
-      attr: { type: "button" },
-    });
-    this.stopBtns.push(stop);
-    this.registerDomEvent(stop, "click", () => this.requestStopAll());
-
     this.registerDomEvent(this.barAttachBtn, "click", () => {
       this.fileInputEl.click();
     });
@@ -697,56 +663,35 @@ export class EvolucionView extends ItemView {
   private openTemplateMenu(event: MouseEvent, bedScoped = false): void {
     const settings = this.plugin.settings;
     const bed = this.activeBed();
-    const activeId = bedScoped
-      ? (bed?.templateId ?? settings.templateId)
-      : settings.templateId;
-    this.showMenu(event, (menu) => {
-      menu.addItem((item) =>
-        item
-          .setTitle(bedScoped ? tr("Plantilla de esta cama") : tr("Plantilla clínica global"))
-          .setDisabled(true),
-      );
-      menu.addSeparator();
-      if (bedScoped) {
-        menu.addItem((item) =>
-          item
-            .setTitle(tf("Usar la global ({name})", { name: this.plugin.templateFor(settings.templateId).name }))
-            .setChecked(!bed?.templateId)
-            .onClick(async () => {
-              if (!bed) return;
-              bed.templateId = undefined;
-              await saveBed(bed);
-              this.updateChecklist();
-              new Notice(tf("Esta cama usa la plantilla global: {name}", { name: this.plugin.templateFor().name }));
-            }),
-        );
-      }
-      for (const template of this.plugin.templates) {
-        menu.addItem((item) =>
-          item
-            .setTitle(`${template.name}${template.source === "vault" ? tr("(vault)") : ""}`)
-            .setChecked(template.id === activeId)
-            .onClick(async () => {
-              if (bedScoped && bed) {
-                bed.templateId = template.id;
-                await saveBed(bed);
-                new Notice(tf("Plantilla de {bed}: {template}", { bed: bed.name, template: template.name }));
-              } else {
-                settings.templateId = template.id;
-                await this.plugin.saveSettings();
-              }
-              this.updateChecklist();
-            }),
-        );
-      }
-      menu.addSeparator();
-      menu.addItem((item) =>
-        item
-          .setTitle(tr("Administrar plantillas…"))
-          .setIcon("settings")
-          .onClick(() => this.plugin.openSettings()),
-      );
-    });
+    const activeId = bedScoped ? (bed?.templateId ?? settings.templateId) : settings.templateId;
+    this.showMenu(event, (menu) =>
+      fillTemplateMenu(menu, {
+        bedScoped,
+        activeId,
+        bedHasTemplate: Boolean(bed?.templateId),
+        globalName: this.plugin.templateFor(settings.templateId).name,
+        templates: this.plugin.templates,
+        useGlobal: async () => {
+          if (!bed) return;
+          bed.templateId = undefined;
+          await saveBed(bed);
+          this.updateChecklist();
+          new Notice(tf("Esta cama usa la plantilla global: {name}", { name: this.plugin.templateFor().name }));
+        },
+        choose: async (template) => {
+          if (bedScoped && bed) {
+            bed.templateId = template.id;
+            await saveBed(bed);
+            new Notice(tf("Plantilla de {bed}: {template}", { bed: bed.name, template: template.name }));
+          } else {
+            settings.templateId = template.id;
+            await this.plugin.saveSettings();
+          }
+          this.updateChecklist();
+        },
+        openSettings: () => this.plugin.openSettings(),
+      }),
+    );
   }
 
   private providerId(): string {

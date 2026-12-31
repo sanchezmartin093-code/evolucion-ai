@@ -103,12 +103,13 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
   - `src/view.ts` — main `ItemView` (beds, tabs, editors, queue, mobile bar, menus).
   - `src/extrasPanel.ts` — **Recorrida** / **Pendientes** panes (per-bed notes, tags, include toggles, stale check); extracted from the main view.
   - `src/bedState.ts` — derived processing state helpers (`markBedProcessed`, `resetBedProcessing`, `isProcessedStale`, `bedProcessingSignature`).
-  - `src/viewMenus.ts` — consolidated **Menú ▾** builder (focus/advanced mode, callbacks via host interface).
+  - `src/viewMenus.ts` — consolidated **Menú ▾** and template picker builder (focus/advanced mode + global/bed template menu, callbacks via host interfaces).
   - `src/limitsPanel.ts` — per-column text-limit editor (advanced mode; inputs, reset, settings sync), extracted from the main view.
-  - `src/viewSections.ts` — DOM builders for the feedback/status block, the **EVOLUCIONES PREVIAS** heading/patient/boxed input section, and the output area (empty state, result columns, review checklist, plain-text block) — `buildFeedbackSection`, `buildPrevInputSection`, `buildOutputSection`.
+  - `src/viewSections.ts` — DOM builders for the feedback/status block, the **EVOLUCIONES PREVIAS** heading/patient/boxed input section, the output area (empty state, result columns, review checklist, plain-text block) and the mobile bottom bar — `buildFeedbackSection`, `buildPrevInputSection`, `buildOutputSection`, `buildMobileBarSection`.
   - `src/handoffTable.ts` — handoff table helpers (columns, content/outdated checks, fallback row, done-pendientes sync); used by the handoff view.
   - `src/handoffLayout.ts` — handoff fullscreen/rotate state machine (browser fullscreen fallback, orientation lock, auto-unrotate on landscape, restore on fullscreen exit), extracted from the handoff view.
   - `src/handoffDom.ts` — handoff DOM builder (`buildHandoffDom`: header, actions, ⋯ menu, font select, status, sticky restore button, table/thead/colgroup/tbody shell) and button/font helpers.
+  - `src/handoffRows.ts` — handoff row renderer (`renderHandoffRows`: per-bed name input, Ir →, 4 editable cells, empty row) and cell auto-resize helper.
   - `src/viewModals.ts` — confirm/image/bed-name/export modals and the remote-host consent modal.
   - `src/draft.ts` — IndexedDB bed drafts, now including per-bed `recorrida` notes and `pendientes` tags (checked/unchecked).
   - `src/mockupShared.ts` — pure helpers shared with the mockup; `npm run build` compiles them to `mockup/shared.js` (so the demo/E2E uses the same recorrida/pendientes/Planes logic as the plugin instead of a copy).
