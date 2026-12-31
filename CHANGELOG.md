@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.5 — 2026-12-31
+
+### Fixed
+- **Review compatibility**: keep `setWarning()` instead of `setDestructive()` so the plugin does not use Obsidian APIs newer than `minAppVersion` 1.11.4.
+
 ## 1.25.4 — 2026-12-31
 
 ### Changed

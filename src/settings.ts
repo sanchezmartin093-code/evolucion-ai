@@ -978,7 +978,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
           if (!armed) {
             armed = true;
             button.setButtonText(tr("¿Reemplazar camas?"));
-            button.setDestructive();
+            button.setWarning();
             armTimer = window.setTimeout(() => {
               armTimer = null;
               disarm();
@@ -999,7 +999,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
       .addButton((button) =>
         button
           .setButtonText(tr("Restaurar"))
-          .setDestructive()
+          .setWarning()
           .onClick(async () => {
             const fresh = mergeSettings(null);
             this.plugin.settings = {
