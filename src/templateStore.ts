@@ -86,9 +86,5 @@ export async function saveTemplateToVault(
 export async function deleteVaultTemplate(app: App, path: string): Promise<void> {
   const file = app.vault.getAbstractFileByPath(normalizePath(path));
   if (!(file instanceof TFile)) return;
-  const manager = app.fileManager as unknown as {
-    trashFile?: (target: TFile) => Promise<void>;
-  };
-  if (manager?.trashFile) await manager.trashFile(file);
-  else await app.vault.delete(file);
+  await app.fileManager.trashFile(file);
 }

@@ -26,18 +26,7 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     // fall through to legacy copy
   }
-  try {
-    const helper = document.createElement("textarea");
-    helper.value = text;
-    helper.setCssStyles({ position: "fixed", opacity: "0" });
-    document.body.appendChild(helper);
-    helper.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(helper);
-    return ok;
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 export async function shareTextNative(text: string, title: string): Promise<boolean> {

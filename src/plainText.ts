@@ -34,7 +34,7 @@ export interface PlainTextHost {
  * copy/share/WhatsApp/mail actions and share-button visibility. Extracted from EvolucionView.
  */
 export class PlainTextController {
-  private editTimer: ReturnType<typeof setTimeout> | null = null;
+  private editTimer: number | null = null;
   private skipSync = false;
 
   constructor(private readonly host: PlainTextHost) {}
@@ -60,8 +60,8 @@ export class PlainTextController {
   }
 
   scheduleSync(): void {
-    if (this.editTimer !== null) clearTimeout(this.editTimer);
-    this.editTimer = setTimeout(() => {
+    if (this.editTimer !== null) window.clearTimeout(this.editTimer);
+    this.editTimer = window.setTimeout(() => {
       this.editTimer = null;
       this.syncToColumns();
     }, 200);
@@ -69,7 +69,7 @@ export class PlainTextController {
 
   cancelScheduledSync(): void {
     if (this.editTimer !== null) {
-      clearTimeout(this.editTimer);
+      window.clearTimeout(this.editTimer);
       this.editTimer = null;
     }
   }

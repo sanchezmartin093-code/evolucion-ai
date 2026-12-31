@@ -1,4 +1,4 @@
-import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
 import type EvolucionPlugin from "./main";
 import type { BedRecord } from "./draft";
 import { listBeds, saveBed } from "./draft";
@@ -186,7 +186,7 @@ export class HandoffView extends ItemView {
     });
     this.registerDomEvent(this.scrollEl, "scroll", () => {
       const active = document.activeElement;
-      const blocked = isEditableElement(active) && this.scrollEl.contains(active as Node);
+      const blocked = Boolean(active) && isEditableElement(active) && this.scrollEl.contains(active);
       const collapsed = this.collapseController.handle(
         this.scrollEl.scrollTop,
         this.scrollEl.scrollHeight,
@@ -806,7 +806,7 @@ export class HandoffView extends ItemView {
       });
       link.addEventListener("click", (event) => {
         event.preventDefault();
-        void this.app.workspace.getLeaf(true).openFile(file as TFile);
+        void this.app.workspace.getLeaf(true).openFile(file);
       });
       new Notice(tf("Entrega guardada: {path}", { path: file.path }), 5000);
     } catch (error) {

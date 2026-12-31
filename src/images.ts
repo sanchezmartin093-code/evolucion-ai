@@ -127,7 +127,7 @@ export async function compressImageFile(
 
     const w = Math.max(1, Math.round(w0 * scale));
     const h = Math.max(1, Math.round(h0 * scale));
-    const canvas = document.createElement("canvas");
+    const canvas = createEl("canvas");
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext("2d");

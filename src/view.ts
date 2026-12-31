@@ -497,11 +497,11 @@ export class EvolucionView extends ItemView {
         const host =
           target instanceof HTMLElement
             ? target
-            : (this.contentEl.closest(".view-content") as HTMLElement | null) ?? this.contentEl;
+            : this.contentEl.closest<HTMLElement>(".view-content") ?? this.contentEl;
         if (!host || !this.shellEl || !host.contains(this.shellEl)) return;
         const active = document.activeElement;
         const blocked =
-          isEditableElement(active) && this.shellEl.contains(active as Node);
+          Boolean(active) && isEditableElement(active) && this.shellEl.contains(active);
         const collapsed = this.topbarCollapse.handle(
           host.scrollTop,
           host.scrollHeight,

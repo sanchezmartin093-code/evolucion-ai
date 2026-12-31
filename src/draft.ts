@@ -154,15 +154,15 @@ function openDb(): Promise<IDBDatabase | null> {
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(request.error ?? new Error(tr("El almacenamiento local (IndexedDB) no está disponible en este dispositivo.")));
   });
 }
 
 function transactionDone(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+    tx.onerror = () => reject(tx.error ?? new Error(tr("El almacenamiento local (IndexedDB) no está disponible en este dispositivo.")));
+    tx.onabort = () => reject(tx.error ?? new Error(tr("El almacenamiento local (IndexedDB) no está disponible en este dispositivo.")));
   });
 }
 
@@ -404,9 +404,8 @@ export function parseBackupJson(text: string): BackupPayload {
     if (!item || typeof item !== "object") continue;
     const bed = item as Record<string, unknown>;
     if (typeof bed.id !== "string" || typeof bed.name !== "string") continue;
-    const columns = (bed.columns && typeof bed.columns === "object"
-      ? (bed.columns as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
+    const columns: Record<string, unknown> =
+      bed.columns && typeof bed.columns === "object" ? (bed.columns as Record<string, unknown>) : {};
     const record: BedRecord = {
       id: bed.id,
       name: bed.name,
@@ -449,9 +448,10 @@ export function parseBackupJson(text: string): BackupPayload {
       for (const item of bed.history as unknown[]) {
         if (!item || typeof item !== "object") continue;
         const version = item as Record<string, unknown>;
-        const cols = (version.columns && typeof version.columns === "object"
-          ? (version.columns as Record<string, unknown>)
-          : {}) as Record<string, unknown>;
+        const cols: Record<string, unknown> =
+          version.columns && typeof version.columns === "object"
+            ? (version.columns as Record<string, unknown>)
+            : {};
         const origin: HistoryOrigin =
           version.origin === "ia" ||
           version.origin === "manual" ||

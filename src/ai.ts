@@ -151,12 +151,12 @@ function withTimeout<T>(
   timeoutMs: number,
   onTimeout: () => Error,
 ): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: number | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(onTimeout()), timeoutMs);
+    timer = window.setTimeout(() => reject(onTimeout()), timeoutMs);
   });
   return Promise.race([promise, timeout]).finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
+    if (timer !== undefined) window.clearTimeout(timer);
   });
 }
 
@@ -669,7 +669,8 @@ export interface OllamaShowInfo {
 export function parseOllamaShow(data: unknown): OllamaShowInfo {
   const record = (data ?? {}) as Record<string, unknown>;
   const info = (record.model_info ?? {}) as Record<string, unknown>;
-  const arch = typeof info["general.architecture"] === "string" ? (info["general.architecture"] as string) : "";
+  const archValue = info["general.architecture"];
+  const arch = typeof archValue === "string" ? archValue : "";
   let contextWindow =
     (arch ? toNumber(info[`${arch}.context_length`]) : undefined) ??
     toNumber(info["context_length"]) ??
@@ -773,10 +774,7 @@ export async function fetchQuota(cfg: {
       }),
     );
   }
-  const data = ((res.data as { data?: Record<string, unknown> })?.data ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const data = (res.data as { data?: Record<string, unknown> } | undefined)?.data ?? {};
   const limit = toNumber(data.limit);
   const used = toNumber(data.usage);
   const remaining = toNumber(data.limit_remaining);

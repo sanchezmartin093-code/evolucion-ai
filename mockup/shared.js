@@ -468,12 +468,15 @@ ${cleanBlock}` : cleanBlock;
     return token.replace(/[.,]/g, "");
   }
   function stripDates(text) {
-    return text.replace(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/g, (whole, d, m, y) => {
-      const day = Number.parseInt(d, 10);
-      const month = Number.parseInt(m, 10);
-      const year = y ? Number.parseInt(y, 10) : void 0;
-      return validYmd(day, month, year) ? " " : whole;
-    });
+    return text.replace(
+      /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/g,
+      (whole, d, m, y) => {
+        const day = Number.parseInt(d, 10);
+        const month = Number.parseInt(m, 10);
+        const year = y ? Number.parseInt(y, 10) : void 0;
+        return validYmd(day, month, year) ? " " : whole;
+      }
+    );
   }
   function extractNumbers(text) {
     const cleaned = stripDates(text);

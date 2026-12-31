@@ -503,7 +503,6 @@ export class EvolucionSettingTab extends PluginSettingTab {
         slider
           .setLimits(0, 1, 0.1)
           .setValue(settings.temperature)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             settings.temperature = value;
             await this.plugin.saveSettings();
@@ -979,7 +978,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
           if (!armed) {
             armed = true;
             button.setButtonText(tr("¿Reemplazar camas?"));
-            button.setWarning();
+            button.setDestructive();
             armTimer = window.setTimeout(() => {
               armTimer = null;
               disarm();
@@ -1000,7 +999,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
       .addButton((button) =>
         button
           .setButtonText(tr("Restaurar"))
-          .setWarning()
+          .setDestructive()
           .onClick(async () => {
             const fresh = mergeSettings(null);
             this.plugin.settings = {

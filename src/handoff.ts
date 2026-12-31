@@ -533,7 +533,14 @@ function escapeXml(value: string): string {
 }
 
 function sanitizeXmlText(value: string): string {
-  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/\t/g, "  ");
+  let out = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (code === 9) out += "  ";
+    else if (code < 32 && code !== 10 && code !== 13) continue;
+    else out += ch;
+  }
+  return out;
 }
 
 function estimateWordHeightMm(rows: HandoffRowText[], fontSize: number): number {

@@ -45,13 +45,13 @@ body.is-phone .evolucion-root,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .evolucion-root *,
-  .evolucion-root *::before,
-  .evolucion-root *::after {
-    transition-duration: 0.001ms !important;
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
+  body .evolucion-root *,
+  body .evolucion-root *::before,
+  body .evolucion-root *::after {
+    transition-duration: 0.001ms;
+    animation-duration: 0.001ms;
+    animation-iteration-count: 1;
+    scroll-behavior: auto;
   }
 }
 
@@ -73,7 +73,7 @@ body.is-phone .evolucion-root,
 }
 
 .evolucion-shell:not(.is-advanced) .evolucion-advanced-only {
-  display: none !important;
+  display: none;
 }
 
 .evolucion-feedback {
@@ -166,8 +166,9 @@ body.is-phone .evolucion-root,
   box-shadow: none;
 }
 
-.evolucion-hidden {
-  display: none !important;
+.evolucion-root .evolucion-hidden,
+.evolucion-handoff-root .evolucion-hidden {
+  display: none;
 }
 
 .evolucion-visually-hidden {
@@ -1607,9 +1608,7 @@ body.is-phone .evolucion-root,
 .modal.evolucion-plain-modal {
   width: 100vw;
   max-width: 100vw;
-  height: 100vh;
   height: 100dvh;
-  max-height: 100vh;
   max-height: 100dvh;
   margin: 0;
   padding: 0;
@@ -1907,7 +1906,6 @@ body.is-phone .evolucion-root,
     flex: 0 0 auto;
     min-width: 44px;
     height: 44px;
-    box-shadow: inset 0 0 0 1px transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2626,8 +2624,8 @@ body.is-phone .evolucion-root,
   display: contents;
 }
 
-.evolucion-handoff-morebtn {
-  display: none !important;
+.evolucion-handoff-actions .evolucion-handoff-morebtn {
+  display: none;
 }
 
 .evolucion-handoff-actions > .evolucion-handoff-filter { order: 0; }
@@ -2990,8 +2988,8 @@ body.is-phone .evolucion-root,
   opacity: 0.55;
 }
 
-.evolucion-handoff-hidden {
-  display: none !important;
+.evolucion-handoff-root .evolucion-handoff-hidden {
+  display: none;
 }
 
 .evolucion-handoff-empty {
@@ -3248,11 +3246,11 @@ body.is-phone .evolucion-root,
     display: flex;
   }
 
-  .evolucion-handoff-morebtn {
-    display: inline-flex !important;
+  .evolucion-handoff-actions .evolucion-handoff-morebtn {
+    display: inline-flex;
     min-width: 44px;
     height: 44px;
-    font-size: 18px !important;
+    font-size: 18px;
     line-height: 1;
   }
 

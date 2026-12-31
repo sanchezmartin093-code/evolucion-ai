@@ -605,7 +605,7 @@ export function getUiLanguage(): UiLanguage {
 
 /** Resolves the interface language from the setting and Obsidian's detected locale. */
 export function resolveUiLanguage(
-  setting: LanguageSetting | string | undefined | null,
+  setting: string | undefined | null,
   detected?: string | null,
 ): UiLanguage {
   if (setting === "es" || setting === "en") return setting;

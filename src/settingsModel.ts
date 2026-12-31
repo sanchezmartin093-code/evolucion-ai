@@ -176,7 +176,8 @@ function sanitizeRateLimits(input: unknown): StoredRateLimits | null {
     "limitRequests",
     "remainingRequests",
   ] as const) {
-    if (typeof limits[key] === "number") out[key] = limits[key] as number;
+    const value = limits[key];
+    if (typeof value === "number") out[key] = value;
   }
   if (typeof limits.resetTokens === "string") out.resetTokens = limits.resetTokens;
   if (typeof limits.resetRequests === "string") out.resetRequests = limits.resetRequests;
@@ -297,7 +298,7 @@ export function settingsForStorage(settings: EvolucionSettings): Record<string, 
   const copy = { ...settings } as Partial<EvolucionSettings>;
   delete copy.apiKey;
   delete copy.providerKeys;
-  return copy as Record<string, unknown>;
+  return { ...copy };
 }
 
 /** Key stored for a provider; falls back to the legacy single apiKey for the active provider. */

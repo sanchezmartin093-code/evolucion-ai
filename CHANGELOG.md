@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.25.4 — 2026-12-31
+
+### Changed
+- **Review warnings cleanup**: use `window.setTimeout/clearTimeout`, reject IndexedDB promises with `Error`, type regex callback args, remove unnecessary assertions/casts, use `setCssStyles`/`setCssProps` everywhere, use `FileManager.trashFile`, `setDestructive`, Obsidian `createEl` and global `createEl` helpers; sanitize XML control chars without a control-char regex.
+- **CSS cleanup**: removed duplicate properties and `!important` overrides; reduced lint warnings.
+- **Docs**: README/README.es updated for the current UI (no mobile bottom bar, single-row toolbar, PACIENTE field, gallery button, review mode, history, onboarding, cost estimate, shortcuts).
+
 ## 1.25.3 — 2026-12-31
 
 ### Fixed
