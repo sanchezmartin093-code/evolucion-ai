@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.0 — 2026-12-31
+
+### Changed
+- **Limits editor extracted**: moved the per-column text-limit UI (inputs, unit select, restore defaults, open/scroll, settings sync) from `EvolucionView` into `src/limitsPanel.ts` (`LimitsPanel` + `LimitsPanelHost`). `view.ts` is now ~2.340 lines (from ~2.750 in 1.13); DOM ids/classes and behavior are unchanged (E2E limits test still passes).
+- Docs updated (README source layout, DEVELOPMENT view modules); versions bumped to 1.16.0.
+
 ## 1.15.0 — 2026-12-31
 
 ### Added

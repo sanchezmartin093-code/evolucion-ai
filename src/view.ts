@@ -3,7 +3,6 @@ import type EvolucionPlugin from "./main";
 import type { ColumnKey, ColumnSpec, Columns } from "./core";
 import {
   COLUMN_KEYS,
-  DEFAULT_COLUMNS,
   OutputError,
   bedChipLabel,
   bedStatus,
@@ -65,6 +64,7 @@ import {
 import { tr, tf } from "./i18n";
 import { ExtrasPanel } from "./extrasPanel";
 import { fillMainMenu, type MainMenuHost } from "./viewMenus";
+import { LimitsPanel } from "./limitsPanel";
 import {
   isProcessedStale,
   markBedProcessed,
@@ -94,14 +94,9 @@ export class EvolucionView extends ItemView {
   private processBtn!: HTMLButtonElement;
   private shortenBtn!: HTMLButtonElement;
   private attachBtn!: HTMLButtonElement;
-  private limitsToggleBtn!: HTMLButtonElement;
-  private limitsPanel!: HTMLElement;
   private fileInputEl!: HTMLInputElement;
   private thumbsEl!: HTMLElement;
-  private limitRows = new Map<
-    ColumnKey,
-    { labelEl: HTMLElement; limitEl: HTMLInputElement; unitEl: HTMLSelectElement }
-  >();
+  private limitsPanel!: LimitsPanel;
   private statusEl!: HTMLElement;
   private savedEl!: HTMLElement;
   private plainTextEl!: HTMLTextAreaElement;
@@ -340,11 +335,11 @@ export class EvolucionView extends ItemView {
       "title",
       tr("Abrir la entrega de guardia (resumen de todas las camas)"),
     );
-    this.limitsToggleBtn = toolbar.createEl("button", {
+    const limitsToggleBtn = toolbar.createEl("button", {
       text: tr("Límites de texto"),
       cls: "evolucion-advanced-only",
     });
-    this.limitsToggleBtn.setAttribute("aria-expanded", "false");
+    limitsToggleBtn.setAttribute("aria-expanded", "false");
 
     this.fileInputEl = toolbar.createEl("input", {
       cls: "evolucion-visually-hidden",
@@ -352,7 +347,17 @@ export class EvolucionView extends ItemView {
     });
     this.fileInputEl.multiple = true;
 
-    this.buildLimitsPanel(inputWrap);
+    this.limitsPanel = new LimitsPanel(
+      {
+        columns: () => this.plugin.settings.columns,
+        specFor: (key) => this.spec(key),
+        updateCounter: (key) => this.updateCounter(key),
+        saveSettings: () => this.plugin.saveSettings(),
+        notify: (message) => new Notice(message, 4000),
+      },
+      inputWrap,
+      limitsToggleBtn,
+    );
 
     this.thumbsEl = inputWrap.createDiv({ cls: "evolucion-thumbs" });
     this.tokenChipEl = inputWrap.createDiv({ cls: "evolucion-token-chip" });
@@ -1005,8 +1010,7 @@ export class EvolucionView extends ItemView {
 
   private openLimitsFromMenu(): void {
     this.setStage("cargar");
-    this.setLimitsOpen(true);
-    this.limitsPanel?.scrollIntoView({ block: "nearest" });
+    this.limitsPanel.openAndScroll();
   }
 
   /* ---------- Etapas y pestañas (móvil) ---------- */
@@ -1583,112 +1587,11 @@ export class EvolucionView extends ItemView {
       const box = this.boxes.get(spec.key);
       if (!box) continue;
       box.titleEl.setText(spec.title);
-      const controls = this.limitRows.get(spec.key);
-      if (controls) {
-        controls.labelEl.setText(spec.title);
-        if (document.activeElement !== controls.limitEl) {
-          controls.limitEl.value = String(spec.limit);
-        }
-        if (document.activeElement !== controls.unitEl) {
-          controls.unitEl.value = spec.unit;
-        }
-      }
       this.updateCounter(spec.key);
     }
+    this.limitsPanel?.syncFromSettings();
     this.renderBedTabs();
     this.updateChecklist();
-  }
-
-  private setLimitsOpen(open: boolean): void {
-    this.limitsPanel.classList.toggle("is-open", open);
-    this.limitsToggleBtn.classList.toggle("is-active", open);
-    this.limitsToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
-  }
-
-  private buildLimitsPanel(container: HTMLElement): void {
-    this.limitRows.clear();
-    this.limitsPanel = container.createDiv({ cls: "evolucion-limits" });
-    const head = this.limitsPanel.createDiv({ cls: "evolucion-limits-head" });
-    head.createDiv({
-      cls: "evolucion-limits-title",
-      text: tr("LÍMITES DE TEXTO POR COLUMNA"),
-    });
-    const resetBtn = head.createEl("button", {
-      cls: "evolucion-limits-reset",
-      text: tr("Restaurar"),
-      attr: { type: "button" },
-    });
-    const grid = this.limitsPanel.createDiv({ cls: "evolucion-limits-grid" });
-
-    for (const column of this.plugin.settings.columns) {
-      const key = column.key;
-      const row = grid.createDiv({ cls: "evolucion-limit-row" });
-      const labelEl = row.createEl("span", {
-        cls: "evolucion-limit-name",
-        text: column.title,
-      });
-      const limitEl = row.createEl("input", {
-        cls: "evolucion-limit-input",
-        attr: {
-          type: "number",
-          min: "0",
-          step: "1",
-          "aria-label": tf("Límite de {title}", { title: column.title }),
-        },
-      });
-      limitEl.value = String(column.limit);
-      const unitEl = row.createEl("select", {
-        cls: "evolucion-limit-unit",
-        attr: { "aria-label": tf("Unidad del límite de {title}", { title: column.title }) },
-      });
-      unitEl.createEl("option", { text: tr("caracteres"), attr: { value: "chars" } });
-      unitEl.createEl("option", { text: tr("palabras"), attr: { value: "words" } });
-      unitEl.value = column.unit;
-      this.limitRows.set(key, { labelEl, limitEl, unitEl });
-
-      const applyLimit = async (): Promise<void> => {
-        const target = this.spec(key);
-        const parsed = Number.parseInt(limitEl.value, 10);
-        target.limit = Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
-        target.unit = unitEl.value === "words" ? "words" : "chars";
-        this.updateCounter(key);
-        await this.plugin.saveSettings();
-      };
-      this.registerDomEvent(limitEl, "input", () => {
-        void applyLimit();
-      });
-      this.registerDomEvent(unitEl, "change", () => {
-        void applyLimit();
-      });
-    }
-
-    this.limitsPanel.createDiv({
-      cls: "evolucion-limits-hint",
-      text: tr("0 = sin límite. Se aplica al instante; si una columna queda por encima, usá Acortar."),
-    });
-
-    this.registerDomEvent(this.limitsToggleBtn, "click", () => {
-      this.setLimitsOpen(!this.limitsPanel.classList.contains("is-open"));
-    });
-
-    this.registerDomEvent(resetBtn, "click", () => {
-      void (async () => {
-        for (const column of this.plugin.settings.columns) {
-          const fallback = DEFAULT_COLUMNS.find((item) => item.key === column.key);
-          if (!fallback) continue;
-          column.limit = fallback.limit;
-          column.unit = fallback.unit;
-          const controls = this.limitRows.get(column.key);
-          if (controls) {
-            controls.limitEl.value = String(fallback.limit);
-            controls.unitEl.value = fallback.unit;
-          }
-          this.updateCounter(column.key);
-        }
-        await this.plugin.saveSettings();
-        new Notice(tr("Límites restaurados: 500 / 2.500 / 1.000 caracteres."), 4000);
-      })();
-    });
   }
 
   private spec(key: ColumnKey): ColumnSpec {
