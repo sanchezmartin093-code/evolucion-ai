@@ -4,6 +4,7 @@ import { tr } from "./i18n";
 import { whatsappIconSvg } from "./uiUtils";
 
 export interface FeedbackSectionRefs {
+  feedbackEl: HTMLElement;
   statusEl: HTMLElement;
   saveChipEl: HTMLElement;
   progressEl: HTMLElement;
@@ -66,6 +67,7 @@ export function buildFeedbackSection(shell: HTMLElement): FeedbackSectionRefs {
   rawDetailsEl.createEl("summary", { text: "Respuesta original del modelo" });
   const rawPreEl = rawDetailsEl.createEl("pre", { cls: "evolucion-raw-pre" });
   return {
+    feedbackEl: feedback,
     statusEl,
     saveChipEl,
     progressEl,

@@ -144,7 +144,7 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     await expect(page.locator("#mobileBar")).toHaveCount(0);
     await expect(page.locator(".evolucion-nav")).toBeHidden();
     await expect(page.locator(".evolucion-col .evolucion-copy").first()).toBeVisible();
-    await expect(page.locator("#topbar")).toHaveCSS("display", "contents");
+    await expect(page.locator("#topbar")).toHaveCSS("display", "flex");
     const cols = await page.locator(".evolucion-col").evaluateAll((els) =>
       els.map((el) => el.getBoundingClientRect().top),
     );

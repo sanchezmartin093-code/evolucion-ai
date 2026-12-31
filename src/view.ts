@@ -100,6 +100,7 @@ export class EvolucionView extends ItemView {
   private fileInputEl!: HTMLInputElement;
   private thumbsEl!: HTMLElement;
   private limitsPanel!: LimitsPanel;
+  private feedbackEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private saveChipEl!: HTMLElement;
   private savedEl!: HTMLElement;
@@ -238,8 +239,19 @@ export class EvolucionView extends ItemView {
       this.registerDomEvent(btn, "click", () => this.onNavClick(id));
     }
     const feedback = buildFeedbackSection(shell);
+    this.feedbackEl = feedback.feedbackEl;
     this.statusEl = feedback.statusEl;
     this.saveChipEl = feedback.saveChipEl;
+    const feedbackObserver = new MutationObserver(() => this.updateFeedbackBox());
+    feedbackObserver.observe(this.feedbackEl, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    this.register(() => feedbackObserver.disconnect());
+    this.updateFeedbackBox();
     this.progressEl = feedback.progressEl;
     this.progressBarEl = feedback.progressBarEl;
     this.stopBtns.push(feedback.stopInline);
@@ -1536,6 +1548,16 @@ export class EvolucionView extends ItemView {
         8000,
       );
     }
+  }
+
+  private updateFeedbackBox(): void {
+    if (!this.feedbackEl) return;
+    const hasContent = Array.from(this.feedbackEl.children).some((child) => {
+      if (child.classList.contains("evolucion-hidden")) return false;
+      if (child.classList.contains("evolucion-progress")) return true;
+      return Boolean(child.textContent?.trim()) || Boolean(child.querySelector("a, button, ul, pre"));
+    });
+    this.feedbackEl.classList.toggle("has-content", hasContent);
   }
 
   private showSavedChip(): void {
