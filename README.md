@@ -102,6 +102,8 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
   - `src/main.ts` — plugin lifecycle, commands, settings, SecretStorage (keys/migration), language application, chat wiring.
   - `src/view.ts` — main `ItemView` (beds, tabs, editors, queue, mobile bar, menus).
   - `src/extrasPanel.ts` — **Recorrida** / **Pendientes** panes (per-bed notes, tags, include toggles, stale check); extracted from the main view.
+  - `src/bedState.ts` — derived processing state helpers (`markBedProcessed`, `resetBedProcessing`, `isProcessedStale`, `bedProcessingSignature`).
+  - `src/viewMenus.ts` — consolidated **Menú ▾** builder (focus/advanced mode, callbacks via host interface).
   - `src/handoffTable.ts` — handoff table helpers (columns, content/outdated checks, fallback row, done-pendientes sync); used by the handoff view.
   - `src/viewModals.ts` — confirm/image/bed-name/export modals and the remote-host consent modal.
   - `src/draft.ts` — IndexedDB bed drafts, now including per-bed `recorrida` notes and `pendientes` tags (checked/unchecked).
@@ -113,7 +115,7 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
   - `src/i18n.ts` — Spanish/English UI dictionary and `tr`/`tf` helpers.
   - `src/ai.ts` — OpenAI-compatible client, Gemini/OpenRouter catalogs, endpoint validation.
   - `src/core.ts`, `templates.ts`, `templateStore.ts`, `prompt.ts`, `pipeline.ts`, `guardians.ts`, `draft.ts`, `images.ts`, `notes.ts`, `handoff.ts`, `docx.ts`, `examples.ts`, `uiUtils.ts`.
-- Tests: `tests/*.test.ts` (Vitest, including `pluginLifecycle.test.ts` — plugin `onload`/commands/views/SecretStorage migration against the Obsidian API contract — and pure tests for `extrasPanel`/`handoffTable`) and `e2e/*.spec.ts` + fixtures (Playwright: desktop 1440×900, mobile Pixel 9 360×732; includes English UI check via `?lang=en`). Manual real-app checklist: [docs/OBSIDIAN-SMOKE.md](docs/OBSIDIAN-SMOKE.md).
+- Tests: `tests/*.test.ts` (Vitest, including `pluginLifecycle.test.ts` — plugin `onload`/commands/views/SecretStorage migration against the Obsidian API contract — and pure tests for `extrasPanel`/`handoffTable`) and `e2e/*.spec.ts` + fixtures (Playwright: desktop 1440×900, mobile Pixel 9 360×732; includes English UI check via `?lang=en`). Real Obsidian smoke (optional, needs Obsidian installed): `npm run build && npm run smoke:obsidian` launches an isolated Obsidian instance (own `--user-data-dir` + temporary synthetic vault), loads the built plugin, checks commands/views/DOM over CDP and cleans up. Manual real-app checklist: [docs/OBSIDIAN-SMOKE.md](docs/OBSIDIAN-SMOKE.md).
 - See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR; never use real patient data in tests, screenshots, or issues.
 - Release: update `manifest.json`, `package.json`, `package-lock.json`, `versions.json`, README, `CHANGELOG.md`; build; commit; tag `x.y.z` (matches manifest); push tag. The release workflow validates the tag, runs unit tests and build, creates artifact attestations, and creates a draft GitHub release with `main.js`, `manifest.json`, `styles.css`.
 

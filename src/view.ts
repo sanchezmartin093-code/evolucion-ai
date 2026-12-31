@@ -8,7 +8,6 @@ import {
   bedChipLabel,
   bedStatus,
   buildAllBedsText,
-  buildEvoExtrasBlock,
   buildNextDayInput,
   checkCompleteness,
   countUnits,
@@ -16,7 +15,6 @@ import {
   isBedPending,
   limitStatus,
   parsePlainText,
-  processingSignature,
   providerIdFor,
   shortPatientName,
   whatsAppDashes,
@@ -65,7 +63,13 @@ import {
   ImagePreviewModal,
 } from "./viewModals";
 import { tr, tf } from "./i18n";
-import { ExtrasPanel, isExtrasStale } from "./extrasPanel";
+import { ExtrasPanel } from "./extrasPanel";
+import { fillMainMenu, type MainMenuHost } from "./viewMenus";
+import {
+  isProcessedStale,
+  markBedProcessed,
+  resetBedProcessing,
+} from "./bedState";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
@@ -835,126 +839,27 @@ export class EvolucionView extends ItemView {
 
   private openMainMenu(event: MouseEvent): void {
     const bed = this.activeBed();
-    const index = this.beds.findIndex((item) => item.id === bed?.id);
-    const advanced = this.advancedMode;
-    this.showMenu(event, (menu) => {
-      menu.addItem((item) =>
-        item
-          .setTitle(tr("Procesar pendientes"))
-          .setIcon("play")
-          .setDisabled(this.busy)
-          .onClick(() => {
-            void this.processAll("pending");
-          }),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle(tr("Nuevo día"))
-          .setIcon("sunrise")
-          .setDisabled(this.busy)
-          .onClick(() => this.startNewDay()),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle(tr("Renombrar cama"))
-          .setIcon("pencil")
-          .setDisabled(this.busy)
-          .onClick(() => this.openRenameBed()),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle(tr("Cargar ejemplo (datos ficticios)"))
-          .setIcon("flask-conical")
-          .setDisabled(this.busy)
-          .onClick(() => {
-            void this.loadExample();
-          }),
-      );
-      if (advanced) {
-        menu.addSeparator();
-        menu.addItem((item) =>
-          item
-            .setTitle(tr("Plantilla de esta cama…"))
-            .setIcon("layout-template")
-            .onClick((evt) => this.openTemplateMenu(evt as MouseEvent, true)),
-        );
-        menu.addItem((item) =>
-          item
-            .setTitle("Mover a la izquierda")
-            .setIcon("arrow-left")
-            .setDisabled(this.busy || index <= 0)
-            .onClick(() => this.moveBed(-1)),
-        );
-        menu.addItem((item) =>
-          item
-            .setTitle("Mover a la derecha")
-            .setIcon("arrow-right")
-            .setDisabled(this.busy || index < 0 || index >= this.beds.length - 1)
-            .onClick(() => this.moveBed(1)),
-        );
-        menu.addSeparator();
-        menu.addItem((item) =>
-          item
-            .setTitle(tr("Procesar todas de nuevo"))
-            .setIcon("refresh-cw")
-            .setDisabled(this.busy)
-            .onClick(() => {
-              void this.processAll("all");
-            }),
-        );
-        menu.addItem((item) =>
-          item
-            .setTitle(tr("Exportar todo"))
-            .setIcon("file-output")
-            .setDisabled(this.busy)
-            .onClick(() => {
-              void this.openExportAll();
-            }),
-        );
-        menu.addItem((item) =>
-          item
-            .setTitle(tr("Límites de texto"))
-            .setIcon("sliders-horizontal")
-            .onClick(() => this.openLimitsFromMenu()),
-        );
-        menu.addSeparator();
-        menu.addItem((item) =>
-          item
-            .setTitle(tr("Limpiar cama"))
-            .setIcon("eraser")
-            .setDisabled(this.busy)
-            .onClick(() => this.requestClearBed()),
-        );
-        menu.addItem((item) =>
-          item
-            .setTitle(tr("Borrar cama"))
-            .setIcon("trash")
-            .setDisabled(this.busy)
-            .onClick(() => this.requestDeleteBed()),
-        );
-      }
-      menu.addSeparator();
-      if (this.needsKey()) {
-        menu.addItem((item) =>
-          item
-            .setTitle(tr("Configurar API key"))
-            .setIcon("key")
-            .onClick(() => this.plugin.openSettings()),
-        );
-      }
-      menu.addItem((item) =>
-        item
-          .setTitle(tr("Ajustes del plugin (modelo y plantilla)"))
-          .setIcon("settings")
-          .onClick(() => this.plugin.openSettings()),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle(advanced ? tr("Modo avanzado (activo)") : tr("Modo avanzado"))
-          .setChecked(advanced)
-          .onClick(() => this.toggleAdvancedMode()),
-      );
-    });
+    const host: MainMenuHost = {
+      busy: this.busy,
+      advanced: this.advancedMode,
+      bedIndex: this.beds.findIndex((item) => item.id === bed?.id),
+      bedCount: this.beds.length,
+      needsKey: this.needsKey(),
+      processPending: () => void this.processAll("pending"),
+      startNewDay: () => this.startNewDay(),
+      openRenameBed: () => this.openRenameBed(),
+      loadExample: () => void this.loadExample(),
+      openTemplateMenu: (evt, bedScoped) => this.openTemplateMenu(evt, bedScoped),
+      moveBed: (delta) => this.moveBed(delta),
+      processAllAgain: () => void this.processAll("all"),
+      openExportAll: () => void this.openExportAll(),
+      openLimitsFromMenu: () => this.openLimitsFromMenu(),
+      requestClearBed: () => this.requestClearBed(),
+      requestDeleteBed: () => this.requestDeleteBed(),
+      openSettings: () => this.plugin.openSettings(),
+      toggleAdvancedMode: () => this.toggleAdvancedMode(),
+    };
+    this.showMenu(event, (menu) => fillMainMenu(menu, host));
   }
 
   private openTemplateMenu(event: MouseEvent, bedScoped = false): void {
@@ -1303,8 +1208,7 @@ export class EvolucionView extends ItemView {
         (key) => (bed.columns[key] ?? "").trim().length > 0,
       );
       if (hasColumns && !bed.processedSig) {
-        bed.processedSig = processingSignature(bed.input, bed.patient, images, buildEvoExtrasBlock(bed));
-        bed.processedExtras = buildEvoExtrasBlock(bed);
+        markBedProcessed(bed, images);
         await saveBed(bed);
       }
       if (isBedPending(bed, images)) this.pendingIds.add(bed.id);
@@ -1485,7 +1389,7 @@ export class EvolucionView extends ItemView {
     bed.pendientes = [];
     bed.includeRecorrida = true;
     bed.includePendientes = true;
-    bed.processedExtras = undefined;
+    resetBedProcessing(bed);
     this.images = [];
     this.bedsWithImages.delete(bed.id);
     this.pendingIds.delete(bed.id);
@@ -1548,8 +1452,7 @@ export class EvolucionView extends ItemView {
     this.setStatus("");
     this.showRaw(null);
     bed.note = undefined;
-    bed.processedSig = undefined;
-    bed.processedExtras = undefined;
+    resetBedProcessing(bed);
     this.readDomIntoBed(bed);
     void saveBed(bed);
     this.updateActiveChipLabel();
@@ -1640,7 +1543,7 @@ export class EvolucionView extends ItemView {
     const bed = this.activeBed();
     const columns = this.currentColumns();
     const hasColumns = COLUMN_KEYS.some((key) => (columns[key] ?? "").trim().length > 0);
-    const stale = isExtrasStale(bed, hasColumns);
+    const stale = isProcessedStale(bed, hasColumns);
     this.staleBannerEl.classList.toggle("evolucion-hidden", !stale);
     this.staleBannerEl.setAttribute("aria-hidden", stale ? "false" : "true");
   }
@@ -2308,7 +2211,6 @@ export class EvolucionView extends ItemView {
       const template = this.activeTemplate();
       const activeBefore = this.activeBed();
       const extras = activeBefore;
-      const extrasBlock = buildEvoExtrasBlock(extras);
       const result = await this.plugin.runPipeline(
         text,
         this.images,
@@ -2322,8 +2224,7 @@ export class EvolucionView extends ItemView {
       const bed = this.activeBed();
       if (bed) {
         this.rememberNote(bed, result);
-        bed.processedSig = processingSignature(bed.input, bed.patient, this.images, extrasBlock);
-        bed.processedExtras = extrasBlock;
+        markBedProcessed(bed, this.images);
         this.pendingIds.delete(bed.id);
         this.updateStaleBanner();
         void saveBed(bed);
@@ -2404,7 +2305,6 @@ export class EvolucionView extends ItemView {
         this.setStatus(tf("Procesando {bed} ({i}/{total})…", { bed: bedChipLabel(bed), i: index, total: targets.length }));
         try {
           const extras = bed;
-          const extrasBlock = buildEvoExtrasBlock(extras);
           const result = await this.plugin.runPipeline(
             bed.input,
             images,
@@ -2415,8 +2315,7 @@ export class EvolucionView extends ItemView {
           );
           bed.columns = { ...result.columns };
           bed.updatedAt = Date.now();
-          bed.processedSig = processingSignature(bed.input, bed.patient, images, extrasBlock);
-          bed.processedExtras = extrasBlock;
+          markBedProcessed(bed, images);
           this.rememberNote(bed, result);
           this.pendingIds.delete(bed.id);
           await saveBed(bed);

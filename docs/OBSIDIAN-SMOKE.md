@@ -1,5 +1,16 @@
 # Obsidian smoke checklist (real app)
 
+## Automated (local, real Obsidian binary)
+
+```bash
+npm run build
+npm run smoke:obsidian   # optional: OBSIDIAN_BIN=/path/to/Obsidian OBSIDIAN_SMOKE_PORT=9233
+```
+
+`scripts/obsidian-smoke.mjs` launches an **isolated** Obsidian instance (own temporary `--user-data-dir` and synthetic vault; your real vault is untouched), copies the built plugin, enables it, connects over CDP with Playwright and verifies: plugin loaded and manifest version, commands (`open`, `open-handoff`, `process-clipboard`), settings tab, opening the main view, previous-evolutions box + Pegar/Copiar/Cargar ejemplo, three result columns, seven nav tabs, Recorrida/Pendientes panes and the local stale banner. It exits non-zero on any mismatch and cleans up the temp profile. CI has no Obsidian binary, so run it locally before releases touching wiring/DOM/storage.
+
+## Manual checklist
+
 The automated suite runs pure logic (Vitest), the mockup with real `styles.css` fixtures (Playwright) and a **plugin lifecycle smoke test** against the Obsidian API contract (`tests/pluginLifecycle.test.ts` with `tests/stubs/obsidian.ts`): `onload` registers both views, the three commands, ribbon icons and settings tab; settings load and legacy API-key migration to SecretStorage never persist keys in `data.json`. It does not launch the Obsidian binary in CI.
 
 Run this short manual checklist in a real vault before a release when touching plugin wiring, storage, credentials or settings UI (use fictional data only):

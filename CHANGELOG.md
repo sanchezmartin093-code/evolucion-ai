@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.15.0 — 2026-12-31
+
+### Added
+- **Real Obsidian smoke script** (`scripts/obsidian-smoke.mjs`, `npm run smoke:obsidian`): launches an isolated Obsidian instance (temporary `--user-data-dir` + synthetic vault, real vault untouched), copies the built plugin, enables it, connects over CDP with Playwright and verifies plugin load/version, registered commands, settings tab, opening the main view, previous-evolutions box + Paste/Copy/Load example buttons, 3 result columns, 7 nav tabs, Recorrida/Pendientes panes and the stale banner; cleans up the profile/vault and exits non-zero on failure. Verified locally against real Obsidian 1.14.0 (result: all checks OK). CI has no Obsidian binary, so this stays an optional local release gate.
+
+### Changed
+- **More view decomposition / centralized state**: added `src/bedState.ts` (`markBedProcessed`, `resetBedProcessing`, `isProcessedStale`, `bedProcessingSignature`, `bedExtrasBlock`) so `processedSig` / `processedExtras` invariants live in one place, and `src/viewMenus.ts` (`fillMainMenu`, `MainMenuHost`) for the consolidated menu. `view.ts` dropped further (~2.537 → ~2.436 lines; originally ~2.750 in 1.13). Unit tests for both modules; docs (README, DEVELOPMENT, OBSIDIAN-SMOKE) updated; versions bumped to 1.15.0.
+
 ## 1.14.0 — 2026-12-31
 
 ### Changed

@@ -1,5 +1,5 @@
 import { Notice } from "obsidian";
-import { buildEvoExtrasBlock } from "./core";
+import { isProcessedStale } from "./bedState";
 import type { BedRecord, PendingItem } from "./draft";
 import { tr, tf } from "./i18n";
 
@@ -11,7 +11,7 @@ export interface ExtrasPanelHost {
 
 /** True when processed columns exist but the last run used different included extras. */
 export function isExtrasStale(bed: BedRecord | undefined, hasColumns: boolean): boolean {
-  return Boolean(bed) && hasColumns && (bed?.processedExtras ?? "") !== buildEvoExtrasBlock(bed ?? undefined);
+  return isProcessedStale(bed, hasColumns);
 }
 
 export function addPendingToBed(bed: BedRecord, text: string, id: string): PendingItem | null {
