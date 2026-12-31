@@ -1,12 +1,17 @@
 # Changelog
 
+## 1.25.10 — 2026-12-31
+
+### Changed
+- **Listing-safe search metadata**: kept the manifest description within the community directory short-description limit (194/200 chars), English-only and keyword-focused for Obsidian search, while README/README.es keep expanded FAQ and Spanish terms for GEO.
+
 ## 1.25.9 — 2026-12-31
 
 ### Fixed
 - **Handoff refresh**: **Generar** in *Entrega de guardia* now refreshes the table immediately after generating (previously `reload()` returned early while generation was still marked busy) and preserves the generated rows for the active bed by refreshing main-view beds before flushing.
 
 ### Changed
-- **Discovery / search metadata**: manifest and package descriptions now include clinical documentation, medical notes, lab photos, diagnosis/evolution/plan, ward handoff, SOAP templates, review and local Ollama/MedGemma terms, plus Spanish search phrases (`notas clínicas`, `historia clínica`, `evolución médica`).
+- **Discovery / search metadata**: descriptions now include clinical documentation, medical progress notes, lab photos, diagnosis/evolution/plan, ward handoff, SOAP templates, review and local Ollama/MedGemma terms; README adds Spanish search phrases and FAQs.
 - **README GEO/SEO**: added concise FAQ sections in English and Spanish, clearer entity introduction and keyword-rich headings while keeping the visual walkthrough.
 - **GitHub metadata**: repository description and topics expanded for clinical/medical AI discoverability.
 - Added `npm run capture:readme` to regenerate README screenshots/GIFs from a real isolated Obsidian instance with synthetic data.

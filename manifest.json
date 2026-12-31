@@ -1,9 +1,9 @@
 {
   "id": "evolucion-ai",
   "name": "Evolucion AI",
-  "version": "1.25.9",
+  "version": "1.25.10",
   "minAppVersion": "1.11.4",
-  "description": "Clinical documentation AI for doctors: paste medical progress notes (notas clínicas, historia clínica, evolución médica) and lab photos into diagnosis, evolution & plan; ward handoff to Word, SOAP templates, review, local Ollama/MedGemma.",
+  "description": "Clinical documentation AI for doctors: turn medical progress notes and lab photos into diagnosis, evolution and plan columns; ward handoff to Word, SOAP templates, review, local Ollama/MedGemma.",
   "author": "Martin Sanchez",
   "authorUrl": "https://github.com/sanchezmartin093-code",
   "isDesktopOnly": false
