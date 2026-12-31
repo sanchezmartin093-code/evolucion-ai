@@ -258,9 +258,9 @@ describe("exportar la entrega", () => {
     const md = buildHandoffMarkdown(rows, TODAY);
     expect(md).toContain("tipo: entrega-guardia");
     expect(md).toContain("# Entrega de guardia — 30/12/2026");
-    expect(md).toContain("| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Planes |");
+    expect(md).toContain("| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Laboratorio | Planes |");
     expect(md).toContain(
-      "| C1 | PÉREZ, JUAN (72 AÑOS) | - NAC \\| GRAVE | - CEFTRIAXONA D(5) | - PASA A SALA |",
+      "| C1 | PÉREZ, JUAN (72 AÑOS) | - NAC \\| GRAVE | - CEFTRIAXONA D(5) | SIN DATOS | - PASA A SALA |",
     );
   });
 
@@ -358,8 +358,9 @@ describe("exportación a Word (.docx estándar A4 una hoja)", () => {
     expect(xml).toContain("Datos de afiliación");
     expect(xml).toContain("Diagnósticos");
     expect(xml).toContain("Tratamiento");
+    expect(xml).toContain("Laboratorio");
     expect(xml).toContain("Planes");
-    expect(xml.match(/<w:gridCol w:w="\d+"\/>/g)).toHaveLength(5);
+    expect(xml.match(/<w:gridCol w:w="\d+"\/>/g)).toHaveLength(6);
   });
 
   it("escapa XML y conserva los saltos de línea como párrafos", () => {
@@ -374,8 +375,7 @@ describe("exportación a Word (.docx estándar A4 una hoja)", () => {
     expect(xml).toContain("SIN DATOS");
   });
 
-  it("reduce el tamaño de letra para que muchas camas entren en una sola hoja", () => {
-    const small = handoffWordFontSize(rows);
+  it("mantiene los tamaños fijos de impresión (título 10, cuerpo 8, laboratorio 7)", () => {
     const many = Array.from({ length: 20 }, (_, i) => ({
       ...rows[0],
       bedName: `C${i + 1}`,
@@ -384,12 +384,12 @@ describe("exportación a Word (.docx estándar A4 una hoja)", () => {
         tratamiento: "- CEFTRIAXONA D(5)\n- ATORVASTATINA 80 MG\n- ENOXAPARINA 40 MG\n- INSULINA NPH\n- FUROSEMIDA 40 MG",
       },
     }));
-    const large = handoffWordFontSize(many);
-    expect(small).toBe(8.5);
-    expect(large).toBeLessThan(small);
-    expect(large).toBeGreaterThanOrEqual(5);
-    const largeXml = unzipStored(buildHandoffDocx(many, TODAY))["word/document.xml"];
-    expect(largeXml).toContain(`<w:sz w:val="${Math.round(large * 2)}"/>`);
+    expect(handoffWordFontSize(rows)).toBe(8);
+    expect(handoffWordFontSize(many)).toBe(8);
+    const xml = unzipStored(buildHandoffDocx(rows, TODAY))["word/document.xml"];
+    expect(xml).toContain('<w:sz w:val="20"/>');
+    expect(xml).toContain('<w:sz w:val="16"/>');
+    expect(xml).toContain('<w:sz w:val="14"/>');
   });
 
   it("arma el nombre de archivo YY-MM-DD", () => {

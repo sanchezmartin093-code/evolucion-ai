@@ -290,6 +290,9 @@ var EvolucionShared = (() => {
     "Datos de afiliaci\xF3n": "Affiliation data",
     "Diagn\xF3sticos": "Diagnoses",
     "Tratamiento": "Treatment",
+    "Laboratorio": "Laboratory",
+    "Achicar letra": "Decrease font size",
+    "Agrandar letra": "Increase font size",
     "Planes": "Plans",
     "Editar nombre de la cama": "Edit bed name",
     "Nombre de la cama {name}": "Bed name {name}",
@@ -601,6 +604,7 @@ var EvolucionShared = (() => {
     "Modo revisi\xF3n": "Review mode",
     "Dato sin respaldo en el texto": "Data not supported by the source text",
     "Deshacer": "Undo",
+    "Rehacer": "Redo",
     "Ir al panel": "Go to panel",
     "Conexi\xF3n OK (simulada).": "Connection OK (simulated).",
     "Conexi\xF3n OK.": "Connection OK.",
@@ -823,8 +827,6 @@ ${cleanBlock}` : cleanBlock;
     if (!value.endsWith(cleanBlock)) return value.trim();
     return value.slice(0, value.length - cleanBlock.length).trimEnd();
   }
-  var WORD_USABLE_WIDTH_MM = 297 - 16;
-  var WORD_USABLE_HEIGHT_MM = 210 - 16;
   var DOCX_PAGE_WIDTH_TWIPS = 16838;
   var DOCX_MARGIN_TWIPS = 454;
   var DOCX_TABLE_WIDTH_TWIPS = DOCX_PAGE_WIDTH_TWIPS - DOCX_MARGIN_TWIPS * 2;

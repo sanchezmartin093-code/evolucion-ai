@@ -74,6 +74,10 @@ body.is-phone .evolucion-root,
   gap: 10px;
 }
 
+.evolucion-chrome {
+  display: contents;
+}
+
 .evolucion-shell:not(.is-advanced) .evolucion-advanced-only {
   display: none;
 }
@@ -457,7 +461,7 @@ body.is-phone .evolucion-root,
   width: 100%;
   min-height: 130px;
   resize: vertical;
-  font-family: var(--font-text);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-text-size);
   line-height: 1.5;
   color: var(--text-normal);
@@ -788,7 +792,7 @@ body.is-phone .evolucion-root,
   width: 100%;
   min-height: 260px;
   resize: vertical;
-  font-family: var(--font-monospace);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-ui-small);
   line-height: 1.45;
   white-space: pre-wrap;
@@ -978,7 +982,7 @@ body.is-phone .evolucion-root,
 }
 
 .evolucion-diff {
-  font-family: var(--font-monospace);
+  font-family: var(--font-text, inherit);
   font-size: 10.5px;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -1070,7 +1074,7 @@ body.is-phone .evolucion-root,
   overflow: hidden;
   border: 1px solid transparent;
   color: var(--text-normal);
-  font-family: var(--font-monospace);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-ui-small);
   line-height: 1.45;
   padding: 8px 10px;
@@ -1274,7 +1278,7 @@ body.is-phone .evolucion-root,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-monospace);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-ui-smaller);
   color: var(--text-accent);
   cursor: pointer;
@@ -1299,7 +1303,7 @@ body.is-phone .evolucion-root,
   width: 100%;
   min-height: 200px;
   resize: vertical;
-  font-family: var(--font-monospace);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-ui-small);
   line-height: 1.45;
   white-space: pre-wrap;
@@ -1425,7 +1429,7 @@ body.is-phone .evolucion-root,
   max-height: 220px;
   resize: vertical;
   padding: 8px 10px;
-  font-family: var(--font-text);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-ui-small);
   line-height: 1.5;
   color: var(--text-normal);
@@ -1750,7 +1754,7 @@ body.is-phone .evolucion-root,
   width: 100%;
   min-height: 0;
   resize: none;
-  font-family: var(--font-monospace);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-ui-small);
   line-height: 1.5;
   white-space: pre-wrap;
@@ -1792,7 +1796,7 @@ body.is-phone .evolucion-root,
 .evolucion-export-text {
   width: 100%;
   min-height: 52vh;
-  font-family: var(--font-monospace);
+  font-family: var(--font-text, inherit);
   font-size: var(--font-ui-small);
   line-height: 1.45;
   white-space: pre-wrap;
@@ -1936,10 +1940,43 @@ body.is-phone .evolucion-root,
     will-change: transform;
   }
 
-  .evolucion-shell.is-topbar-collapsed .evolucion-topbar {
+  .evolucion-chrome {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    margin: -8px -8px 0;
+    padding: 0 8px 6px;
+    background: var(--background-primary);
+    border-bottom: 1px solid var(--background-modifier-border);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--background-primary) 55%, transparent);
+    transition: transform 0.18s ease, opacity 0.18s ease;
+    will-change: transform;
+  }
+
+  .evolucion-chrome > .evolucion-topbar {
+    margin: 0;
+    padding: 8px 0 0;
+    position: static;
+    z-index: auto;
+    background: transparent;
+    border-bottom: 0;
+    box-shadow: none;
+    transition: none;
+  }
+
+  .evolucion-shell.is-topbar-collapsed .evolucion-topbar,
+  .evolucion-shell.is-topbar-collapsed .evolucion-chrome {
     transform: translateY(calc(-100% - 12px));
     opacity: 0;
     pointer-events: none;
+  }
+
+  .evolucion-shell.is-topbar-collapsed .evolucion-chrome > .evolucion-topbar {
+    transform: none;
+    opacity: 1;
   }
 
   /* --- Cabecera: solo camas + menús --- */
@@ -2755,24 +2792,64 @@ body.is-phone .evolucion-root,
 }
 
 .evolucion-handoff-more {
+  display: none;
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 30;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 178px;
+  padding: 6px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: 0 8px 22px color-mix(in srgb, black 38%, transparent);
+}
+
+.evolucion-handoff-more.is-open {
   display: flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .evolucion-handoff-actions .evolucion-handoff-morebtn {
-  display: none;
+  display: inline-flex;
 }
 
-.evolucion-handoff-actions > .evolucion-handoff-filter { order: 0; }
+.evolucion-handoff-actions > .evolucion-handoff-back { order: 0; }
 .evolucion-handoff-actions > .evolucion-handoff-btn.mod-cta { order: 1; }
+.evolucion-handoff-word { order: 2; }
+.evolucion-handoff-fontctl { order: 3; }
+.evolucion-handoff-wa { order: 4; }
+.evolucion-handoff-morebtn { order: 5; }
 .evolucion-handoff-regen { order: 2; }
 .evolucion-handoff-copy { order: 3; }
-.evolucion-handoff-wa { order: 4; }
 .evolucion-handoff-note { order: 5; }
-.evolucion-handoff-word { order: 6; }
-.evolucion-handoff-fontsel { order: 7; }
-.evolucion-handoff-morebtn { order: 8; }
+.evolucion-handoff-fontsel { order: 8; }
+
+.evolucion-handoff-undo,
+.evolucion-handoff-redo {
+  width: 100%;
+  padding: 0 10px;
+  font-weight: 700;
+  justify-content: flex-start;
+}
+
+.evolucion-handoff-undo:disabled,
+.evolucion-handoff-redo:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.evolucion-handoff-more .evolucion-handoff-btn {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.evolucion-handoff-more .evolucion-handoff-fontselect {
+  width: 100%;
+}
 
 .evolucion-handoff-open-row {
   align-self: flex-start;
@@ -3120,6 +3197,76 @@ body.is-phone .evolucion-root,
   box-shadow: 0 0 0 1px var(--interactive-accent);
 }
 
+.evolucion-handoff-fontctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.evolucion-handoff-fontbtn {
+  width: 30px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.evolucion-handoff-fontbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.evolucion-handoff-lab {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 6px;
+  padding: 2px 1px;
+  cursor: text;
+}
+
+.evolucion-handoff-lab-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 5px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+}
+
+.evolucion-handoff-lab-chip {
+  font-size: var(--evolucion-handoff-fs, 11px);
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.evolucion-handoff-lab-chip b {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.evolucion-handoff-lab-empty {
+  grid-column: 1 / -1;
+  font-size: var(--evolucion-handoff-fs, 11px);
+  color: var(--text-muted);
+}
+
+.evolucion-handoff-lab-input {
+  display: none;
+}
+
+.evolucion-handoff-field.is-editing .evolucion-handoff-lab {
+  display: none;
+}
+
+.evolucion-handoff-field.is-editing .evolucion-handoff-lab-input {
+  display: block;
+  min-height: 80px;
+  white-space: pre-wrap;
+}
+
 .evolucion-handoff-row.is-empty {
   opacity: 0.55;
 }
@@ -3228,6 +3375,11 @@ body.is-phone .evolucion-root,
   min-width: 40px;
 }
 
+.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-actions .evolucion-handoff-morebtn {
+  height: 40px;
+  min-width: 40px;
+}
+
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-btn svg {
   width: 12px;
   height: 12px;
@@ -3262,10 +3414,10 @@ body.is-phone .evolucion-root,
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-open-row {
-  height: 40px;
-  min-width: 56px;
-  padding: 0 8px;
-  font-size: 12px;
+  height: 28px;
+  min-width: 39px;
+  padding: 0 4px;
+  font-size: 8.5px;
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-field {
@@ -3280,6 +3432,14 @@ body.is-phone .evolucion-root,
   min-height: 36px;
   padding: 3px 5px;
   line-height: 1.36;
+}
+
+.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-fontbtn,
+.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-undo,
+.evolucion-handoff-shell.is-fullscreen .evolucion-handoff-redo {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
 }
 
 .evolucion-handoff-shell.is-fullscreen .evolucion-handoff-fontselect {
@@ -3323,14 +3483,16 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-handoff-headactions {
-    justify-content: flex-end;
+    justify-content: flex-start;
     flex-wrap: wrap;
+    gap: 4px;
+    width: 100%;
   }
 
   .evolucion-handoff-headactions .evolucion-handoff-btn {
     height: 44px;
     padding: 0 12px;
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   .evolucion-handoff-title {
@@ -3348,13 +3510,17 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-handoff-actions {
-    gap: 5px;
+    gap: 4px;
     width: 100%;
   }
 
+  .evolucion-handoff-fontctl {
+    gap: 0;
+  }
+
   .evolucion-handoff-filter {
-    flex: 1 1 90px;
-    min-width: 90px;
+    flex: 1 1 56px;
+    min-width: 56px;
     height: 44px;
     font-size: 16px;
     padding: 0 10px;
@@ -3431,6 +3597,12 @@ body.is-phone .evolucion-root,
     display: none;
   }
 
+  .evolucion-handoff-btn.evolucion-handoff-iconbtn svg,
+  .evolucion-handoff-btn.evolucion-handoff-wa svg,
+  .evolucion-handoff-more .evolucion-handoff-btn svg {
+    display: block;
+  }
+
   .evolucion-handoff-status {
     font-size: 12px;
   }
@@ -3470,14 +3642,15 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-handoff-open-row {
-    height: 44px;
-    min-width: 56px;
-    padding: 0 8px;
-    font-size: 12.5px;
+    height: 31px;
+    min-width: 39px;
+    padding: 0 4px;
+    font-size: 9px;
   }
 
   .evolucion-handoff-btn.evolucion-handoff-iconbtn {
     width: 44px;
+    min-width: 44px;
     padding: 0;
   }
 
@@ -3489,10 +3662,30 @@ body.is-phone .evolucion-root,
     display: none;
   }
 
+  .evolucion-handoff-fontbtn {
+    width: 36px;
+    height: 44px;
+    min-width: 36px;
+    padding: 0;
+  }
+
+  .evolucion-handoff-undo,
+  .evolucion-handoff-redo {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0 12px;
+  }
+
+  .evolucion-handoff-actions .evolucion-handoff-btn.mod-cta,
+  .evolucion-handoff-actions .evolucion-handoff-word {
+    padding: 0 8px;
+  }
+
   .evolucion-handoff-cell {
     min-height: 38px;
     padding: 5px 4px;
-    font-size: max(12px, var(--evolucion-handoff-fs, 11px));
+    font-size: var(--evolucion-handoff-fs, 11px);
     line-height: 1.36;
     border: none;
     background: transparent;

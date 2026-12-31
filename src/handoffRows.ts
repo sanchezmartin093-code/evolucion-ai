@@ -1,10 +1,38 @@
 import type { BedRecord } from "./draft";
 import { tr, tf } from "./i18n";
+import { splitLabGroups } from "./handoff";
 import { HANDOFF_COLUMNS, handoffHasContent, handoffRowData, type HandoffCellKey } from "./handoffTable";
 
 export interface RowRefs {
   rowEl: HTMLElement;
+  nameInput: HTMLInputElement;
   cells: Record<HandoffCellKey, HTMLTextAreaElement>;
+  labEl: HTMLElement | null;
+}
+
+export function renderLaboratorioChips(container: HTMLElement, raw: string): void {
+  container.empty();
+  const groups = splitLabGroups(raw);
+  if (!groups.length) {
+    container.createSpan({
+      cls: "evolucion-handoff-lab-empty",
+      text: raw.trim() || "SIN DATOS",
+    });
+    return;
+  }
+  for (const group of groups) {
+    const groupEl = container.createDiv({ cls: "evolucion-handoff-lab-group" });
+    for (const item of group) {
+      const chip = groupEl.createSpan({ cls: "evolucion-handoff-lab-chip" });
+      const match = /^(\S+)\s+(.+)$/.exec(item);
+      if (match) {
+        chip.createEl("b", { text: match[1] });
+        chip.createSpan({ text: ` ${match[2]}` });
+      } else {
+        chip.setText(item);
+      }
+    }
+  }
 }
 
 export interface HandoffRowsHost {
@@ -69,6 +97,7 @@ export function renderHandoffRows(
     });
 
     const cells = {} as Record<HandoffCellKey, HTMLTextAreaElement>;
+    let labEl: HTMLElement | null = null;
     for (const column of HANDOFF_COLUMNS) {
       const field = row.createEl("td", {
         cls: "evolucion-handoff-field",
@@ -84,20 +113,36 @@ export function renderHandoffRows(
           placeholder: "SIN DATOS",
         },
       });
-      area.value = data[column.key] ?? "";
+      if (column.key === "laboratorio") {
+        area.addClass("evolucion-handoff-lab-input");
+        area.value = data.laboratorio ?? "";
+        const lab = field.createDiv({ cls: "evolucion-handoff-lab" });
+        renderLaboratorioChips(lab, area.value);
+        lab.addEventListener("click", () => {
+          field.addClass("is-editing");
+          area.focus();
+        });
+        area.addEventListener("blur", () => {
+          field.removeClass("is-editing");
+          renderLaboratorioChips(lab, area.value);
+        });
+        labEl = lab;
+      } else {
+        area.value = data[column.key] ?? "";
+      }
       cells[column.key] = area;
       area.addEventListener("input", () => {
         host.onCellInput(bed);
         host.resizeArea(area);
       });
     }
-    rows.set(bed.id, { rowEl: row, cells });
+    rows.set(bed.id, { rowEl: row, nameInput, cells, labEl });
   }
   if (!beds.length) {
     const emptyRow = tbodyEl.createEl("tr", { cls: "evolucion-handoff-emptyrow" });
     emptyRow.createEl("td", {
       cls: "evolucion-handoff-empty",
-      attr: { colspan: "5" },
+      attr: { colspan: "6" },
       text: tr("No hay camas todavía. Agregá camas en Evolución AI."),
     });
   }

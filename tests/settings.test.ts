@@ -19,11 +19,11 @@ describe("settings: prefs, secrets and storage", () => {
     const loaded = mergeSettings({
       advancedMode: true,
       handoffFontSize: 16,
-      handoffColWidths: [76, 120, 130, 140],
+      handoffColWidths: [76, 120, 130, 140, 180],
     });
     expect(loaded.advancedMode).toBe(true);
     expect(loaded.handoffFontSize).toBe(16);
-    expect(loaded.handoffColWidths).toEqual([76, 120, 130, 140]);
+    expect(loaded.handoffColWidths).toEqual([76, 120, 130, 140, 180]);
 
     const bad = mergeSettings({
       handoffFontSize: 99,

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.27.0 — 2026-12-31
+
+### Added
+- **Laboratorio en la Entrega de guardia**: nueva columna editable con 6 grupos (BMP, coagulación, CBC, hepático, AGA, renal) en sigla + valor, extraída por la IA del texto/columnas; exportada a Word, Markdown, texto plano y WhatsApp.
+- **Deshacer/Rehacer** en la Entrega de guardia (celdas, laboratorio y nombre de cama) y barra única: Volver, Generar, Word, A−/A+, WhatsApp y menú ⋯ con el resto.
+- **Botones A−/A+** para cambiar el tamaño de letra de todas las columnas de la entrega.
+- **Tipografía del tema** en las columnas clínicas y en la tabla de entrega (sin fuentes hardcodeadas).
+- **Título amigable de la nota guardada** (`PÉREZ, JUAN` en vez del wikilink con carpeta y fecha).
+- **Colapso de cabecera al scrollear en móvil** incluso mientras se edita el texto plano, con vuelta al subir.
+
+### Fixed
+- **Planes de la entrega** pasan siempre por el guardián: sin diagnósticos ni hechos pasados, solo indicaciones a futuro.
+- **Word (.docx)**: tamaños fijos (título 10 pt, encabezados/tabla 8 pt, laboratorio 7 pt, subtítulo 9 pt), A4 horizontal y estilos válidos; corregido el XML que impedía abrir el .docx del mockup.
+- **Botón Ir →** de la entrega reducido ~30% en móvil.
+
 ## 1.26.1 — 2026-12-31
 
 ### Fixed

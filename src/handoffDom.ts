@@ -14,10 +14,13 @@ export interface HandoffDomRefs {
   moreBtn: HTMLButtonElement;
   moreMenu: HTMLElement;
   collapseRestoreBtn: HTMLButtonElement;
-  filterEl: HTMLInputElement;
+  undoBtn: HTMLButtonElement;
+  redoBtn: HTMLButtonElement;
   generateBtn: HTMLButtonElement;
   refreshBtn: HTMLButtonElement;
   wordBtn: HTMLButtonElement;
+  fontDownBtn: HTMLButtonElement;
+  fontUpBtn: HTMLButtonElement;
   regenBtn: HTMLButtonElement;
   copyBtn: HTMLButtonElement;
   waBtn: HTMLButtonElement;
@@ -70,45 +73,13 @@ export function buildHandoffDom(
   const subrow = titles.createDiv({ cls: "evolucion-handoff-subrow" });
   const dateEl = subrow.createDiv({ cls: "evolucion-handoff-date" });
   const summaryEl = subrow.createDiv({ cls: "evolucion-handoff-summary" });
-  const headActions = head.createDiv({ cls: "evolucion-handoff-headactions" });
-  const backBtn = makeButton(headActions, {
-    text: tr("Volver"),
-    icon: "arrow-left",
+  const actions = bar.createDiv({ cls: "evolucion-handoff-actions" });
+  const backBtn = makeButton(actions, {
+    text: "←",
+    cls: "evolucion-handoff-back evolucion-handoff-iconbtn",
     title: tr("Volver a Evolución AI para seguir editando"),
   });
-  backBtn.addClass("evolucion-handoff-back");
-  const rotateBtn = makeButton(headActions, {
-    text: tr("Girar"),
-    icon: "rotate-cw",
-    title: tr("Girar la hoja para verla horizontal"),
-  });
-  rotateBtn.addClass("evolucion-handoff-rotate-btn", "evolucion-hidden");
-  const fullscreenBtn = makeButton(headActions, {
-    text: tr("Ampliar"),
-    icon: "maximize-2",
-    title: tr("Ver la hoja a pantalla completa (en horizontal)"),
-  });
-  fullscreenBtn.addClass("evolucion-handoff-fullscreen-btn");
-  const refreshBtn = headActions.createEl("button", {
-    cls: "evolucion-handoff-btn evolucion-handoff-iconbtn evolucion-handoff-refresh",
-    text: "↻",
-    attr: {
-      type: "button",
-      title: tr("Actualizar: volver a leer las camas"),
-      "aria-label": tr("Actualizar camas"),
-    },
-  });
-
-  const actions = bar.createDiv({ cls: "evolucion-handoff-actions" });
-  const filterEl = actions.createEl("input", {
-    cls: "evolucion-handoff-filter",
-    attr: {
-      type: "search",
-      placeholder: tr("Buscar…"),
-      "aria-label": tr("Buscar cama, paciente o texto editado"),
-      spellcheck: "false",
-    },
-  });
+  backBtn.setAttr("aria-label", tr("Volver a Evolución AI"));
   const generateBtn = makeButton(actions, {
     text: tr("Generar"),
     icon: "sparkles",
@@ -121,6 +92,26 @@ export function buildHandoffDom(
     title: tr("Exportar a Word (.docx estándar): A4 horizontal, márgenes estrechos, una hoja"),
   });
   wordBtn.addClass("evolucion-handoff-word");
+  const fontCtl = actions.createDiv({ cls: "evolucion-handoff-fontctl" });
+  const fontDownBtn = makeButton(fontCtl, {
+    text: "A−",
+    cls: "evolucion-handoff-fontbtn",
+    title: tr("Achicar letra"),
+  });
+  const fontUpBtn = makeButton(fontCtl, {
+    text: "A+",
+    cls: "evolucion-handoff-fontbtn",
+    title: tr("Agrandar letra"),
+  });
+  fontDownBtn.setAttr("aria-label", tr("Achicar letra"));
+  fontUpBtn.setAttr("aria-label", tr("Agrandar letra"));
+  const waBtn = makeButton(actions, {
+    text: "",
+    icon: "whatsapp",
+    title: tr("Compartir la entrega por WhatsApp (con guiones)"),
+  });
+  waBtn.addClass("evolucion-handoff-iconbtn evolucion-handoff-wa");
+  waBtn.setAttr("aria-label", tr("Compartir por WhatsApp"));
   const moreBtn = actions.createEl("button", {
     cls: "evolucion-handoff-btn evolucion-handoff-morebtn",
     text: "⋯",
@@ -133,6 +124,39 @@ export function buildHandoffDom(
     },
   });
   const moreMenu = actions.createDiv({ cls: "evolucion-handoff-more" });
+  const undoBtn = makeButton(moreMenu, {
+    text: "↶",
+    cls: "evolucion-handoff-undo",
+    title: tr("Deshacer"),
+  });
+  undoBtn.setAttr("aria-label", tr("Deshacer"));
+  const redoBtn = makeButton(moreMenu, {
+    text: "↷",
+    cls: "evolucion-handoff-redo",
+    title: tr("Rehacer"),
+  });
+  redoBtn.setAttr("aria-label", tr("Rehacer"));
+  const refreshBtn = moreMenu.createEl("button", {
+    cls: "evolucion-handoff-btn evolucion-handoff-iconbtn evolucion-handoff-refresh",
+    text: "↻",
+    attr: {
+      type: "button",
+      title: tr("Actualizar: volver a leer las camas"),
+      "aria-label": tr("Actualizar camas"),
+    },
+  });
+  const rotateBtn = makeButton(moreMenu, {
+    text: tr("Girar"),
+    icon: "rotate-cw",
+    title: tr("Girar la hoja para verla horizontal"),
+  });
+  rotateBtn.addClass("evolucion-handoff-rotate-btn", "evolucion-hidden");
+  const fullscreenBtn = makeButton(moreMenu, {
+    text: tr("Ampliar"),
+    icon: "maximize-2",
+    title: tr("Ver la hoja a pantalla completa (en horizontal)"),
+  });
+  fullscreenBtn.addClass("evolucion-handoff-fullscreen-btn");
   const regenBtn = makeButton(moreMenu, {
     text: tr("Regenerar todas"),
     icon: "refresh-cw",
@@ -145,12 +169,6 @@ export function buildHandoffDom(
     title: tr("Copiar la entrega como texto"),
   });
   copyBtn.addClass("evolucion-handoff-copy");
-  const waBtn = makeButton(moreMenu, {
-    text: "WhatsApp",
-    icon: "whatsapp",
-    title: tr("Compartir la entrega por WhatsApp (con guiones)"),
-  });
-  waBtn.addClass("evolucion-handoff-wa");
   const noteBtn = makeButton(moreMenu, {
     text: tr("Nota"),
     icon: "file-text",
@@ -195,7 +213,7 @@ export function buildHandoffDom(
   const table = wrap.createEl("table", { cls: "evolucion-handoff-table" });
   const colgroup = table.createEl("colgroup");
   const colEls: HTMLTableColElement[] = [];
-  for (let index = 0; index < 5; index++) colEls.push(colgroup.createEl("col"));
+  for (let index = 0; index < 6; index++) colEls.push(colgroup.createEl("col"));
   const thead = table.createEl("thead");
   const headRow = thead.createEl("tr", {
     cls: "evolucion-handoff-row evolucion-handoff-headrow",
@@ -207,7 +225,7 @@ export function buildHandoffDom(
   for (const column of HANDOFF_COLUMNS) {
     headCells.push(headRow.createEl("th", { cls: "evolucion-handoff-th", text: tr(column.label) }));
   }
-  for (let index = 0; index < 4; index++) {
+  for (let index = 0; index < 5; index++) {
     const handle = headCells[index].createDiv({
       cls: "evolucion-handoff-resizer",
       attr: {
@@ -228,10 +246,13 @@ export function buildHandoffDom(
     moreBtn,
     moreMenu,
     collapseRestoreBtn,
-    filterEl,
+    undoBtn,
+    redoBtn,
     generateBtn,
     refreshBtn,
     wordBtn,
+    fontDownBtn,
+    fontUpBtn,
     regenBtn,
     copyBtn,
     waBtn,

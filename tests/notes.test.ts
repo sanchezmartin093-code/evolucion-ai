@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildNoteBaseName, formatShortDate, sanitizeFileName } from "../src/notes";
+import { buildNoteBaseName, formatShortDate, noteDisplayTitle, sanitizeFileName } from "../src/notes";
 
 describe("nombre de nota YY-MM-DD + cama o paciente", () => {
   const date = new Date(2026, 11, 30, 13, 5);
@@ -21,5 +21,13 @@ describe("nombre de nota YY-MM-DD + cama o paciente", () => {
 
   it("sanea caracteres inválidos para archivos", () => {
     expect(sanitizeFileName('A/B: "C"')).toBe("A B C");
+  });
+});
+
+describe("título visible de la nota guardada", () => {
+  it("quita carpeta, fecha, extensión y sufijos heredados", () => {
+    expect(noteDisplayTitle("Evoluciones/26-12-30 PÉREZ, JUAN.md")).toBe("PÉREZ, JUAN");
+    expect(noteDisplayTitle("Evoluciones/C2 - Evolución 2026-12-30 10-15.md")).toBe("C2");
+    expect(noteDisplayTitle("26-12-30 C1.md")).toBe("C1");
   });
 });

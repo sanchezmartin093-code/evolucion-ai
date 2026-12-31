@@ -22,12 +22,12 @@ import {
   syncHandoffPendingInBed,
   type HandoffCellKey,
 } from "./handoffTable";
-import { formatDayLabel, stripAccents, whatsAppDashes } from "./core";
+import { formatDayLabel, whatsAppDashes } from "./core";
 import { saveHandoffNote, saveHandoffWord } from "./notes";
 import { ScrollCollapseController, isEditableElement } from "./interaction";
 import { HandoffLayoutController } from "./handoffLayout";
-import { buildHandoffDom, FONT_SIZE_DEFAULT } from "./handoffDom";
-import { renderHandoffRows, resizeArea, type RowRefs } from "./handoffRows";
+import { buildHandoffDom, FONT_SIZE_DEFAULT, FONT_SIZES } from "./handoffDom";
+import { renderHandoffRows, renderLaboratorioChips, resizeArea, type RowRefs } from "./handoffRows";
 import {
   WHATSAPP_TEXT_LIMIT,
   copyText,
@@ -53,7 +53,8 @@ export class HandoffView extends ItemView {
   private moreBtn!: HTMLButtonElement;
   private moreMenu!: HTMLElement;
   private collapseRestoreBtn!: HTMLButtonElement;
-  private filterEl!: HTMLInputElement;
+  private undoBtn!: HTMLButtonElement;
+  private redoBtn!: HTMLButtonElement;
   private generateBtn!: HTMLButtonElement;
   private refreshBtn!: HTMLButtonElement;
   private copyBtn!: HTMLButtonElement;
@@ -62,6 +63,8 @@ export class HandoffView extends ItemView {
   private noteBtn!: HTMLButtonElement;
   private wordBtn!: HTMLButtonElement;
   private fontSelect!: HTMLSelectElement;
+  private fontDownBtn!: HTMLButtonElement;
+  private fontUpBtn!: HTMLButtonElement;
   private fullscreenBtn!: HTMLButtonElement;
   private rotateBtn!: HTMLButtonElement;
   private customCols = false;
@@ -70,6 +73,10 @@ export class HandoffView extends ItemView {
   private rows = new Map<string, RowRefs>();
   private saveTimer: number | null = null;
   private pendingBed: BedRecord | null = null;
+  private undoStack: Array<{ bedId: string; field: HandoffCellKey | "name"; before: string; after: string }> = [];
+  private redoStack: Array<{ bedId: string; field: HandoffCellKey | "name"; before: string; after: string }> = [];
+  private lastValues = new Map<string, string>();
+  private applyingHistory = false;
   private busy = false;
   private layout!: HandoffLayoutController;
   private baseVisibleHeight = 0;
@@ -133,7 +140,8 @@ export class HandoffView extends ItemView {
     this.rotateBtn = dom.rotateBtn;
     this.fullscreenBtn = dom.fullscreenBtn;
     this.refreshBtn = dom.refreshBtn;
-    this.filterEl = dom.filterEl;
+    this.undoBtn = dom.undoBtn;
+    this.redoBtn = dom.redoBtn;
     this.generateBtn = dom.generateBtn;
     this.wordBtn = dom.wordBtn;
     this.moreBtn = dom.moreBtn;
@@ -143,6 +151,8 @@ export class HandoffView extends ItemView {
     this.waBtn = dom.waBtn;
     this.noteBtn = dom.noteBtn;
     this.fontSelect = dom.fontSelect;
+    this.fontDownBtn = dom.fontDownBtn;
+    this.fontUpBtn = dom.fontUpBtn;
     this.statusEl = dom.statusEl;
     this.collapseRestoreBtn = dom.collapseRestoreBtn;
     this.scrollEl = dom.scrollEl;
@@ -153,7 +163,7 @@ export class HandoffView extends ItemView {
     const storedCols = this.plugin.settings.handoffColWidths;
     if (
       Array.isArray(storedCols) &&
-      storedCols.length === 4 &&
+      storedCols.length === 5 &&
       storedCols.every((value) => typeof value === "number" && Number.isFinite(value) && value >= 30)
     ) {
       this.colWidths = storedCols.slice();
@@ -181,11 +191,14 @@ export class HandoffView extends ItemView {
       if (target && (this.moreMenu.contains(target) || this.moreBtn.contains(target))) return;
       this.closeMoreMenu();
     });
-    this.registerDomEvent(this.filterEl, "input", () => this.applyFilter());
+    this.registerDomEvent(this.undoBtn, "click", () => this.undoEdit());
+    this.registerDomEvent(this.redoBtn, "click", () => this.redoEdit());
+    this.updateHistoryButtons();
     this.registerDomEvent(this.generateBtn, "click", () => {
       void this.generate();
     });
     this.registerDomEvent(this.refreshBtn, "click", () => {
+      this.closeMoreMenu();
       void this.reload();
     });
     this.registerDomEvent(this.scrollEl, "scroll", () => {
@@ -225,12 +238,11 @@ export class HandoffView extends ItemView {
     }
     this.registerDomEvent(this.fontSelect, "change", () => {
       const size = Number(this.fontSelect.value);
-      const next = Number.isFinite(size) ? size : FONT_SIZE_DEFAULT;
-      this.applyFontSize(next);
-      this.plugin.settings.handoffFontSize = next;
-      void this.plugin.saveSettings();
-      this.resizeAllCells();
+      this.setFontSize(Number.isFinite(size) ? size : FONT_SIZE_DEFAULT);
     });
+    this.registerDomEvent(this.fontDownBtn, "click", () => this.stepFontSize(-1));
+    this.registerDomEvent(this.fontUpBtn, "click", () => this.stepFontSize(1));
+    this.updateFontButtons();
     this.registerDomEvent(this.regenBtn, "click", () => {
       this.closeMoreMenu();
       void this.generate(true);
@@ -263,8 +275,14 @@ export class HandoffView extends ItemView {
         this.resizeAllCells();
       },
     });
-    this.registerDomEvent(this.fullscreenBtn, "click", () => this.layout.toggleFullscreen());
-    this.registerDomEvent(this.rotateBtn, "click", () => this.layout.toggleRotate());
+    this.registerDomEvent(this.fullscreenBtn, "click", () => {
+      this.closeMoreMenu();
+      this.layout.toggleFullscreen();
+    });
+    this.registerDomEvent(this.rotateBtn, "click", () => {
+      this.closeMoreMenu();
+      this.layout.toggleRotate();
+    });
     this.registerDomEvent(window, "resize", () => this.layout.handleResize());
     this.registerDomEvent(document, "fullscreenchange", () => {
       this.layout.handleFullscreenChange();
@@ -276,15 +294,48 @@ export class HandoffView extends ItemView {
     this.shellEl?.setCssProps({ "--evolucion-handoff-fs": `${size}px` });
   }
 
+  private currentFontSize(): number {
+    const value = Number(this.fontSelect?.value);
+    return Number.isFinite(value) && value > 0 ? value : FONT_SIZE_DEFAULT;
+  }
+
+  private updateFontButtons(): void {
+    const index = FONT_SIZES.indexOf(this.currentFontSize());
+    const at = index >= 0 ? index : FONT_SIZES.indexOf(FONT_SIZE_DEFAULT);
+    if (this.fontDownBtn) this.fontDownBtn.disabled = at <= 0;
+    if (this.fontUpBtn) this.fontUpBtn.disabled = at >= FONT_SIZES.length - 1;
+  }
+
+  private setFontSize(size: number): void {
+    const next = Math.min(FONT_SIZES[FONT_SIZES.length - 1], Math.max(FONT_SIZES[0], size));
+    this.applyFontSize(next);
+    if (this.fontSelect) this.fontSelect.value = String(next);
+    this.updateFontButtons();
+    this.plugin.settings.handoffFontSize = next;
+    void this.plugin.saveSettings();
+    this.resizeAllCells();
+  }
+
+  private stepFontSize(direction: -1 | 1): void {
+    const current = this.currentFontSize();
+    let index = FONT_SIZES.indexOf(current);
+    if (index < 0) index = FONT_SIZES.indexOf(FONT_SIZE_DEFAULT);
+    const nextIndex = Math.min(FONT_SIZES.length - 1, Math.max(0, index + direction));
+    if (nextIndex === index) return;
+    this.setFontSize(FONT_SIZES[nextIndex]);
+  }
+
   /** Auto column widths for Cama + first 3 variable columns (the 4th fills the rest). */
   private autoColumns(): number[] {
     const scroll = this.scrollEl;
     const avail = scroll && scroll.clientWidth > 0 ? scroll.clientWidth - 2 : 396;
     const compact = avail <= 640;
     const cama = compact ? 76 : 100;
-    const minOther = compact ? 116 : 90;
-    const each = Math.max(minOther, Math.floor((avail - cama) / 4));
-    return [cama, each, each, each];
+    const weights = [1, 1.05, 1.05, 1.85];
+    const sum = weights.reduce((total, value) => total + value, 0);
+    const unit = (avail - cama) / sum;
+    const widths = weights.map((weight) => Math.max(compact ? 72 : 60, Math.round(unit * weight)));
+    return [cama, ...widths];
   }
 
   private applyColumns(widths: number[] | null): void {
@@ -294,11 +345,13 @@ export class HandoffView extends ItemView {
     for (let index = 0; index < this.colEls.length; index++) {
       const col = this.colEls[index];
       if (!col) continue;
-      col.setCssStyles({ width: index < 4 ? `${w[index]}px` : "" });
+      col.setCssStyles({ width: index < 5 ? `${w[index]}px` : "" });
     }
     const compact = (this.scrollEl?.clientWidth ?? 0) <= 640;
-    const minLast = widths ? (compact ? 116 : 70) : Math.max(70, w[3]);
-    this.listEl.setCssStyles({ minWidth: `${w[0] + w[1] + w[2] + w[3] + minLast}px` });
+    const minLast = Math.max(compact ? 116 : 80, w[4] ?? 0);
+    this.listEl.setCssStyles({
+      minWidth: `${w.slice(0, 5).reduce((total, value) => total + value, 0) + minLast}px`,
+    });
   }
 
   private saveColumns(): void {
@@ -431,6 +484,7 @@ export class HandoffView extends ItemView {
     this.applyColumns(this.customCols && this.colWidths ? this.colWidths : null);
     for (const refs of this.rows.values()) {
       for (const key of Object.keys(refs.cells) as HandoffCellKey[]) {
+        if (key === "laboratorio") continue;
         resizeArea(refs.cells[key]);
       }
     }
@@ -457,7 +511,9 @@ export class HandoffView extends ItemView {
     this.renderRows();
     window.requestAnimationFrame(() => this.updateViewportLayout());
     if (this.dateEl) this.dateEl.setText(tf("HOY {date}", { date: formatDayLabel(new Date()) }));
-    this.applyFilter();
+    this.undoStack = [];
+    this.redoStack = [];
+    this.updateHistoryButtons();
     this.layout?.updateRotateVisibility();
   }
 
@@ -526,29 +582,103 @@ export class HandoffView extends ItemView {
       onCellInput: (bed) => this.onCellInput(bed),
       resizeArea: (area) => resizeArea(area),
     });
+    this.lastValues.clear();
+    for (const bed of this.beds) {
+      const refs = this.rows.get(bed.id);
+      if (!refs) continue;
+      this.lastValues.set(this.historyKey(bed.id, "name"), refs.nameInput.value);
+      for (const key of Object.keys(refs.cells) as HandoffCellKey[]) {
+        this.lastValues.set(this.historyKey(bed.id, key), refs.cells[key]?.value ?? "");
+      }
+    }
     this.updateSummary();
     this.resizeAllCells();
   }
 
-  private applyFilter(): void {
-    const query = stripAccents((this.filterEl?.value ?? "").trim().toLowerCase());
-    for (const bed of this.beds) {
-      const refs = this.rows.get(bed.id);
-      if (!refs) continue;
-      const edited = Object.values(refs.cells)
-        .map((area) => area.value)
-        .join(" ");
-      const haystack = stripAccents(
-        `${bed.name} ${bed.patient} ${edited} ${bed.handoff?.afiliacion ?? ""} ${bed.handoff?.diagnosticos ?? ""}`.toLowerCase(),
-      );
-      const match = !query || haystack.includes(query);
-      refs.rowEl.classList.toggle("evolucion-handoff-hidden", !match);
+  private historyKey(bedId: string, field: HandoffCellKey | "name"): string {
+    return `${bedId}:${field}`;
+  }
+
+  private updateHistoryButtons(): void {
+    if (this.undoBtn) this.undoBtn.disabled = this.undoStack.length === 0;
+    if (this.redoBtn) this.redoBtn.disabled = this.redoStack.length === 0;
+  }
+
+  private recordEdit(bedId: string, field: HandoffCellKey | "name", before: string, after: string): void {
+    if (this.applyingHistory || before === after) return;
+    const last = this.undoStack[this.undoStack.length - 1];
+    if (last && last.bedId === bedId && last.field === field && last.after === before) {
+      last.after = after;
+    } else {
+      this.undoStack.push({ bedId, field, before, after });
+      if (this.undoStack.length > 200) this.undoStack.shift();
     }
+    this.redoStack = [];
+    this.updateHistoryButtons();
+  }
+
+  private applyHistoryEntry(
+    entry: { bedId: string; field: HandoffCellKey | "name"; before: string; after: string },
+    value: string,
+  ): void {
+    const bed = this.beds.find((item) => item.id === entry.bedId);
+    const refs = this.rows.get(entry.bedId);
+    if (!bed || !refs) return;
+    this.applyingHistory = true;
+    try {
+      this.lastValues.set(this.historyKey(entry.bedId, entry.field), value);
+      if (entry.field === "name") {
+        refs.nameInput.value = value;
+        bed.name = value;
+        this.queueSave(bed);
+        void this.plugin.reloadViewBeds();
+      } else {
+        const cell = refs.cells[entry.field];
+        if (!cell) return;
+        cell.value = value;
+        if (entry.field === "laboratorio") {
+          if (refs.labEl) renderLaboratorioChips(refs.labEl, value);
+        } else {
+          resizeArea(cell);
+        }
+        this.commitCellValues(bed, refs);
+      }
+    } finally {
+      this.applyingHistory = false;
+    }
+  }
+
+  private undoEdit(): void {
+    const entry = this.undoStack.pop();
+    if (!entry) return;
+    this.applyHistoryEntry(entry, entry.before);
+    this.redoStack.push(entry);
+    this.updateHistoryButtons();
+  }
+
+  private redoEdit(): void {
+    const entry = this.redoStack.pop();
+    if (!entry) return;
+    this.applyHistoryEntry(entry, entry.after);
+    this.undoStack.push(entry);
+    this.updateHistoryButtons();
   }
 
   private onCellInput(bed: BedRecord): void {
     const refs = this.rows.get(bed.id);
     if (!refs) return;
+    for (const key of Object.keys(refs.cells) as HandoffCellKey[]) {
+      const cell = refs.cells[key];
+      if (!cell) continue;
+      const mapKey = this.historyKey(bed.id, key);
+      const before = this.lastValues.has(mapKey) ? (this.lastValues.get(mapKey) ?? "") : cell.value;
+      this.recordEdit(bed.id, key, before, cell.value);
+      this.lastValues.set(mapKey, cell.value);
+    }
+    this.commitCellValues(bed, refs);
+  }
+
+  private commitCellValues(bed: BedRecord, refs: RowRefs): void {
     const previous = bed.handoff;
     const currentBlock = handoffPendingBlockFor(bed);
     const pendingBlock =
@@ -569,6 +699,7 @@ export class HandoffView extends ItemView {
       afiliacion: syncAfiliacionWithPatient(afiliacion, bed.patient),
       diagnosticos,
       tratamiento: refs.cells.tratamiento.value,
+      laboratorio: refs.cells.laboratorio.value,
       planes: refs.cells.planes.value,
       updatedAt: Date.now(),
       sourceSig: handoffSignature(bed),
@@ -595,7 +726,12 @@ export class HandoffView extends ItemView {
       const next = data[key] ?? "";
       if (cell.value !== next) {
         cell.value = next;
-        resizeArea(cell);
+        this.lastValues.set(this.historyKey(bed.id, key), next);
+        if (key === "laboratorio") {
+          if (refs.labEl) renderLaboratorioChips(refs.labEl, next);
+        } else {
+          resizeArea(cell);
+        }
       }
     }
     this.updateSummary();
@@ -604,6 +740,10 @@ export class HandoffView extends ItemView {
   private onBedNameInput(bed: BedRecord, input: HTMLInputElement): void {
     const cleaned = input.value.trim();
     if (!cleaned) return;
+    const mapKey = this.historyKey(bed.id, "name");
+    const before = this.lastValues.has(mapKey) ? (this.lastValues.get(mapKey) ?? "") : bed.name;
+    this.recordEdit(bed.id, "name", before, cleaned);
+    this.lastValues.set(mapKey, cleaned);
     if (bed.name === cleaned) return;
     bed.name = cleaned;
     this.queueSave(bed);
@@ -635,6 +775,7 @@ export class HandoffView extends ItemView {
           afiliacion: refs.cells.afiliacion.value,
           diagnosticos: refs.cells.diagnosticos.value,
           tratamiento: refs.cells.tratamiento.value,
+          laboratorio: refs.cells.laboratorio.value,
           planes: refs.cells.planes.value,
         },
       });

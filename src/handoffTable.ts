@@ -1,4 +1,5 @@
 import type { BedRecord } from "./draft";
+import { cleanRetrospectivePlan, condensePlan } from "./guardians";
 import { SIN_DATOS } from "./handoff";
 import {
   buildDonePendingHandoffBlock,
@@ -11,12 +12,13 @@ import {
   type HandoffData,
 } from "./handoff";
 
-export type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "planes";
+export type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "laboratorio" | "planes";
 
 export const HANDOFF_COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
   { key: "afiliacion", label: "Datos de afiliación", title: "Datos de afiliación" },
   { key: "diagnosticos", label: "Diagnósticos", title: "Diagnósticos" },
   { key: "tratamiento", label: "Tratamiento", title: "Tratamiento" },
+  { key: "laboratorio", label: "Laboratorio", title: "Laboratorio" },
   { key: "planes", label: "Planes", title: "Planes" },
 ];
 
@@ -49,11 +51,14 @@ export function handoffRowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | 
   const saved = bed.handoff && hasUsableHandoff(bed.handoff) ? bed.handoff : null;
   const afiliacion = syncAfiliacionWithPatient(saved?.afiliacion ?? base.afiliacion, bed.patient);
   const diagnosticos = bed.columns.diagnostico.trim() || SIN_DATOS;
-  const planes = joinHandoffPlanes(bed.columns.plan.trim(), handoffPendingBlockFor(bed));
+  const rawPlan = bed.columns.plan.trim();
+  const futurePlan = rawPlan ? condensePlan(cleanRetrospectivePlan(rawPlan).plan) : SIN_DATOS;
+  const planes = joinHandoffPlanes(futurePlan, handoffPendingBlockFor(bed));
   return {
     afiliacion,
     diagnosticos,
     tratamiento: saved?.tratamiento ?? base.tratamiento,
+    laboratorio: saved?.laboratorio ?? base.laboratorio ?? SIN_DATOS,
     planes,
   };
 }

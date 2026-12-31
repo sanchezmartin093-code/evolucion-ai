@@ -21,7 +21,7 @@ function bedWithPlan() {
   bed.columns = {
     diagnostico: "- NAC",
     evolucion: "- RESPIRATORIO: ESTABLE",
-    plan: "- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA",
+    plan: "- CEFALOSPORINA\n- SOLICITAR CULTIVO\n- PASA A SALA",
   };
   return bed;
 }
@@ -32,15 +32,15 @@ describe("handoffTable helpers", () => {
     expect(handoffHasContent(createBed("C2", 2))).toBe(false);
     expect(handoffHasContent(bed)).toBe(true);
     const row = handoffRowData(bed);
-    expect(row.planes).toBe("- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA");
+    expect(row.planes).toBe("- CEFALOSPORINA\n- SOLICITAR CULTIVO\n- PASA A SALA");
     bed.pendientes = [{ id: "p1", text: "Solicitar eco", done: true }, { id: "p2", text: "No hecho", done: false }];
     expect(handoffPendingBlockFor(bed)).toBe("- PENDIENTES REALIZADOS\n- SOLICITAR ECO");
     expect(handoffRowData(bed).planes).toBe(
-      "- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA\n- PENDIENTES REALIZADOS\n- SOLICITAR ECO",
+      "- CEFALOSPORINA\n- SOLICITAR CULTIVO\n- PASA A SALA\n- PENDIENTES REALIZADOS\n- SOLICITAR ECO",
     );
     bed.includePendientes = false;
     expect(handoffPendingBlockFor(bed)).toBe("");
-    expect(handoffRowData(bed).planes).toBe("- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA");
+    expect(handoffRowData(bed).planes).toBe("- CEFALOSPORINA\n- SOLICITAR CULTIVO\n- PASA A SALA");
 
     const saved: HandoffData = {
       afiliacion: "PÉREZ, JUAN",
@@ -67,7 +67,7 @@ describe("handoffTable helpers", () => {
     };
     const row = handoffRowData(bed);
     expect(row.diagnosticos).toBe("- NAC");
-    expect(row.planes).toBe("- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA");
+    expect(row.planes).toBe("- CEFALOSPORINA\n- SOLICITAR CULTIVO\n- PASA A SALA");
     bed.pendientes = [{ id: "p1", text: "Solicitar eco", done: true }];
     expect(syncHandoffPendingInBed(bed)).toBe(false);
   });

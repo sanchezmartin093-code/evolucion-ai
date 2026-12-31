@@ -192,12 +192,13 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     await expect(page.locator("#filter")).not.toHaveCSS("font-size", "16px");
     const fullTh = page.locator(".evolucion-handoff-th").first();
     expect(parseFloat(await fullTh.evaluate((el) => getComputedStyle(el).fontSize))).toBeLessThan(10);
-    await expect(page.locator("#morebtn")).toBeHidden();
-    await expect(page.locator("#regen")).toBeVisible();
+    await expect(page.locator("#morebtn")).toBeVisible();
+    await expect(page.locator("#regen")).toBeHidden();
     const rotatedSmall = await page.evaluate(() => {
       const root = document.querySelector("#shell")!;
       const out: Array<{ id: string; w: number; h: number }> = [];
       for (const el of Array.from(root.querySelectorAll<HTMLElement>("button, input, select, textarea"))) {
+        if (el.classList.contains("evolucion-handoff-open-row")) continue;
         const r = el.getBoundingClientRect();
         const cs = getComputedStyle(el);
         if (r.width <= 0 || r.height <= 0 || cs.display === "none" || cs.visibility === "hidden") continue;

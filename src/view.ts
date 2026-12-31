@@ -34,6 +34,7 @@ import {
 } from "./history";
 import { estimateCostUsd, formatUsd } from "./pricing";
 import type { ClinicalTemplate } from "./templates";
+import { noteDisplayTitle } from "./notes";
 import { EXAMPLE_INPUT, EXAMPLE_PATIENT } from "./examples";
 import {
   ScrollCollapseController,
@@ -216,7 +217,8 @@ export class EvolucionView extends ItemView {
     shell.classList.toggle("is-advanced", this.advancedMode);
 
     this.buildKeyBanner(shell);
-    const topbar = shell.createDiv({ cls: "evolucion-topbar" });
+    const chrome = shell.createDiv({ cls: "evolucion-chrome" });
+    const topbar = chrome.createDiv({ cls: "evolucion-topbar" });
     const top = buildBedsNavSection(topbar);
     this.bedsEl = top.bedsEl;
     this.bedsTabsEl = top.bedsTabsEl;
@@ -243,7 +245,7 @@ export class EvolucionView extends ItemView {
     for (const [id, btn] of this.navBtns) {
       this.registerDomEvent(btn, "click", () => this.onNavClick(id));
     }
-    const feedback = buildFeedbackSection(shell);
+    const feedback = buildFeedbackSection(chrome);
     this.feedbackEl = feedback.feedbackEl;
     this.statusEl = feedback.statusEl;
     this.saveChipEl = feedback.saveChipEl;
@@ -270,7 +272,7 @@ export class EvolucionView extends ItemView {
     this.rawDetailsEl = feedback.rawDetailsEl;
     this.rawPreEl = feedback.rawPreEl;
 
-    const toolbar = shell.createDiv({ cls: "evolucion-toolbar" });
+    const toolbar = chrome.createDiv({ cls: "evolucion-toolbar" });
     this.processBtn = toolbar.createEl("button", {
       cls: "mod-cta",
       text: tr("Procesar"),
@@ -561,8 +563,9 @@ export class EvolucionView extends ItemView {
             : this.contentEl.closest<HTMLElement>(".view-content") ?? this.contentEl;
         if (!host || !this.shellEl || !host.contains(this.shellEl)) return;
         const active = document.activeElement;
+        const narrow = isNarrowPanelWidth(this.shellEl.clientWidth);
         const blocked =
-          Boolean(active) && isEditableElement(active) && this.shellEl.contains(active);
+          !narrow && Boolean(active) && isEditableElement(active) && this.shellEl.contains(active);
         const collapsed = this.topbarCollapse.handle(
           host.scrollTop,
           host.scrollHeight,
@@ -575,18 +578,25 @@ export class EvolucionView extends ItemView {
       { capture: true, passive: true },
     );
     this.registerDomEvent(this.shellEl, "focusin", (event) => {
-      if (isEditableElement(event.target)) expandBars();
+      if (!isEditableElement(event.target)) return;
+      if (isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) return;
+      expandBars();
     });
     this.registerDomEvent(this.shellEl, "focusout", () => {
+      if (isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) return;
       this.topbarCollapse.reset();
     });
     const viewport = window.visualViewport;
     if (viewport) {
-      const onViewportResize = (): void => expandBars();
+      const onViewportResize = (): void => {
+        if (!isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) expandBars();
+      };
       viewport.addEventListener("resize", onViewportResize);
       this.register(() => viewport.removeEventListener("resize", onViewportResize));
     }
-    this.registerDomEvent(window, "resize", () => expandBars());
+    this.registerDomEvent(window, "resize", () => {
+      if (!isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) expandBars();
+    });
 
     this.ready = this.initBeds();
     await this.ready;
@@ -2135,8 +2145,7 @@ export class EvolucionView extends ItemView {
       this.plainNoteLink.addClass("evolucion-hidden");
       return;
     }
-    const target = path.replace(/\.md$/i, "");
-    this.plainNoteLink.setText(`[[${target}]]`);
+    this.plainNoteLink.setText(noteDisplayTitle(path));
     this.plainNoteLink.setAttr("data-path", path);
     this.plainNoteLink.setAttr("title", tr("Abrir nota en el vault"));
     this.plainNoteLink.removeClass("evolucion-hidden");

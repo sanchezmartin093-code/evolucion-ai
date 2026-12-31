@@ -263,7 +263,9 @@
       result: {
         diagnostico: b.fresh.diagnostico,
         evolucion: b.fresh.evolucion,
-        plan: b.legacyPlan || b.fresh.plan
+        plan: window.EvolucionShared.condensePlan(
+          window.EvolucionShared.cleanRetrospectivePlan(b.legacyPlan || b.fresh.plan).plan
+        )
       },
       processedSig: null,
       history: []
@@ -312,8 +314,13 @@
   var historyOpen = false;
   var statusEl = $("status");
   var savedEl = $("saved");
-  function noteWikilink(path) {
-    return "[[" + String(path).replace(/\.md$/i, "") + "]]";
+  function noteDisplayTitle(path) {
+    var base = String(path || "").split(/[\\/]/).pop().replace(/\.md$/i, "").trim();
+    var cleaned = base
+      .replace(/^\d{2}-\d{2}-\d{2}\s+/, "")
+      .replace(/\s+-\s+Evolución\s+\d{4}-\d{2}-\d{2}.*$/i, "")
+      .trim();
+    return cleaned || base;
   }
   function updatePlainNoteLink() {
     var bed = beds[activeBed];
@@ -327,7 +334,7 @@
       link.classList.add("evolucion-hidden");
       return;
     }
-    link.textContent = noteWikilink(path);
+    link.textContent = noteDisplayTitle(path);
     link.setAttribute("data-path", path);
     link.title = T("Abrir nota en el vault");
     link.classList.remove("evolucion-hidden");
@@ -1603,8 +1610,15 @@
 
   var handoffMockEl = $("handoffMock");
   var handoffMockList = $("handoffMockList");
-  var handoffMockFilter = $("handoffMockFilter");
+  var hmUndoBtn = $("handoffMockUndo");
+  var hmRedoBtn = $("handoffMockRedo");
+  var hmUndoStack = [];
+  var hmRedoStack = [];
+  var hmLastValues = {};
+  var hmApplyingHistory = false;
   var handoffFontSelect = $("handoffMockFont");
+  var handoffFontDown = $("handoffMockFontDown");
+  var handoffFontUp = $("handoffMockFontUp");
   var HANDOFF_FONT_SIZES = [7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
   var HANDOFF_FONT_DEFAULT = 12;
   var hmCustomCols = false;
@@ -1613,17 +1627,20 @@
     {
       nombre: "PÉREZ, JUAN (72 AÑOS)",
       afiliacion: ["CI: 12.345.678", "FI: 25/12/2026 · DI: D6", "VVP: 27/12 · D4", "VVC: 26/12 · D5", "SVD: 28/12 · D3", "SNG: SIN DATOS"],
-      tratamiento: "- CEFTRIAXONA D(5)\n- ATORVASTATINA 80 MG\n- ENOXAPARINA 40 MG\n- O2 0 L (AIRE AMBIENTE)"
+      tratamiento: "- CEFTRIAXONA D(5)\n- ATORVASTATINA 80 MG\n- ENOXAPARINA 40 MG\n- O2 0 L (AIRE AMBIENTE)",
+      laboratorio: "Na 138 · K 4.2 · Cl 98 · HCO3 24 · BUN 18 · Cr 1.1 · Glu 110\nPT 12 · PTT 30 · INR 1.1\nWBC 12.4 · Hb 12.8 · Hct 38 · PLT 210\nTB .8 · AST 32 · ALT 28 · ALP 90\npH 7.40 · pCO2 38 · HCO3 24 · pO2 92\nCa 9.2 · Mg 1.8 · P 3.1"
     },
     {
       nombre: "GÓMEZ, ANA (58 AÑOS)",
       afiliacion: ["CI: 20.111.222", "FI: 26/12/2026 · DI: D5", "VVP: 27/12 · D4", "VVC: SIN DATOS", "SVD: 26/12 · D5", "SNG: 26/12 · D5"],
-      tratamiento: "- PIPERACILINA-TAZOBACTAM D(5)\n- NORADRENALINA SUSPENDIDA (16/12)\n- INSULINA NPH SEGÚN GLICEMIA"
+      tratamiento: "- PIPERACILINA-TAZOBACTAM D(5)\n- NORADRENALINA SUSPENDIDA (16/12)\n- INSULINA NPH SEGÚN GLICEMIA",
+      laboratorio: "Na 132 · K 3.2 · Cl 96 · HCO3 19 · BUN 28 · Cr 1.6 · Glu 186\nPT 14 · PTT 42 · INR 1.3\nWBC 16.2 · Hb 10.4 · Hct 31 · PLT 140\nTB 1.1 · AST 48 · ALT 52 · ALP 130\npH 7.31 · pCO2 31 · HCO3 18 · pO2 74\nCa 8.6 · Mg 1.4 · P 2.1"
     },
     {
       nombre: "RODRÍGUEZ, LUIS (67 AÑOS)",
       afiliacion: ["CI: 18.222.333", "FI: 29/12/2026 · DI: D2", "VVP: 29/12 · D2", "VVC: SIN DATOS", "SVD: SIN DATOS", "SNG: SIN DATOS"],
-      tratamiento: "- CEFTRIAXONA + CLARITROMICINA D(2)\n- PREDNISONA 40 MG\n- SALBUTAMOL + IPRATROPIO A DEMANDA\n- O2 2 L/PM"
+      tratamiento: "- CEFTRIAXONA + CLARITROMICINA D(2)\n- PREDNISONA 40 MG\n- SALBUTAMOL + IPRATROPIO A DEMANDA\n- O2 2 L/PM",
+      laboratorio: "SIN DATOS"
     }
   ];
 
@@ -1635,21 +1652,104 @@
 
   function fitHandoffCells() {
     if (!handoffMockList) return;
-    handoffMockList.querySelectorAll(".hm-cell").forEach(autoResizeHandoffCell);
+    handoffMockList.querySelectorAll(".hm-cell:not(.hm-lab-input)").forEach(autoResizeHandoffCell);
   }
 
-  function applyHandoffFilter() {
+  function hmKey(index, field) { return index + ":" + field; }
+
+  function hmUpdateHistoryButtons() {
+    if (hmUndoBtn) hmUndoBtn.disabled = hmUndoStack.length === 0;
+    if (hmRedoBtn) hmRedoBtn.disabled = hmRedoStack.length === 0;
+  }
+
+  function hmRecordEdit(index, field, before, after) {
+    if (hmApplyingHistory || before === after) return;
+    var last = hmUndoStack[hmUndoStack.length - 1];
+    if (last && last.index === index && last.field === field && last.after === before) {
+      last.after = after;
+    } else {
+      hmUndoStack.push({ index: index, field: field, before: before, after: after });
+      if (hmUndoStack.length > 200) hmUndoStack.shift();
+    }
+    hmRedoStack = [];
+    hmUpdateHistoryButtons();
+  }
+
+  function hmApplyEdit(entry, value) {
     if (!handoffMockList) return;
-    var query = stripAccents((handoffMockFilter && handoffMockFilter.value || "").trim().toLowerCase());
-    handoffMockList.querySelectorAll(".hm-row").forEach(function (row) {
-      var edited = Array.prototype.map.call(row.querySelectorAll("textarea, input"), function (el) { return el.value; }).join(" ");
-      var haystack = stripAccents(((row.getAttribute("data-search") || "") + " " + edited).toLowerCase());
-      row.classList.toggle("is-hidden", !!query && haystack.indexOf(query) === -1);
-    });
+    var row = handoffMockList.querySelector('.hm-row[data-bed-idx="' + entry.index + '"]');
+    var bed = beds[entry.index];
+    if (!row || !bed) return;
+    hmApplyingHistory = true;
+    try {
+      hmLastValues[hmKey(entry.index, entry.field)] = value;
+      if (entry.field === "name") {
+        var nameInput = row.querySelector(".hm-name-input");
+        if (nameInput) nameInput.value = value;
+        bed.name = value;
+        row.setAttribute("data-search", value + " " + bed.patient);
+      } else {
+        var field = row.querySelector('.hm-field[data-field="' + entry.field + '"]');
+        var area = field && field.querySelector(".hm-cell");
+        if (!field || !area) return;
+        area.value = value;
+        if (entry.field === "laboratorio") {
+          renderMockLab(field.querySelector(".hm-lab"), value);
+        } else {
+          autoResizeHandoffCell(area);
+        }
+        syncHandoffCellInput(bed, entry.index, entry.field, value);
+      }
+    } finally {
+      hmApplyingHistory = false;
+    }
+  }
+
+  function hmUndo() {
+    var entry = hmUndoStack.pop();
+    if (!entry) return;
+    hmApplyEdit(entry, entry.before);
+    hmRedoStack.push(entry);
+    hmUpdateHistoryButtons();
+  }
+
+  function hmRedo() {
+    var entry = hmRedoStack.pop();
+    if (!entry) return;
+    hmApplyEdit(entry, entry.after);
+    hmUndoStack.push(entry);
+    hmUpdateHistoryButtons();
   }
 
   function applyMockFont(size) {
     if (handoffMockEl) handoffMockEl.style.setProperty("--handoff-mock-fs", size + "px");
+  }
+
+  function updateMockFontButtons() {
+    if (!handoffFontSelect) return;
+    var size = Number(handoffFontSelect.value) || HANDOFF_FONT_DEFAULT;
+    var index = HANDOFF_FONT_SIZES.indexOf(size);
+    if (index < 0) index = HANDOFF_FONT_SIZES.indexOf(HANDOFF_FONT_DEFAULT);
+    if (handoffFontDown) handoffFontDown.disabled = index <= 0;
+    if (handoffFontUp) handoffFontUp.disabled = index >= HANDOFF_FONT_SIZES.length - 1;
+  }
+
+  function setMockFont(size) {
+    var next = Math.min(HANDOFF_FONT_SIZES[HANDOFF_FONT_SIZES.length - 1], Math.max(HANDOFF_FONT_SIZES[0], size));
+    applyMockFont(next);
+    if (handoffFontSelect) handoffFontSelect.value = String(next);
+    updateMockFontButtons();
+    fitHandoffCells();
+  }
+
+  function stepMockFont(direction) {
+    if (!handoffFontSelect) return;
+    var size = Number(handoffFontSelect.value) || HANDOFF_FONT_DEFAULT;
+    var index = HANDOFF_FONT_SIZES.indexOf(size);
+    if (index < 0) index = HANDOFF_FONT_SIZES.indexOf(HANDOFF_FONT_DEFAULT);
+    var nextIndex = Math.min(HANDOFF_FONT_SIZES.length - 1, Math.max(0, index + direction));
+    if (nextIndex === index) return;
+    setMockFont(HANDOFF_FONT_SIZES[nextIndex]);
   }
 
   function initHandoffFontSelect() {
@@ -1665,9 +1765,11 @@
     handoffFontSelect.value = String(HANDOFF_FONT_DEFAULT);
     handoffFontSelect.addEventListener("change", function () {
       var size = Number(handoffFontSelect.value) || HANDOFF_FONT_DEFAULT;
-      applyMockFont(size);
-      fitHandoffCells();
+      setMockFont(size);
     });
+    if (handoffFontDown) handoffFontDown.addEventListener("click", function () { stepMockFont(-1); });
+    if (handoffFontUp) handoffFontUp.addEventListener("click", function () { stepMockFont(1); });
+    updateMockFontButtons();
   }
 
   function autoHmColumns() {
@@ -1675,9 +1777,11 @@
     var avail = scroller && scroller.clientWidth > 0 ? scroller.clientWidth - 2 : 396;
     var compact = avail <= 640;
     var cama = compact ? 76 : 100;
-    var minOther = compact ? 116 : 90;
-    var each = Math.max(minOther, Math.floor((avail - cama) / 4));
-    return [cama, each, each, each];
+    var weights = [1, 1.05, 1.05, 1.85];
+    var sum = weights.reduce(function (total, value) { return total + value; }, 0);
+    var unit = (avail - cama) / sum;
+    var rest = weights.map(function (weight) { return Math.max(compact ? 72 : 60, Math.round(unit * weight)); });
+    return [cama].concat(rest);
   }
 
   var hmColEls = [];
@@ -1686,14 +1790,16 @@
     var w = (widths || autoHmColumns()).map(function (value) { return Math.round(value); });
     hmColWidths = widths ? w : null;
     hmColEls.forEach(function (col, index) {
-      col.style.width = index < 4 ? w[index] + "px" : "";
+      col.style.width = index < 5 ? w[index] + "px" : "";
     });
     var table = handoffMockList ? handoffMockList.querySelector(".hm-table") : null;
     if (table) {
       var scroller = handoffMockEl ? handoffMockEl.querySelector(".handoff-mock-scroll") : null;
       var compact = scroller && scroller.clientWidth > 0 && scroller.clientWidth <= 640;
-      var minLast = widths ? (compact ? 116 : 70) : Math.max(70, w[3]);
-      table.style.minWidth = Math.round(w[0] + w[1] + w[2] + w[3] + minLast) + "px";
+      var minLast = Math.max(compact ? 116 : 80, w[4] || 0);
+      var sum = 0;
+      for (var i = 0; i < 5; i++) sum += w[i] || 0;
+      table.style.minWidth = Math.round(sum + minLast) + "px";
     }
   }
 
@@ -1751,7 +1857,8 @@
           afiliacion: (areas[0] && areas[0].value) || "",
           diagnosticos: (areas[1] && areas[1].value) || "",
           tratamiento: (areas[2] && areas[2].value) || "",
-          planes: (areas[3] && areas[3].value) || ""
+          laboratorio: (areas[3] && areas[3].value) || "",
+          planes: (areas[4] && areas[4].value) || ""
         }
       });
     });
@@ -1769,6 +1876,8 @@
         row.cells.diagnosticos.trim() || "SIN DATOS",
         "TRATAMIENTO",
         row.cells.tratamiento.trim() || "SIN DATOS",
+        "LABORATORIO",
+        row.cells.laboratorio.trim() || "SIN DATOS",
         "PLANES",
         row.cells.planes.trim() || "SIN DATOS"
       ].join("\n");
@@ -1788,11 +1897,11 @@
       "",
       "# Entrega de guardia — 30/12/2026",
       "",
-      "| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Planes |",
-      "| --- | --- | --- | --- | --- |"
+      "| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Laboratorio | Planes |",
+      "| --- | --- | --- | --- | --- | --- |"
     ];
     rows.forEach(function (row) {
-      lines.push("| " + cell(row.name) + " | " + cell(row.cells.afiliacion) + " | " + cell(row.cells.diagnosticos) + " | " + cell(row.cells.tratamiento) + " | " + cell(row.cells.planes) + " |");
+      lines.push("| " + cell(row.name) + " | " + cell(row.cells.afiliacion) + " | " + cell(row.cells.diagnosticos) + " | " + cell(row.cells.tratamiento) + " | " + cell(row.cells.laboratorio) + " | " + cell(row.cells.planes) + " |");
     });
     return lines.join("\n") + "\n";
   }
@@ -1833,20 +1942,23 @@
 
   function buildHandoffMockWordHtml() {
     var rows = collectHandoffMockRows();
-    var sizes = [8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
-    var fontSize = sizes[sizes.length - 1];
-    for (var i = 0; i < sizes.length; i++) {
-      fontSize = sizes[i];
-      if (estimateMockWordHeight(rows, fontSize) <= (210 - 16)) break;
-    }
-    var titleSize = fontSize + 2.5;
-    var cols = [8, 22, 22, 22, 26].map(function (pct) { return '<col style="width:' + pct + '%">'; }).join("");
-    var headers = [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Planes")].map(function (label) { return "<th>" + escapeMockHtml(label) + "</th>"; }).join("");
+    var fontSize = 8;
+    var titleSize = 10;
+    var cols = [6, 13, 15, 15, 31, 20].map(function (pct) { return '<col style="width:' + pct + '%">'; }).join("");
+    var headers = [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Laboratorio"), T("Planes")].map(function (label) { return "<th>" + escapeMockHtml(label) + "</th>"; }).join("");
     var bodyRows = rows.map(function (row) {
-      var cells = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento, row.cells.planes]
+      var cells = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento]
         .map(function (text) { return "<td>" + mockHtmlMultiline(text) + "</td>"; })
         .join("");
-      return "<tr>" + cells + "</tr>";
+      var groups = splitMockLabGroups(row.cells.laboratorio);
+      var labHtml = groups.length
+        ? groups.map(function (group, index) {
+            var border = index < groups.length - 1 ? "border-bottom:0.5pt solid #c8c8c8;padding-bottom:0.5pt;margin-bottom:0.5pt;" : "";
+            return '<div style="' + border + '">' + escapeMockHtml(group.join(" · ")) + "</div>";
+          }).join("")
+        : mockHtmlMultiline(row.cells.laboratorio);
+      var planes = "<td>" + mockHtmlMultiline(row.cells.planes) + "</td>";
+      return "<tr>" + cells + '<td style="font-size:7pt;line-height:1.2;">' + labHtml + "</td>" + planes + "</tr>";
     }).join("\n");
     var subtitle = "30/12/2026 · " + rows.length + (rows.length === 1 ? " CAMA" : " CAMAS");
     return [
@@ -1861,9 +1973,9 @@
       "@page { size: A4 landscape; margin: 8mm; }",
       "body { font-family: Arial, Helvetica, sans-serif; color: #111111; margin: 0; }",
       "h1 { font-size: " + titleSize + "pt; margin: 0 0 1pt 0; letter-spacing: 0.2pt; }",
-      ".sub { font-size: " + Math.max(6, fontSize - 1) + "pt; color: #444444; margin: 0 0 3pt 0; }",
+      ".sub { font-size: 9pt; color: #444444; margin: 0 0 3pt 0; }",
       "table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: " + fontSize + "pt; line-height: 1.2; }",
-      "th { background: #e6e6e6; border: 0.5pt solid #555555; text-align: left; text-transform: uppercase; letter-spacing: 0.2pt; padding: 2pt 3pt; vertical-align: bottom; }",
+      "th { background: #e6e6e6; border: 0.5pt solid #555555; text-align: left; text-transform: uppercase; letter-spacing: 0.2pt; padding: 2pt 3pt; vertical-align: bottom; font-size: 8pt; }",
       "td { border: 0.5pt solid #555555; vertical-align: top; padding: 2pt 3pt; white-space: pre-wrap; word-wrap: break-word; }",
       "tr { page-break-inside: avoid; }",
       "</style>",
@@ -1875,7 +1987,7 @@
       "<table>",
       "<colgroup>" + cols + "</colgroup>",
       "<thead><tr>" + headers + "</tr></thead>",
-      "<tbody>" + (bodyRows || '<tr><td colspan="5">SIN DATOS</td></tr>') + "</tbody>",
+      "<tbody>" + (bodyRows || '<tr><td colspan="6">SIN DATOS</td></tr>') + "</tbody>",
       "</table>",
       "</div>",
       "</body>",
@@ -1883,14 +1995,20 @@
     ].join("\n");
   }
 
-  function mockWordFontSize(rows) {
-    var sizes = [8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
-    var fontSize = sizes[sizes.length - 1];
-    for (var i = 0; i < sizes.length; i++) {
-      fontSize = sizes[i];
-      if (estimateMockWordHeight(rows, fontSize) <= (210 - 16)) break;
-    }
-    return fontSize;
+  function mockWordFontSize() {
+    return 8;
+  }
+
+  function mockDocxLabCell(width, text) {
+    var groups = splitMockLabGroups(text);
+    var runProps = mockDocxRunProps(14, false, false, null);
+    var paragraphs = groups.length
+      ? groups.map(function (group, index) {
+          var border = index < groups.length - 1 ? '<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="C8C8C8"/></w:pBdr>' : "";
+          return '<w:p><w:pPr>' + border + '<w:spacing w:before="0" w:after="20" w:line="240" w:lineRule="auto"/></w:pPr><w:r>' + runProps + '<w:t xml:space="preserve">' + escapeMockXml(group.join(" · ")) + "</w:t></w:r></w:p>";
+        }).join("")
+      : mockDocxCellParagraphs("SIN DATOS", 14, false, false, null);
+    return '<w:tc><w:tcPr><w:tcW w:w="' + width + '" w:type="dxa"/><w:vAlign w:val="top"/></w:tcPr>' + paragraphs + "</w:tc>";
   }
 
   function escapeMockXml(value) {
@@ -2016,15 +2134,14 @@
 
   function buildHandoffMockDocx() {
     var rows = collectHandoffMockRows();
-    var fontSize = mockWordFontSize(rows);
-    var halfPoints = Math.round(fontSize * 2);
-    var titleHalf = Math.round((fontSize + 2.5) * 2);
-    var subHalf = Math.round(Math.max(6, fontSize - 1) * 2);
+    var halfPoints = 16;
+    var titleHalf = 20;
+    var subHalf = 18;
     var pageW = 16838;
     var pageH = 11906;
     var margin = 454;
     var tableW = pageW - margin * 2;
-    var pcts = [8, 22, 22, 22, 26];
+    var pcts = [6, 13, 15, 15, 31, 20];
     var widths = [];
     var used = 0;
     for (var c = 0; c < pcts.length; c++) {
@@ -2032,17 +2149,20 @@
       used += width;
       widths.push(width);
     }
-    var headers = [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Planes")];
+    var headers = [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Laboratorio"), T("Planes")];
     var headerRow = "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" + headers.map(function (label, index) {
       return mockDocxCell(widths[index], label, halfPoints, { header: true });
     }).join("") + "</w:tr>";
     var bodyRows = rows.map(function (row) {
-      var values = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento, row.cells.planes];
-      return "<w:tr><w:trPr><w:cantSplit/></w:trPr>" + values.map(function (text, index) {
+      var values = [row.name, row.cells.afiliacion, row.cells.diagnosticos, row.cells.tratamiento];
+      var left = values.map(function (text, index) {
         return mockDocxCell(widths[index], text, halfPoints);
-      }).join("") + "</w:tr>";
+      }).join("");
+      var lab = mockDocxLabCell(widths[4], row.cells.laboratorio);
+      var planes = mockDocxCell(widths[5], row.cells.planes, halfPoints);
+      return "<w:tr><w:trPr><w:cantSplit/></w:trPr>" + left + lab + planes + "</w:tr>";
     }).join("");
-    var emptyRow = rows.length ? "" : "<w:tr><w:trPr><w:cantSplit/></w:trPr>" + mockDocxCell(tableW, "SIN DATOS", halfPoints, { gridSpan: 5 }) + "</w:tr>";
+    var emptyRow = rows.length ? "" : "<w:tr><w:trPr><w:cantSplit/></w:trPr>" + mockDocxCell(tableW, "SIN DATOS", halfPoints, { gridSpan: 6 }) + "</w:tr>";
     var subtitle = "30/12/2026 · " + rows.length + (rows.length === 1 ? " CAMA" : " CAMAS");
     var border = function (name) { return '<w:' + name + ' w:val="single" w:sz="4" w:space="0" w:color="555555"/>'; };
     var grid = widths.map(function (w) { return '<w:gridCol w:w="' + w + '"/>'; }).join("");
@@ -2068,7 +2188,7 @@
       { name: "[Content_Types].xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>') },
       { name: "_rels/.rels", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>') },
       { name: "word/document.xml", data: encoder.encode(documentXml) },
-      { name: "word/styles.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="es-AR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId=T("Normal")><w:name w:val=T("Normal")/><w:qFormat/></w:style></w:styles>') },
+      { name: "word/styles.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="es-AR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>') },
       { name: "word/_rels/document.xml.rels", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
       { name: "docProps/core.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Entrega de guardia — 30/12/2026</dc:title><dc:creator>Evolución AI</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + iso + "</dcterms:modified></cp:coreProperties>") },
       { name: "docProps/app.xml", data: encoder.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Evolución AI</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged><AppVersion>16.0000</AppVersion></Properties>') }
@@ -2084,9 +2204,11 @@
         afiliacion: [nombre]
           .concat(demo.afiliacion || ["CI: SIN DATOS", "FI: SIN DATOS", "VVP: SIN DATOS", "VVC: SIN DATOS", "SVD: SIN DATOS", "SNG: SIN DATOS"])
           .join("\n"),
-        tratamiento: demo.tratamiento || "SIN DATOS"
+        tratamiento: demo.tratamiento || "SIN DATOS",
+        laboratorio: demo.laboratorio || "SIN DATOS"
       };
     }
+    if (!bed.handoff.laboratorio) bed.handoff.laboratorio = "SIN DATOS";
     return bed.handoff;
   }
 
@@ -2095,15 +2217,23 @@
     var result = bed.result || { diagnostico: "", evolucion: "", plan: "" };
     handoff.afiliacion = window.EvolucionShared.syncAfiliacionWithPatient(handoff.afiliacion, bed.patient);
     handoff.diagnosticos = (result.diagnostico || "").trim() || "SIN DATOS";
+    var futurePlan = (result.plan || "").trim();
+    if (futurePlan) {
+      futurePlan = window.EvolucionShared.condensePlan(
+        window.EvolucionShared.cleanRetrospectivePlan(futurePlan).plan
+      );
+    }
     handoff.planes = window.EvolucionShared.joinHandoffPlanes(
-      (result.plan || "").trim(),
+      futurePlan,
       handoffPendingBlock(bed)
     );
     if (!handoff.tratamiento) handoff.tratamiento = "SIN DATOS";
+    if (!handoff.laboratorio) handoff.laboratorio = "SIN DATOS";
     return {
       afiliacion: handoff.afiliacion,
       diagnosticos: handoff.diagnosticos,
       tratamiento: handoff.tratamiento,
+      laboratorio: handoff.laboratorio,
       planes: handoff.planes
     };
   }
@@ -2150,9 +2280,52 @@
     }
   }
 
+  function splitMockLabGroups(value) {
+    var raw = String(value || "").trim();
+    if (!raw || /^sin\s+datos$/i.test(raw)) return [];
+    return raw.split(/\r?\n/).map(function (line) {
+      return line.split(/\s*[·•|;]\s*|\s{2,}/).map(function (item) { return item.trim(); }).filter(Boolean);
+    }).filter(function (group) { return group.length > 0; });
+  }
+
+  function renderMockLab(container, value) {
+    container.innerHTML = "";
+    var groups = splitMockLabGroups(value);
+    if (!groups.length) {
+      var empty = document.createElement("span");
+      empty.className = "hm-lab-empty";
+      empty.textContent = String(value || "").trim() || "SIN DATOS";
+      container.appendChild(empty);
+      return;
+    }
+    groups.forEach(function (group) {
+      var groupEl = document.createElement("div");
+      groupEl.className = "hm-lab-group";
+      group.forEach(function (item) {
+        var chip = document.createElement("span");
+        chip.className = "hm-lab-chip";
+        var match = /^(\S+)\s+(.+)$/.exec(item);
+        if (match) {
+          var b = document.createElement("b");
+          b.textContent = match[1];
+          chip.appendChild(b);
+          chip.appendChild(document.createTextNode(" " + match[2]));
+        } else {
+          chip.textContent = item;
+        }
+        groupEl.appendChild(chip);
+      });
+      container.appendChild(groupEl);
+    });
+  }
+
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
     snapshotActiveBed();
+    hmUndoStack = [];
+    hmRedoStack = [];
+    hmLastValues = {};
+    hmUpdateHistoryButtons();
     var costEl = $("handoffMockCost");
     if (costEl) {
       var inputTokens = beds.reduce(function (sum, bed) {
@@ -2166,7 +2339,7 @@
     var table = document.createElement("table");
     table.className = "hm-table";
     var colgroup = document.createElement("colgroup");
-    for (var c = 0; c < 5; c++) {
+    for (var c = 0; c < 6; c++) {
       var col = document.createElement("col");
       colgroup.appendChild(col);
       hmColEls.push(col);
@@ -2176,14 +2349,14 @@
     var head = document.createElement("tr");
     head.className = "hm-head";
     var headCells = [];
-    [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Planes")].forEach(function (label) {
+    [T("Cama"), T("Datos de afiliación"), T("Diagnósticos"), T("Tratamiento"), T("Laboratorio"), T("Planes")].forEach(function (label) {
       var th = document.createElement("th");
       th.className = "hm-th";
       th.textContent = label;
       head.appendChild(th);
       headCells.push(th);
     });
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 5; i++) {
       var resizer = document.createElement("div");
       resizer.className = "hm-resizer";
       resizer.setAttribute("data-col", String(i));
@@ -2202,6 +2375,7 @@
       var patient = bed.patient;
       var row = document.createElement("tr");
       row.className = "hm-row";
+      row.setAttribute("data-bed-idx", String(index));
       row.setAttribute("data-search", bed.name + " " + patient);
       var bedTd = document.createElement("td");
       bedTd.className = "hm-bed";
@@ -2214,7 +2388,11 @@
       nameInput.spellcheck = false;
       nameInput.setAttribute("title", T("Editar nombre de la cama"));
       nameInput.setAttribute("aria-label", TF("Nombre de la cama {name}", { name: bed.name }));
+      hmLastValues[hmKey(index, "name")] = nameInput.value;
       nameInput.addEventListener("input", function () {
+        var before = hmLastValues[hmKey(index, "name")] || "";
+        hmRecordEdit(index, "name", before, nameInput.value);
+        hmLastValues[hmKey(index, "name")] = nameInput.value;
         var cleaned = nameInput.value.trim();
         if (!cleaned) return;
         bed.name = cleaned;
@@ -2247,23 +2425,42 @@
       bedCell.appendChild(openRowBtn);
       bedTd.appendChild(bedCell);
       row.appendChild(bedTd);
-      ["afiliacion", "diagnosticos", "tratamiento", "planes"].forEach(function (key) {
+      ["afiliacion", "diagnosticos", "tratamiento", "laboratorio", "planes"].forEach(function (key) {
         var field = document.createElement("td");
         field.className = "hm-field";
         field.setAttribute("data-field", key);
         var label = document.createElement("div");
         label.className = "hm-label";
-        label.textContent = { afiliacion: T("Datos de afiliación"), diagnosticos: T("Diagnósticos"), tratamiento: T("Tratamiento"), planes: T("Planes") }[key];
+        label.textContent = { afiliacion: T("Datos de afiliación"), diagnosticos: T("Diagnósticos"), tratamiento: T("Tratamiento"), laboratorio: T("Laboratorio"), planes: T("Planes") }[key];
         var area = document.createElement("textarea");
         area.className = "hm-cell";
         area.spellcheck = false;
         area.setAttribute("aria-label", TF("{title} de {bed}", { title: label.textContent, bed: bed.name }));
         area.value = cells[key];
+        hmLastValues[hmKey(index, key)] = area.value;
+        field.appendChild(label);
+        if (key === "laboratorio") {
+          area.classList.add("hm-lab-input");
+          var lab = document.createElement("div");
+          lab.className = "hm-lab";
+          renderMockLab(lab, area.value);
+          lab.addEventListener("click", function () {
+            field.classList.add("is-editing");
+            area.focus();
+          });
+          area.addEventListener("blur", function () {
+            field.classList.remove("is-editing");
+            renderMockLab(lab, area.value);
+          });
+          field.appendChild(lab);
+        }
         area.addEventListener("input", function () {
-          autoResizeHandoffCell(area);
+          var before = hmLastValues[hmKey(index, key)] || "";
+          hmRecordEdit(index, key, before, area.value);
+          hmLastValues[hmKey(index, key)] = area.value;
+          if (key !== "laboratorio") autoResizeHandoffCell(area);
           syncHandoffCellInput(bed, index, key, area.value);
         });
-        field.appendChild(label);
         field.appendChild(area);
         row.appendChild(field);
       });
@@ -2276,9 +2473,8 @@
     if (hmScroll) hmScroll.scrollTop = 0;
     var fullBtn = $("handoffMockFull");
     if (fullBtn) fullBtn.textContent = T("Ampliar");
-    if (handoffMockFilter) handoffMockFilter.value = "";
     handoffMockEl.hidden = false;
-    applyMockFont(Number(handoffFontSelect && handoffFontSelect.value) || HANDOFF_FONT_DEFAULT);
+    setMockFont(Number(handoffFontSelect && handoffFontSelect.value) || HANDOFF_FONT_DEFAULT);
     applyHmColumns(hmColWidths);
     refreshHmLayout();
     requestAnimationFrame(refreshHmLayout);
@@ -2482,7 +2678,9 @@
       el.addEventListener("click", closeHandoffMock);
     });
   }
-  if (handoffMockFilter) handoffMockFilter.addEventListener("input", applyHandoffFilter);
+  if (hmUndoBtn) hmUndoBtn.addEventListener("click", hmUndo);
+  if (hmRedoBtn) hmRedoBtn.addEventListener("click", hmRedo);
+  hmUpdateHistoryButtons();
   var handoffGenBtn = $("handoffMockGen");
   if (handoffGenBtn) {
     handoffGenBtn.addEventListener("click", function () {
@@ -2578,7 +2776,7 @@
       closeHandoffMore();
     });
   }
-  ["handoffMockCopy", "handoffMockWa", "handoffMockNote", "handoffMockRegen"].forEach(function (id) {
+  ["handoffMockCopy", "handoffMockNote", "handoffMockRegen", "handoffMockUndo", "handoffMockRedo", "handoffMockRefresh", "handoffMockFull"].forEach(function (id) {
     var el = $(id);
     if (el) el.addEventListener("click", closeHandoffMore);
   });
@@ -3007,16 +3205,29 @@
   }
   window.addEventListener("scroll", function () {
     var y = window.scrollY || document.documentElement.scrollTop || 0;
-    var blocked = isEditableElement(document.activeElement) && shell.contains(document.activeElement);
+    var narrow = window.matchMedia("(max-width: 760px)").matches;
+    var blocked = !narrow && isEditableElement(document.activeElement) && shell.contains(document.activeElement);
     var collapsed = mainCollapse.handle(y, document.documentElement.scrollHeight, window.innerHeight, Date.now(), blocked);
     shell.classList.toggle("is-topbar-collapsed", collapsed);
   }, { passive: true });
+  function isNarrowViewport() {
+    return window.matchMedia("(max-width: 760px)").matches;
+  }
   shell.addEventListener("focusin", function (event) {
-    if (isEditableElement(event.target)) expandMainBars();
+    if (!isEditableElement(event.target)) return;
+    if (isNarrowViewport()) return;
+    expandMainBars();
   });
-  shell.addEventListener("focusout", function () { mainCollapse.reset(); });
-  window.addEventListener("resize", function () { expandMainBars(); });
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { expandMainBars(); });
+  shell.addEventListener("focusout", function () {
+    if (isNarrowViewport()) return;
+    mainCollapse.reset();
+  });
+  window.addEventListener("resize", function () {
+    if (!isNarrowViewport()) expandMainBars();
+  });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", function () {
+    if (!isNarrowViewport()) expandMainBars();
+  });
 
   function flashPrevButton(btn, original) {
     if (!btn) return;

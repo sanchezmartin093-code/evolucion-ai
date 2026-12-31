@@ -260,7 +260,7 @@ export function mergeSettings(
         : defaults.handoffFontSize,
     handoffColWidths:
       Array.isArray(loaded.handoffColWidths) &&
-      loaded.handoffColWidths.length === 4 &&
+      loaded.handoffColWidths.length === 5 &&
       loaded.handoffColWidths.every(
         (value) => typeof value === "number" && Number.isFinite(value) && value >= 30,
       )

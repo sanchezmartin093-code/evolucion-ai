@@ -7,12 +7,10 @@
 <style>
   html, body { margin: 0; padding: 0; background: transparent; }
   :root {
-    --font-interface: system-ui, sans-serif;
-    --font-text: var(--font-interface);
-    --font-monospace: ui-monospace, monospace;
+    /* Sin fuentes hardcodeadas: hereda la del sistema o la que publique el tema. */
   }
   body {
-    font-family: var(--font-interface);
+    font-family: var(--font-interface, var(--font-text, system-ui));
     -webkit-font-smoothing: antialiased;
   }
 
@@ -173,6 +171,7 @@
   .evolucion-nav { display: none; }
 
   .evolucion-topbar { display: contents; }
+  .evolucion-chrome { display: contents; }
 
   .evolucion-shell:not(.is-advanced) .evolucion-advanced-only { display: none !important; }
 
@@ -521,7 +520,7 @@
     box-sizing: border-box;
     height: 430px;
     resize: none;
-    font-family: var(--font-monospace);
+    font-family: var(--font-text, inherit);
     font-size: 11.5px;
     line-height: 1.5;
     white-space: pre-wrap;
@@ -663,7 +662,7 @@
     box-sizing: border-box;
     height: 84px;
     resize: none;
-    font-family: var(--font-text);
+    font-family: var(--font-text, inherit);
     font-size: 12px;
     line-height: 1.5;
     color: var(--text-normal);
@@ -1189,7 +1188,7 @@
     padding: 3px 5px;
     transform: rotate(-1.6deg);
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
-    font-family: var(--font-monospace);
+    font-family: var(--font-text, inherit);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -1398,7 +1397,7 @@
     box-sizing: border-box;
     height: 190px;
     resize: none;
-    font-family: var(--font-monospace);
+    font-family: var(--font-text, inherit);
     font-size: 10.5px;
     line-height: 1.45;
     white-space: pre-wrap;
@@ -1423,7 +1422,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: var(--font-monospace);
+    font-family: var(--font-text, inherit);
     font-size: 10.5px;
     color: var(--text-accent);
     cursor: pointer;
@@ -1512,7 +1511,7 @@
     border-radius: 5px;
     cursor: pointer;
   }
-  .evolucion-diff { font-family: var(--font-monospace); font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .evolucion-diff { font-family: var(--font-text, inherit); font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   .evolucion-diff-col { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); margin-top: 3px; }
   .diff-line { display: block; padding: 0 4px; border-radius: 3px; }
   .diff-line.is-add { background: rgba(76, 175, 125, 0.16); color: #9be3b8; }
@@ -1537,7 +1536,7 @@
     overflow: hidden;
     border: 1px solid transparent;
     color: var(--text-normal);
-    font-family: var(--font-monospace);
+    font-family: var(--font-text, inherit);
     font-size: 10.5px;
     line-height: 1.45;
     padding: 7px 8px;
@@ -1642,7 +1641,7 @@
     height: auto;
     min-height: 0;
     resize: none;
-    font-family: var(--font-monospace);
+    font-family: var(--font-text, inherit);
     font-size: 13px;
     line-height: 1.5;
     white-space: pre-wrap;
@@ -1662,7 +1661,7 @@
     height: 330px;
     min-height: 330px;
     resize: none;
-    font-family: var(--font-monospace);
+    font-family: var(--font-text, inherit);
     font-size: 10.5px;
     line-height: 1.45;
     white-space: pre-wrap;
@@ -1734,10 +1733,43 @@
       will-change: transform;
     }
 
-    .evolucion-shell.is-topbar-collapsed .evolucion-topbar {
+    .evolucion-chrome {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: sticky;
+      top: 0;
+      z-index: 12;
+      margin: -8px -8px 0;
+      padding: 0 8px 6px;
+      background: #1e1e1e;
+      border-bottom: 1px solid var(--background-modifier-border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+      transition: transform 0.18s ease, opacity 0.18s ease;
+      will-change: transform;
+    }
+
+    .evolucion-chrome > .evolucion-topbar {
+      margin: 0;
+      padding: 8px 0 0;
+      position: static;
+      z-index: auto;
+      background: transparent;
+      border-bottom: 0;
+      box-shadow: none;
+      transition: none;
+    }
+
+    .evolucion-shell.is-topbar-collapsed .evolucion-topbar,
+    .evolucion-shell.is-topbar-collapsed .evolucion-chrome {
       transform: translateY(calc(-100% - 12px));
       opacity: 0;
       pointer-events: none;
+    }
+
+    .evolucion-shell.is-topbar-collapsed .evolucion-chrome > .evolucion-topbar {
+      transform: none;
+      opacity: 1;
     }
     .evolucion-beds { flex-wrap: nowrap; align-items: center; gap: 5px; }
     .evolucion-beds-tabs { gap: 5px; padding-bottom: 2px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
@@ -2069,16 +2101,19 @@
     cursor: pointer;
   }
   .handoff-mock.is-collapsed .handoff-mock-restore { display: inline-flex; align-items: center; justify-content: center; }
-  .handoff-mock-more { display: contents; }
-  .handoff-mock-morebtn { display: none !important; }
-  .handoff-mock-actions > .handoff-mock-filter { order: 0; }
+  .handoff-mock-more { display: none; position: absolute; top: calc(100% + 5px); right: 0; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 200px; padding: 6px; background: var(--background-secondary); border: 1px solid #454545; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); }
+  .handoff-mock-actions.is-menu-open .handoff-mock-more { display: flex; }
   .handoff-mock-actions > .mod-cta { order: 1; }
-  .handoff-mock-more #handoffMockCopy { order: 2; }
-  .handoff-mock-more #handoffMockWa { order: 3; }
-  .handoff-mock-more #handoffMockNote { order: 4; }
-  .handoff-mock-word { order: 5; }
-  .handoff-mock-more .handoff-mock-fontselect { order: 6; }
-  .handoff-mock-morebtn { order: 7; }
+  .handoff-mock-word { order: 2; }
+  .handoff-mock-fontctl { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; order: 3; }
+  .handoff-mock-fontbtn { width: 30px; padding: 0; font-weight: 700; }
+  .handoff-mock-fontbtn:disabled { opacity: 0.45; cursor: default; }
+  .handoff-mock-wa { order: 4; }
+  .handoff-mock-morebtn { display: inline-flex !important; min-width: 30px; height: 30px; font-size: 18px !important; line-height: 1; order: 5; }
+  .handoff-mock-undo, .handoff-mock-redo { width: 100%; padding: 0 12px; font-weight: 700; justify-content: flex-start; }
+  .handoff-mock-undo:disabled, .handoff-mock-redo:disabled { opacity: 0.45; cursor: default; }
+  .handoff-mock-more .handoff-mock-btn { width: 100%; justify-content: flex-start; height: 36px; padding: 0 10px; font-size: 12.5px; }
+  .handoff-mock-more .handoff-mock-fontselect { width: 100%; height: 36px; font-size: 12.5px; }
   .handoff-mock-filter {
     flex: 0 1 200px;
     min-width: 100px;
@@ -2130,7 +2165,7 @@
   }
   .handoff-mock-fontselect:focus { border-color: var(--interactive-accent); outline: none; }
   .handoff-mock-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; border: 1px solid #3c3c3c; border-radius: 8px; background: var(--background-primary); }
-  .handoff-mock-list { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+  .handoff-mock-list { display: flex; flex-direction: column; min-width: 0; width: 100%; font-family: var(--font-text, inherit); }
   .hm-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
   .hm-row > * { min-width: 0; box-sizing: border-box; }
   .hm-head th { position: sticky; top: 0; z-index: 3; background: var(--background-secondary); }
@@ -2190,6 +2225,7 @@
   .hm-open:hover { color: var(--text-normal); background: #333333; }
   .hm-cell {
     display: block;
+    font-family: var(--font-text, inherit);
     width: 100%;
     min-height: 34px;
     resize: none;
@@ -2206,6 +2242,14 @@
   }
   .hm-cell:hover { background: #262626; border-color: #454545; }
   .hm-cell:focus { background: #262626; border-color: var(--interactive-accent); outline: none; box-shadow: 0 0 0 1px var(--interactive-accent); }
+  .hm-lab { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 6px; padding: 2px 1px; cursor: text; }
+  .hm-lab-group { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 5px; min-width: 0; padding: 2px 4px; border: 1px solid #3c3c3c; border-radius: 4px; }
+  .hm-lab-chip { font-size: var(--handoff-mock-fs, 11px); line-height: 1.25; white-space: nowrap; color: var(--text-normal); font-variant-numeric: tabular-nums; }
+  .hm-lab-chip b { font-weight: 600; color: var(--text-muted); }
+  .hm-lab-empty { grid-column: 1 / -1; font-size: var(--handoff-mock-fs, 11px); color: var(--text-muted); }
+  .hm-lab-input { display: none; }
+  .hm-field.is-editing .hm-lab { display: none; }
+  .hm-field.is-editing .hm-lab-input { display: block; min-height: 80px; white-space: pre-wrap; }
   .hm-row.is-hidden { display: none; }
 
   /* Mock en horizontal (Ampliar): rota la hoja para usarla como pantalla ancha */
@@ -2237,10 +2281,12 @@
   .handoff-mock.is-rotated .hm-th { padding: 7px 6px; font-size: 10px; letter-spacing: 0.01em; }
   .handoff-mock.is-rotated .hm-bed { padding: 5px 4px; gap: 2px; }
   .handoff-mock.is-rotated .hm-name-input { font-size: 12px; min-height: 40px; padding: 7px 4px; }
-  .handoff-mock.is-rotated .hm-open { height: 40px; min-width: 56px; padding: 0 8px; font-size: 12px; }
+  .handoff-mock.is-rotated .hm-open { height: 28px; min-width: 39px; padding: 0 4px; font-size: 8.5px; }
   .handoff-mock.is-rotated .hm-field { padding: 3px 4px; }
   .handoff-mock.is-rotated .hm-cell { line-height: 1.36; padding: 3px 5px; min-height: 34px; }
   .handoff-mock.is-rotated .handoff-mock-fontselect { height: 40px; font-size: 12px; }
+  .handoff-mock.is-rotated .handoff-mock-fontbtn { width: 40px; min-width: 40px; height: 40px; }
+  .handoff-mock.is-rotated .handoff-mock-wa { width: 40px; height: 40px; }
 
   @media (max-width: 760px) {
     .handoff-mock { padding: 0; align-items: stretch; justify-content: stretch; }
@@ -2256,27 +2302,34 @@
     }
     .handoff-mock-title { display: none; }
     .handoff-mock-head { flex-direction: column; align-items: stretch; gap: 6px; }
-    .handoff-mock-headactions { flex-wrap: wrap; justify-content: flex-end; }
-    .handoff-mock-actions { gap: 5px; width: 100%; }
-    .handoff-mock-filter { flex: 1 1 80px; min-width: 80px; height: 44px; font-size: 16px; padding: 0 10px; }
+    .handoff-mock-headactions { flex-wrap: wrap; justify-content: flex-start; gap: 4px; width: 100%; }
+    .handoff-mock-actions { gap: 4px; width: 100%; }
+    .handoff-mock-filter { flex: 1 1 56px; min-width: 56px; height: 44px; font-size: 16px; padding: 0 10px; }
+    .handoff-mock-fontctl { gap: 0; }
     .handoff-mock-more { display: none; position: absolute; top: calc(100% + 5px); right: 0; z-index: 30; flex-direction: column; align-items: stretch; gap: 4px; min-width: 200px; padding: 6px; background: var(--background-secondary); border: 1px solid #454545; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); }
     .handoff-mock-actions.is-menu-open .handoff-mock-more { display: flex; }
     .handoff-mock-morebtn { display: inline-flex !important; min-width: 44px; height: 44px; font-size: 18px !important; line-height: 1; }
     .handoff-mock-more .handoff-mock-btn { width: 100%; justify-content: flex-start; height: 44px; padding: 0 12px; font-size: 13.5px; }
     .handoff-mock-more .handoff-mock-fontselect { width: 100%; height: 44px; font-size: 14px; }
     .handoff-mock-btn { height: 44px; padding: 0 12px; font-size: 13px; }
+    .handoff-mock-fontbtn { width: 36px; min-width: 36px; height: 44px; padding: 0; }
+    .handoff-mock-undo, .handoff-mock-redo { width: 100%; min-width: 0; height: 44px; padding: 0 12px; }
+    .handoff-mock-morebtn { min-width: 44px; height: 44px; }
+    .handoff-mock-more .handoff-mock-btn { height: 44px; }
+    .handoff-mock-more .handoff-mock-fontselect { height: 44px; }
+    .handoff-mock-actions .handoff-mock-btn.mod-cta, .handoff-mock-word { padding: 0 8px; }
     .handoff-mock-btn.handoff-mock-iconbtn { width: 44px; padding: 0; font-size: 18px; }
-    .handoff-mock-headactions .handoff-mock-btn { height: 44px; padding: 0 12px; font-size: 12.5px; }
+    .handoff-mock-headactions .handoff-mock-btn { height: 44px; padding: 0 12px; font-size: 13px; }
     .handoff-mock-chip { height: 20px; padding: 0 7px; font-size: 10.5px; }
     .hm-th { padding: 7px 5px; font-size: 11px; letter-spacing: 0.01em; line-height: 1.2; text-align: left; }
     .hm-th:first-child { text-align: left; padding-left: 6px; }
     .hm-bed { padding: 6px 5px; }
     .hm-bed-inner { gap: 4px; }
     .hm-name-input { font-size: 14px; min-height: 44px; padding: 9px 5px; text-align: left; }
-    .hm-open { height: 44px; min-width: 56px; padding: 0 8px; font-size: 12.5px; }
+    .hm-open { height: 31px; min-width: 39px; padding: 0 4px; font-size: 9px; }
     .hm-field { padding: 3px 2px; }
     .hm-label { display: none; }
-    .hm-cell { line-height: 1.36; padding: 5px 4px; min-height: 38px; font-size: max(12px, var(--handoff-mock-fs, 11px)); border: none; }
+    .hm-cell { line-height: 1.36; padding: 5px 4px; min-height: 38px; font-size: var(--handoff-mock-fs, 11px); border: none; }
     .hm-resizer { width: 24px; right: -12px; }
     .handoff-mock-fontselect { height: 44px; font-size: 14px; }
     .handoff-mock-restore { height: 44px; min-width: 48px; font-size: 18px; }
@@ -2338,6 +2391,7 @@
             <button type="button" class="evolucion-key-btn" id="keyBtn">Configurar API key</button>
           </div>
 
+          <div class="evolucion-chrome">
           <div class="evolucion-topbar">
             <div class="evolucion-beds" id="bedsBar">
               <div class="evolucion-beds-tabs" id="bedsTabs" role="tablist" aria-label="Camas"></div>
@@ -2378,6 +2432,7 @@
             <button type="button" id="exportAllBtn" class="evolucion-advanced-only" title="Ver, copiar o guardar como .md todas las camas">Exportar todo</button>
             <button type="button" id="handoffBtn" title="Abrir la entrega de guardia (resumen de todas las camas)">Entrega de guardia</button>
             <button type="button" id="limitsBtn" class="evolucion-advanced-only" aria-expanded="false" aria-controls="limitsPanel">Límites de texto</button>
+          </div>
           </div>
 
           <div class="evolucion-input-wrap">
@@ -2739,21 +2794,24 @@
           <span class="handoff-mock-chip">DEMO</span>
         </div>
       </div>
-      <div class="handoff-mock-headactions">
-        <button type="button" class="handoff-mock-btn handoff-mock-back" id="handoffMockBack" title="Volver a Evolución AI para seguir editando" aria-label="Volver a Evolución AI">← Volver</button>
-        <button type="button" class="handoff-mock-btn handoff-mock-iconbtn" id="handoffMockRefresh" title="Actualizar camas" aria-label="Actualizar camas">↻</button>
-        <button type="button" class="handoff-mock-btn" id="handoffMockFull" title="Ver la hoja en horizontal (pantalla completa)">Ampliar</button>
-      </div>
     </div>
     <div class="handoff-mock-actions">
-      <input id="handoffMockFilter" class="handoff-mock-filter" type="search" placeholder="Buscar…" aria-label="Buscar cama, paciente o texto editado" spellcheck="false" />
+      <button type="button" class="handoff-mock-btn handoff-mock-iconbtn handoff-mock-back" id="handoffMockBack" title="Volver a Evolución AI para seguir editando" aria-label="Volver a Evolución AI">←</button>
       <button type="button" class="handoff-mock-btn mod-cta" id="handoffMockGen">Generar</button>
       <button type="button" class="handoff-mock-btn handoff-mock-word" id="handoffMockWord" title="Exportar a Word (.docx estándar): A4 horizontal, márgenes estrechos, una hoja">Word</button>
+      <div class="handoff-mock-fontctl">
+        <button type="button" class="handoff-mock-btn handoff-mock-fontbtn" id="handoffMockFontDown" title="Achicar letra" aria-label="Achicar letra">A−</button>
+        <button type="button" class="handoff-mock-btn handoff-mock-fontbtn" id="handoffMockFontUp" title="Agrandar letra" aria-label="Agrandar letra">A+</button>
+      </div>
+      <button type="button" class="handoff-mock-btn handoff-mock-iconbtn handoff-mock-wa" id="handoffMockWa" title="Compartir por WhatsApp" aria-label="Compartir por WhatsApp"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></button>
       <button type="button" class="handoff-mock-btn handoff-mock-morebtn" id="handoffMockMore" title="Más acciones" aria-label="Más acciones" aria-haspopup="true" aria-expanded="false">⋯</button>
       <div class="handoff-mock-more" id="handoffMockMoreMenu">
+        <button type="button" class="handoff-mock-btn handoff-mock-undo" id="handoffMockUndo" title="Deshacer" aria-label="Deshacer">↶</button>
+        <button type="button" class="handoff-mock-btn handoff-mock-redo" id="handoffMockRedo" title="Rehacer" aria-label="Rehacer">↷</button>
+        <button type="button" class="handoff-mock-btn handoff-mock-iconbtn" id="handoffMockRefresh" title="Actualizar camas" aria-label="Actualizar camas">↻</button>
+        <button type="button" class="handoff-mock-btn" id="handoffMockFull" title="Ver la hoja en horizontal (pantalla completa)">Ampliar</button>
         <button type="button" class="handoff-mock-btn handoff-mock-regen" id="handoffMockRegen" title="Volver a generar con IA todas las camas, incluso las que ya están al día">Regenerar todas</button>
         <button type="button" class="handoff-mock-btn" id="handoffMockCopy">Copiar</button>
-        <button type="button" class="handoff-mock-btn" id="handoffMockWa">WhatsApp</button>
         <button type="button" class="handoff-mock-btn" id="handoffMockNote">Nota</button>
         <select id="handoffMockFont" class="handoff-mock-fontselect" title="Tamaño de letra en píxeles" aria-label="Tamaño de letra (px)"></select>
       </div>

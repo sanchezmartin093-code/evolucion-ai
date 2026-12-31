@@ -9,6 +9,7 @@ export interface HandoffData {
   afiliacion: string;
   diagnosticos: string;
   tratamiento: string;
+  laboratorio?: string;
   planes: string;
   updatedAt: number;
   sourceSig?: string;
@@ -27,6 +28,7 @@ export interface HandoffFields {
   sng?: string;
   diagnosticos?: string;
   tratamiento?: string;
+  laboratorio?: string;
   planes?: string;
 }
 
@@ -237,6 +239,7 @@ const FIELD_ALIASES: Record<keyof HandoffFields, string[]> = {
   sng: ["sng", "sonda nasogastrica", "sonda nasogástrica"],
   diagnosticos: ["diagnosticos", "diagnósticos", "diagnostico", "diagnóstico", "dx"],
   tratamiento: ["tratamiento", "tratamientos", "tratamiento actual"],
+  laboratorio: ["laboratorio", "labs", "laboratorio clinico", "laboratorio clínico"],
   planes: ["planes", "plan", "plan de manejo", "conducta"],
 };
 
@@ -279,6 +282,7 @@ export function handoffFromFields(
     afiliacion,
     diagnosticos: ensureDashLines(fields.diagnosticos, ctx.columns?.diagnostico ?? ""),
     tratamiento: ensureDashLines(fields.tratamiento, ""),
+    laboratorio: cleanValue(fields.laboratorio) || SIN_DATOS,
     planes: explicitPlanes
       ? ensureConciseHandoffPlanes(ensureDashLines(fields.planes, ""), {
           plan: ctx.columns?.plan,
@@ -326,7 +330,7 @@ export function buildHandoffSystemPrompt(): string {
     "SOS UN MÉDICO QUE PREPARA LA ENTREGA DE GUARDIA DE UNA CAMA.",
     "Recibís los datos de UN paciente: cama, campo paciente, texto pegado (evoluciones, notas, informes) y las columnas ya procesadas (DIAGNÓSTICO, EVOLUCIÓN, PLAN), con la FECHA DE HOY.",
     "Extraé y resumí la información en un JSON con EXACTAMENTE estas claves:",
-    '{"nombre":"", "edad":"", "ci":"", "fi":"", "vvp":"", "vvc":"", "svd":"", "sng":"", "diagnosticos":"", "tratamiento":"", "planes":""}',
+    '{"nombre":"", "edad":"", "ci":"", "fi":"", "vvp":"", "vvc":"", "svd":"", "sng":"", "diagnosticos":"", "tratamiento":"", "laboratorio":"", "planes":""}',
     "",
     "REGLAS:",
     "- Usá SOLO datos que aparezcan en el texto o en las columnas. No inventes ni deduzcas. Si falta un dato, escribí exactamente \"SIN DATOS\".",
@@ -337,6 +341,7 @@ export function buildHandoffSystemPrompt(): string {
     "- vvp: fecha de instalación del acceso venoso periférico vigente; vvc: acceso venoso central; svd: sonda vesical; sng: sonda nasogástrica. Formato DD/MM/AAAA o DD/MM; si hay varios, el vigente más reciente; si no figuran, SIN DATOS. No calcules días.",
     '- diagnosticos: los diagnósticos activos de la columna DIAGNÓSTICO, uno por línea empezando con "- ", sin inventar.',
     '- tratamiento: solo lo activo documentado, uno por línea con "- ": antibióticos con días si constan (EJ.: "- CEFTRIAXONA D(5)"), vasoactivos (noradrenalina, adrenalina, dobutamina) con dosis si figuran, oxígeno (litros), furosemida, insulina, anticoagulación y otros tratamientos vigentes. No incluyas lo suspendido. Si no hay, SIN DATOS.',
+    '- laboratorio: extraé SOLO los laboratorios con valor numérico que aparezcan en el texto o columnas. Devolvé 6 líneas en este orden fijo: 1) Na K Cl HCO3 BUN Cr Glu 2) PT PTT INR 3) WBC Hb Hct PLT 4) TB AST ALT ALP 5) pH pCO2 HCO3 pO2 6) Ca Mg P. En cada línea escribí cada ítem como "SIGLA valor" separado por " · " (EJ.: "Na 138 · K 4.2 · Cl 98"). Sin rangos, sin unidades, sin títulos ni texto extra. Si un grupo no tiene datos, dejá la línea vacía; si no hay ningún laboratorio, SIN DATOS.',
     '- planes: MUY CONCISO: SOLO las acciones concretas próximas (qué se va a hacer), por ejemplo estudios a solicitar o pendientes, interconsultas, controles, disposición (EJ.: "- PASA A SALA"). Uno por línea con "- ", máximo 4 ítems breves. NO repitas diagnósticos, antibióticos, dosis ni tratamientos ya indicados; no copies la columna PLAN entera ni texto de la EVOLUCIÓN. Si no hay acciones concretas, SIN DATOS.',
     "- Escribí todo en MAYÚSCULAS y en español. Sin markdown extra.",
     "Respondé ÚNICAMENTE con el objeto JSON válido, sin bloques de código ni texto adicional.",
@@ -378,7 +383,21 @@ export function buildHandoffUserPrompt(input: {
 export interface HandoffRowText {
   bedName: string;
   patient?: string;
-  data: Pick<HandoffData, "afiliacion" | "diagnosticos" | "tratamiento" | "planes">;
+  data: Pick<HandoffData, "afiliacion" | "diagnosticos" | "tratamiento" | "laboratorio" | "planes">;
+}
+
+export function splitLabGroups(value: string | undefined): string[][] {
+  const raw = (value ?? "").trim();
+  if (!raw || /^sin\s+datos$/i.test(raw)) return [];
+  return raw
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .split(/\s*[·•|;]\s*|\s{2,}/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    )
+    .filter((group) => group.length > 0);
 }
 
 function block(row: HandoffRowText): string {
@@ -390,6 +409,8 @@ function block(row: HandoffRowText): string {
     row.data.diagnosticos.trim() || SIN_DATOS,
     "TRATAMIENTO",
     row.data.tratamiento.trim() || SIN_DATOS,
+    "LABORATORIO",
+    row.data.laboratorio?.trim() || SIN_DATOS,
     "PLANES",
     row.data.planes.trim() || SIN_DATOS,
   ].join("\n");
@@ -418,12 +439,12 @@ export function buildHandoffMarkdown(rows: HandoffRowText[], date: Date): string
     "",
     `# Entrega de guardia — ${formatFullDate(date)}`,
     "",
-    "| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Planes |",
-    "| --- | --- | --- | --- | --- |",
+    "| Cama | Datos de afiliación | Diagnósticos | Tratamiento | Laboratorio | Planes |",
+    "| --- | --- | --- | --- | --- | --- |",
   ];
   for (const row of rows) {
     lines.push(
-      `| ${mdCell(row.bedName)} | ${mdCell(row.data.afiliacion)} | ${mdCell(row.data.diagnosticos)} | ${mdCell(row.data.tratamiento)} | ${mdCell(row.data.planes)} |`,
+      `| ${mdCell(row.bedName)} | ${mdCell(row.data.afiliacion)} | ${mdCell(row.data.diagnosticos)} | ${mdCell(row.data.tratamiento)} | ${mdCell(row.data.laboratorio ?? "")} | ${mdCell(row.data.planes)} |`,
     );
   }
   lines.push("");
@@ -434,14 +455,14 @@ export function buildHandoffMarkdown(rows: HandoffRowText[], date: Date): string
 /** Bloque determinístico con los pendientes hechos para la columna Planes de la Entrega. */
 /** True when the handoff has at least one real generated field (not all SIN DATOS). */
 export function hasUsableHandoff(
-  data: Pick<HandoffData, "afiliacion" | "diagnosticos" | "tratamiento" | "planes"> | null | undefined,
+  data: Pick<HandoffData, "afiliacion" | "diagnosticos" | "tratamiento" | "laboratorio" | "planes"> | null | undefined,
 ): boolean {
   if (!data) return false;
   const usable = (value: string | undefined): boolean => {
     const text = (value ?? "").trim();
     return Boolean(text) && !/^sin\s+datos$/i.test(text);
   };
-  if (usable(data.diagnosticos) || usable(data.tratamiento) || usable(data.planes)) return true;
+  if (usable(data.diagnosticos) || usable(data.tratamiento) || usable(data.laboratorio) || usable(data.planes)) return true;
   return (data.afiliacion ?? "")
     .split(/\r?\n/)
     .slice(1)
@@ -551,74 +572,20 @@ export function handoffSignature(source: {
 }
 
 /* ============================================================
- * Exportación a Word (.doc): A4 horizontal, márgenes estrechos,
- * tamaño de letra autoajustado para que entre en una sola hoja.
+ * Exportación a Word (.docx): A4 horizontal, márgenes estrechos,
+ * título 10 pt, cuerpo/encabezados 8 pt y laboratorio 7 pt.
  * ============================================================ */
 
-const WORD_FONT_SIZES = [8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5];
-const WORD_COL_PERCENTS = [8, 22, 22, 22, 26];
-// A4 horizontal (297 x 210 mm) con márgenes de 8 mm.
-const WORD_USABLE_WIDTH_MM = 297 - 16;
-const WORD_USABLE_HEIGHT_MM = 210 - 16;
+const WORD_FONT_SIZE = 8;
+const WORD_COL_PERCENTS = [6, 13, 15, 15, 31, 20];
+const WORD_TITLE_HALF_POINTS = 20;
+const WORD_SUBTITLE_HALF_POINTS = 18;
+const WORD_BODY_HALF_POINTS = 16;
+const WORD_LAB_HALF_POINTS = 14;
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function sanitizeXmlText(value: string): string {
-  let out = "";
-  for (const ch of value) {
-    const code = ch.charCodeAt(0);
-    if (code === 9) out += "  ";
-    else if (code < 32 && code !== 10 && code !== 13) continue;
-    else out += ch;
-  }
-  return out;
-}
-
-function estimateWordHeightMm(rows: HandoffRowText[], fontSize: number): number {
-  const lineHeightMm = fontSize * 1.2 * 0.3528;
-  const rowPadMm = 1.8;
-  let total = 7 + 5.5; // título + fila de encabezados
-  for (const row of rows) {
-    const texts = [
-      row.bedName,
-      row.data.afiliacion,
-      row.data.diagnosticos,
-      row.data.tratamiento,
-      row.data.planes,
-    ];
-    let maxLines = 1;
-    texts.forEach((text, index) => {
-      const colWidthMm = (WORD_USABLE_WIDTH_MM * WORD_COL_PERCENTS[index]) / 100 - 2.4;
-      const charsPerLine = Math.max(4, Math.floor(colWidthMm / (fontSize * 0.52 * 0.3528)));
-      const lines = (text.trim() || SIN_DATOS)
-        .replace(/\r\n?/g, "\n")
-        .split("\n")
-        .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
-      maxLines = Math.max(maxLines, lines);
-    });
-    total += maxLines * lineHeightMm + rowPadMm;
-  }
-  return total;
-}
-
-/**
- * Word HTML (.doc) ready to open in Word/Google Docs: one A4 landscape sheet,
- * 8 mm margins, and the largest font size that keeps the whole handoff on one page.
- */
-export function handoffWordFontSize(rows: HandoffRowText[]): number {
-  let fontSize = WORD_FONT_SIZES[WORD_FONT_SIZES.length - 1];
-  for (const candidate of WORD_FONT_SIZES) {
-    fontSize = candidate;
-    if (estimateWordHeightMm(rows, candidate) <= WORD_USABLE_HEIGHT_MM) break;
-  }
-  return fontSize;
+/** Fija el cuerpo de la entrega en 8 pt; la hoja crece en alto si hay más camas. */
+export function handoffWordFontSize(_rows: HandoffRowText[]): number {
+  return WORD_FONT_SIZE;
 }
 
 const DOCX_PAGE_WIDTH_TWIPS = 16838;
@@ -639,6 +606,26 @@ function docxColumnWidths(): number[] {
     widths.push(width);
   }
   return widths;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function sanitizeXmlText(value: string): string {
+  let out = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (code === 9) out += "  ";
+    else if (code < 32 && code !== 10 && code !== 13) continue;
+    else out += ch;
+  }
+  return out;
 }
 
 function docxTextRunProps(halfPoints: number, bold = false, caps = false, color?: string): string {
@@ -676,16 +663,31 @@ function docxCell(
   return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${span}${shading}<w:vAlign w:val="${vAlign}"/></w:tcPr>${docxCellParagraphs(text, halfPoints, Boolean(opts.header), Boolean(opts.header))}</w:tc>`;
 }
 
+function docxLabCell(width: number, text: string, halfPoints = WORD_LAB_HALF_POINTS): string {
+  const groups = splitLabGroups(text);
+  const runProps = docxTextRunProps(halfPoints, false);
+  const paragraphs = groups.length
+    ? groups
+        .map((group, index) => {
+          const border =
+            index < groups.length - 1
+              ? '<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="C8C8C8"/></w:pBdr>'
+              : "";
+          return `<w:p><w:pPr>${border}<w:spacing w:before="0" w:after="20" w:line="240" w:lineRule="auto"/></w:pPr><w:r>${runProps}<w:t xml:space="preserve">${escapeXml(group.join(" · "))}</w:t></w:r></w:p>`;
+        })
+        .join("")
+    : docxCellParagraphs(SIN_DATOS, halfPoints);
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/><w:vAlign w:val="top"/></w:tcPr>${paragraphs}</w:tc>`;
+}
+
 function buildDocumentXml(rows: HandoffRowText[], date: Date): string {
-  const fontSize = handoffWordFontSize(rows);
-  const halfPoints = Math.round(fontSize * 2);
-  const titleHalfPoints = Math.round((fontSize + 2.5) * 2);
-  const subHalfPoints = Math.round(Math.max(6, fontSize - 1) * 2);
   const widths = docxColumnWidths();
-  const headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Planes"];
+  const headers = ["Cama", "Datos de afiliación", "Diagnósticos", "Tratamiento", "Laboratorio", "Planes"];
   const headerRow =
     "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" +
-    headers.map((label, index) => docxCell(widths[index], label, halfPoints, { header: true })).join("") +
+    headers
+      .map((label, index) => docxCell(widths[index], label, WORD_BODY_HALF_POINTS, { header: true }))
+      .join("") +
     "</w:tr>";
   const bodyRows = rows
     .map((row) => {
@@ -694,17 +696,16 @@ function buildDocumentXml(rows: HandoffRowText[], date: Date): string {
         row.data.afiliacion,
         row.data.diagnosticos,
         row.data.tratamiento,
-        row.data.planes,
       ];
-      const cells = values
-        .map((text, index) => docxCell(widths[index], text, halfPoints))
-        .join("");
-      return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells}</w:tr>`;
+      const left = values.map((text, index) => docxCell(widths[index], text, WORD_BODY_HALF_POINTS)).join("");
+      const lab = docxLabCell(widths[4], row.data.laboratorio ?? "", WORD_LAB_HALF_POINTS);
+      const planes = docxCell(widths[5], row.data.planes, WORD_BODY_HALF_POINTS);
+      return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${left}${lab}${planes}</w:tr>`;
     })
     .join("");
   const emptyRow = rows.length
     ? ""
-    : `<w:tr><w:trPr><w:cantSplit/></w:trPr>${docxCell(DOCX_TABLE_WIDTH_TWIPS, SIN_DATOS, halfPoints, { gridSpan: 5 })}</w:tr>`;
+    : `<w:tr><w:trPr><w:cantSplit/></w:trPr>${docxCell(DOCX_TABLE_WIDTH_TWIPS, SIN_DATOS, WORD_BODY_HALF_POINTS, { gridSpan: 6 })}</w:tr>`;
   const subtitle = `${formatFullDate(date)} · ${rows.length} CAMA${rows.length === 1 ? "" : "S"}`;
   const border = (name: string): string =>
     `<w:${name} w:val="single" w:sz="4" w:space="0" w:color="555555"/>`;
@@ -713,8 +714,8 @@ function buildDocumentXml(rows: HandoffRowText[], date: Date): string {
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
     "<w:body>",
-    `<w:p><w:pPr><w:spacing w:before="0" w:after="20"/></w:pPr><w:r>${docxTextRunProps(titleHalfPoints, true)}<w:t xml:space="preserve">${escapeXml(`ENTREGA DE GUARDIA — ${formatFullDate(date)}`)}</w:t></w:r></w:p>`,
-    `<w:p><w:pPr><w:spacing w:before="0" w:after="40"/></w:pPr><w:r>${docxTextRunProps(subHalfPoints, false, false, "444444")}<w:t xml:space="preserve">${escapeXml(subtitle)}</w:t></w:r></w:p>`,
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="20"/></w:pPr><w:r>${docxTextRunProps(WORD_TITLE_HALF_POINTS, true)}<w:t xml:space="preserve">${escapeXml(`ENTREGA DE GUARDIA — ${formatFullDate(date)}`)}</w:t></w:r></w:p>`,
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="40"/></w:pPr><w:r>${docxTextRunProps(WORD_SUBTITLE_HALF_POINTS, false, false, "444444")}<w:t xml:space="preserve">${escapeXml(subtitle)}</w:t></w:r></w:p>`,
     "<w:tbl>",
     `<w:tblPr><w:tblW w:w="${DOCX_TABLE_WIDTH_TWIPS}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${border("top")}${border("left")}${border("bottom")}${border("right")}${border("insideH")}${border("insideV")}</w:tblBorders><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="45" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="45" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`,
     `<w:tblGrid>${grid}</w:tblGrid>`,
@@ -727,7 +728,6 @@ function buildDocumentXml(rows: HandoffRowText[], date: Date): string {
   ].join("");
 }
 
-/** Standard Word document (.docx, Office Open XML): one A4 landscape sheet, 8 mm margins, auto-fit font. */
 export function buildHandoffDocx(rows: HandoffRowText[], date: Date): Uint8Array {
   const encoder = new TextEncoder();
   const iso = date.toISOString();

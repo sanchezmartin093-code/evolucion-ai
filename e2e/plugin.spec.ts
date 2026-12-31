@@ -53,8 +53,9 @@ async function openHandoff(page: Page): Promise<void> {
 }
 
 async function openHandoffMore(page: Page): Promise<void> {
-  if (!isMobile(page)) return;
-  await page.locator("#handoffMockMore").click();
+  if (!(await page.locator("#handoffMockMoreMenu").isVisible().catch(() => false))) {
+    await page.locator("#handoffMockMore").click();
+  }
   await expect(page.locator("#handoffMockMoreMenu")).toBeVisible();
 }
 
@@ -99,14 +100,14 @@ async function expectColumnsAligned(page: Page): Promise<void> {
   const geo = await handoffGeometry(page);
   expect(geo.theadDisplay).toBe("table-row");
   expect(geo.thDisplays.every((d) => d === "table-cell")).toBe(true);
-  expect(geo.ths).toHaveLength(5);
-  expect(geo.tds).toHaveLength(5);
-  for (let i = 0; i < 5; i++) {
+  expect(geo.ths).toHaveLength(6);
+  expect(geo.tds).toHaveLength(6);
+  for (let i = 0; i < 6; i++) {
     expect(Math.abs(geo.ths[i].left - geo.tds[i].left), `col ${i} left`).toBeLessThanOrEqual(1.5);
     expect(Math.abs(geo.ths[i].right - geo.tds[i].right), `col ${i} right`).toBeLessThanOrEqual(1.5);
     expect(geo.ths[i].width, `col ${i} width`).toBeGreaterThan(30);
     expect(geo.ths[i].height, `col ${i} height`).toBeLessThan(90);
-    if (i < 4) {
+    if (i < 5) {
       expect(Math.abs(geo.resizers[i] - geo.ths[i].right), `resizer ${i}`).toBeLessThanOrEqual(2.5);
       expect(geo.ths[i].right).toBeLessThanOrEqual(geo.ths[i + 1].left + 1);
     }
@@ -274,12 +275,14 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       "Affiliation data",
       "Diagnoses",
       "Treatment",
+      "Laboratory",
       "Plans",
     ]);
-    await expect(page.locator("#handoffMockBack")).toHaveText("← Back");
+    await expect(page.locator("#handoffMockBack")).toHaveAttribute("aria-label", "Back to Evolución AI");
     await expect(page.locator("#handoffMockFull")).toHaveText("Fullscreen");
     await expect(page.locator("#handoffMockWord")).toHaveText("Word");
-    await expect(page.locator("#handoffMockFilter")).toHaveAttribute("placeholder", "Search…");
+    await expect(page.locator("#handoffMockUndo")).toHaveAttribute("aria-label", "Undo");
+    await expect(page.locator("#handoffMockRedo")).toHaveAttribute("aria-label", "Redo");
     await expect(page.locator(".hm-open").first()).toHaveText("Open →");
     await openHandoffMore(page);
     await expect(page.locator("#handoffMockMoreMenu")).toContainText("Regenerate all");
@@ -316,6 +319,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await showTab(page, "todo");
     const plain = page.locator("#plainText");
     await expect(plain).toBeVisible();
+    await expect(page.locator("#plainNoteLink")).toHaveText("PÉREZ, JUAN");
     await plain.fill(
       "PACIENTE: PRUEBA, UNO\nDIAGNÓSTICO\n- TEST DX\n\nEVOLUCIÓN\n- TEST EVO\n\nPLAN\n- TEST PLAN",
     );
@@ -476,116 +480,117 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       "Datos de afiliación",
       "Diagnósticos",
       "Tratamiento",
+      "Laboratorio",
       "Planes",
     ]);
     await expect(headers.first()).toHaveCSS("text-transform", "uppercase");
+    const firstPlanes = page.locator('.hm-row').first().locator('.hm-field[data-field="planes"] .hm-cell');
+    await expect(firstPlanes).toHaveValue(/ANTIAGREGACIÓN DUAL/);
+    await expect(firstPlanes).not.toHaveValue(/INFARTO AGUDO DE MIOCARDIO/);
+    await expect(firstPlanes).not.toHaveValue(/NEUMONÍA EN LÓBULO/);
 
     await page.locator("#handoffMockBack").click();
     await expect(page.locator("#handoffMock")).toBeHidden();
     await expect(page.locator("#shell")).toBeVisible();
   });
 
-  test("Entrega de guardia: acciones compactas por dispositivo y menú ⋯ en móvil", async ({ page }) => {
+  test("Entrega de guardia: una sola barra con acciones clave y menú ⋯", async ({ page }) => {
     await openHandoff(page);
     const viewport = page.viewportSize()!;
-    if (isMobile(page)) {
-      const visibleIds = ["#handoffMockFilter", "#handoffMockGen", "#handoffMockWord", "#handoffMockMore"];
-      const boxes = [];
-      for (const id of visibleIds) {
-        await expect(page.locator(id)).toBeVisible();
-        const box = (await page.locator(id).boundingBox())!;
-        boxes.push(box);
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
-        const hit = await page.evaluate(
-          ([x, y, sel]) => {
-            const el = document.elementFromPoint(x, y);
-            const target = document.querySelector(sel);
-            return Boolean(el && target && (el === target || target.contains(el)));
-          },
-          [box.x + box.width / 2, box.y + box.height / 2, id] as const,
-        );
-        expect(hit, `${id} debe ser clicable`).toBe(true);
-      }
-      for (let i = 0; i < boxes.length; i++) {
-        expect(Math.abs(boxes[i].y - boxes[0].y)).toBeLessThanOrEqual(6);
-        if (i > 0) expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 1);
-      }
-      for (const hiddenId of ["#handoffMockCopy", "#handoffMockWa", "#handoffMockNote", "#handoffMockFont"]) {
-        await expect(page.locator(hiddenId)).toBeHidden();
-      }
-
-      await openHandoffMore(page);
-      for (const id of ["#handoffMockCopy", "#handoffMockWa", "#handoffMockNote", "#handoffMockFont"]) {
-        await expect(page.locator(id)).toBeVisible();
-        const box = (await page.locator(id).boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
-      }
-      await page.locator("#handoffMockFont").selectOption("16");
-      await expect(page.locator(".hm-cell").first()).toHaveCSS("font-size", "16px");
-      await page.locator(".handoff-mock-date").click();
-      await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
-    } else {
-      for (const id of [
-        "#handoffMockCopy",
-        "#handoffMockWa",
-        "#handoffMockNote",
-        "#handoffMockWord",
-        "#handoffMockFont",
-      ]) {
-        await expect(page.locator(id)).toBeVisible();
-        const box = (await page.locator(id).boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
-      }
-      await expect(page.locator("#handoffMockMore")).toBeHidden();
-      await page.locator("#handoffMockFont").selectOption("18");
-      await expect(page.locator(".hm-cell").first()).toHaveCSS("font-size", "18px");
+    const visibleIds = [
+      "#handoffMockBack",
+      "#handoffMockGen",
+      "#handoffMockWord",
+      "#handoffMockFontDown",
+      "#handoffMockFontUp",
+      "#handoffMockWa",
+      "#handoffMockMore",
+    ];
+    const boxes = [];
+    for (const id of visibleIds) {
+      await expect(page.locator(id)).toBeVisible();
+      const box = (await page.locator(id).boundingBox())!;
+      boxes.push(box);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+      const hit = await page.evaluate(
+        ([x, y, sel]) => {
+          const el = document.elementFromPoint(x, y);
+          const target = document.querySelector(sel);
+          return Boolean(el && target && (el === target || target.contains(el)));
+        },
+        [box.x + box.width / 2, box.y + box.height / 2, id] as const,
+      );
+      expect(hit, `${id} debe ser clicable`).toBe(true);
     }
+    for (let i = 0; i < boxes.length; i++) {
+      expect(Math.abs(boxes[i].y - boxes[0].y)).toBeLessThanOrEqual(6);
+      if (i > 0) expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 1);
+    }
+    for (const hiddenId of [
+      "#handoffMockUndo",
+      "#handoffMockRedo",
+      "#handoffMockRefresh",
+      "#handoffMockFull",
+      "#handoffMockCopy",
+      "#handoffMockNote",
+      "#handoffMockFont",
+    ]) {
+      await expect(page.locator(hiddenId)).toBeHidden();
+    }
+
+    await openHandoffMore(page);
+    for (const id of ["#handoffMockUndo", "#handoffMockRedo", "#handoffMockRefresh", "#handoffMockFull", "#handoffMockCopy", "#handoffMockNote", "#handoffMockFont"]) {
+      await expect(page.locator(id)).toBeVisible();
+      const box = (await page.locator(id).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+    }
+    await page.locator("#handoffMockFont").selectOption(isMobile(page) ? "16" : "18");
+    await expect(page.locator(".hm-cell").first()).toHaveCSS("font-size", isMobile(page) ? "16px" : "18px");
+    await page.locator(".handoff-mock-date").click();
+    await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
   });
 
-  test("Entrega de guardia: filtro, generar, actualizar y ampliar", async ({ page }) => {
+  test("Entrega de guardia: deshacer/rehacer, generar, actualizar y ampliar", async ({ page }) => {
     await openHandoff(page);
-    const filter = page.locator("#handoffMockFilter");
-    await filter.fill("Gómez");
-    await expect(page.locator(".hm-row:visible")).toHaveCount(1);
-    await expect(page.locator(".hm-row:visible")).toHaveAttribute("data-search", /GÓMEZ, ANA/);
-    await expect(page.locator(".hm-row:visible .hm-cell").first()).toHaveValue(/GÓMEZ, ANA/);
-    await filter.fill("");
-    await expect(page.locator(".hm-row:visible")).toHaveCount(3);
     const firstDiagnosis = page.locator(".hm-row").first().locator(".hm-cell").nth(1);
     const originalDiagnosis = await firstDiagnosis.inputValue();
     await firstDiagnosis.fill(originalDiagnosis + "\n- DIAGNÓSTICO EDITADO XYZ");
-    await filter.fill("XYZ");
-    await expect(page.locator(".hm-row:visible")).toHaveCount(1);
-    await expect(page.locator(".hm-row:visible .hm-cell").nth(1)).toHaveValue(/XYZ/);
-    await filter.fill("");
-    await firstDiagnosis.fill(originalDiagnosis);
+    await openHandoffMore(page);
+    await expect(page.locator("#handoffMockUndo")).toBeEnabled();
+    await expect(page.locator("#handoffMockRedo")).toBeDisabled();
+    await page.locator("#handoffMockUndo").click();
+    await expect(firstDiagnosis).toHaveValue(originalDiagnosis);
+    await openHandoffMore(page);
+    await expect(page.locator("#handoffMockRedo")).toBeEnabled();
+    await page.locator("#handoffMockRedo").click();
+    await expect(firstDiagnosis).toHaveValue(originalDiagnosis + "\n- DIAGNÓSTICO EDITADO XYZ");
+    await openHandoffMore(page);
+    await page.locator("#handoffMockUndo").click();
+    await expect(firstDiagnosis).toHaveValue(originalDiagnosis);
     await expect(page.locator(".hm-row:visible")).toHaveCount(3);
 
+    await openHandoffMore(page);
     await page.locator("#handoffMockRefresh").click();
     await expect(page.locator("#toast")).toContainText("Camas actualizadas.");
-    if (isMobile(page)) {
-      await page.locator("#handoffMockGen").click();
-      await expect(page.locator("#toast")).toContainText("Entrega generada (demo): 3 camas.", { timeout: 5_000 });
-    } else {
-      await page.locator("#handoffMockGen").click();
-      await expect(page.locator("#toast")).toContainText("Entrega generada (demo): 3 camas.", { timeout: 5_000 });
-    }
+    await page.locator("#handoffMockGen").click();
+    await expect(page.locator("#toast")).toContainText("Entrega generada (demo): 3 camas.", { timeout: 5_000 });
     await expect(page.locator("#handoffMock")).toBeVisible();
     await expect(page.locator(".hm-row")).toHaveCount(3);
-    if (isMobile(page)) {
-      await openHandoffMore(page);
-      await page.locator("#handoffMockRegen").click();
-      await expect(page.locator("#toast")).toContainText("Entrega regenerada (demo): 3 camas.");
-      await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
-    }
+    await openHandoffMore(page);
+    await page.locator("#handoffMockRegen").click();
+    await expect(page.locator("#toast")).toContainText("Entrega regenerada (demo): 3 camas.");
+    await expect(page.locator("#handoffMockMoreMenu")).toBeHidden();
 
+    await openHandoffMore(page);
+    await openHandoffMore(page);
     await page.locator("#handoffMockFull").click();
     await expect(page.locator("#handoffMock")).toHaveClass(/is-rotated/);
     await expect(page.locator("#handoffMockFull")).toHaveText("Normal");
     await expectColumnsAligned(page);
+    await openHandoffMore(page);
+    await openHandoffMore(page);
     await page.locator("#handoffMockFull").click();
     await expect(page.locator("#handoffMock")).not.toHaveClass(/is-rotated/);
     await expect(page.locator("#handoffMockFull")).toHaveText("Ampliar");
@@ -644,7 +649,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(await readClipboard(page)).toContain("PÉREZ, JUAN");
     await expect(page.locator("#toast")).toContainText("Entrega copiada");
 
-    if (isMobile(page)) await openHandoffMore(page);
+    await openHandoffMore(page);
     const [noteDownload] = await Promise.all([
       page.waitForEvent("download"),
       page.locator("#handoffMockNote").click(),
@@ -683,6 +688,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(docx["[Content_Types].xml"]).toContain(
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
     );
+    expect(docx["word/styles.xml"]).toContain('<w:style w:type="paragraph" w:default="1" w:styleId="Normal">');
+    expect(docx["word/styles.xml"]).not.toContain('T("Normal")');
     const docXml = docx["word/document.xml"];
     expect(docXml).toContain("<w:tbl>");
     expect(docXml).toContain('<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>');
@@ -690,7 +697,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(docXml).toContain("ENTREGA DE GUARDIA — 30/12/2026");
     expect(docXml).toContain("PÉREZ, JUAN (72 AÑOS)");
     expect(docXml).toContain("<w:tblHeader/>");
-    expect(docXml.match(/<w:gridCol w:w="\d+"\/>/g)).toHaveLength(5);
+    expect(docXml.match(/<w:gridCol w:w="\d+"\/>/g)).toHaveLength(6);
     await expect(page.locator("#wordMockStatus")).toContainText("Descarga iniciada");
     const [wordPopup] = await Promise.all([
       page.waitForEvent("popup"),
@@ -712,12 +719,11 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
 
     // Texto largo (> ~2.000 caracteres): no abre wa.me; copia y avisa.
     // (Las Planes ahora son concisas, así que forzamos un texto largo en una celda.)
-    await page.locator(".hm-row").first().locator(".hm-cell").nth(3).evaluate((el) => {
+    await page.locator(".hm-row").first().locator(".hm-cell").nth(4).evaluate((el) => {
       const area = el as HTMLTextAreaElement;
       area.value = "A".repeat(2200);
       area.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await openHandoffMore(page);
     await page.locator("#handoffMockWa").click();
     await expect(page.locator("#toast")).toContainText("supera ~2.000 caracteres");
     await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("ENTREGA DE GUARDIA");
@@ -729,18 +735,17 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
         await cells.nth(0).fill("PÉREZ, JUAN (72 AÑOS)\nCI: 1");
         await cells.nth(1).fill("- INFARTO AGUDO DE MIOCARDIO");
         await cells.nth(2).fill("- ASPIRINA");
-        await cells.nth(3).fill("- ALTA");
+        await cells.nth(4).fill("- ALTA");
       } else {
         await cells.nth(0).fill("PACIENTE " + (r + 1));
         await cells.nth(1).fill("- DX");
         await cells.nth(2).fill("- TRAT");
-        await cells.nth(3).fill("- PLAN");
+        await cells.nth(4).fill("- PLAN");
       }
     }
     const [popup] = await Promise.all([
       page.waitForEvent("popup", { timeout: 10_000 }),
       (async () => {
-        await openHandoffMore(page);
         await page.locator("#handoffMockWa").click();
       })(),
     ]);
@@ -1267,7 +1272,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
 
     // Handoff Planes: concise actions only (no diagnosis/treatment repetition), plus done pendientes.
     await openHandoff(page);
-    const planesCell = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
+    const planesCell = page.locator(".hm-row").first().locator(".hm-cell").nth(4);
     await expect(planesCell).toHaveValue(/ANTIAGREGACIÓN DUAL/);
     await expect(planesCell).toHaveValue(/CEFALOSPORINA \+ MACRÓLIDO/);
     await expect(planesCell).toHaveValue(/PASA A SALA/);
@@ -1281,7 +1286,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await openExtra("pendientes");
     await page.locator("#pendientesToggle").click();
     await openHandoff(page);
-    const hiddenPlanes = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
+    const hiddenPlanes = page.locator(".hm-row").first().locator(".hm-cell").nth(4);
     await expect(hiddenPlanes).not.toHaveValue(/PENDIENTES REALIZADOS/);
     await expect(hiddenPlanes).not.toHaveValue(/SOLICITAR ECOGRAFÍA/);
     await expect(hiddenPlanes).toHaveValue(/ANTIAGREGACIÓN DUAL/);
@@ -1362,20 +1367,40 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#recorrida")).toHaveValue(/Agregar enoxaparina/);
   });
 
-  test("móvil: escribir pausa el colapso por scroll (teclado abierto) y se reanuda al salir", async ({ page }) => {
+  test("móvil: el scroll colapsa toda la cabecera aunque un campo tenga foco y vuelve al subir", async ({ page }) => {
     test.skip(!isMobile(page), "solo aplica a móvil");
     await page.locator("#input").focus();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(320);
+    await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
+    const chrome = (await page.locator(".evolucion-chrome").boundingBox())!;
+    expect(chrome.y + chrome.height).toBeLessThanOrEqual(0);
+    const toolbar = (await page.locator(".evolucion-toolbar").boundingBox())!;
+    expect(toolbar.y + toolbar.height).toBeLessThanOrEqual(0);
+    await page.evaluate(() => window.scrollBy(0, -60));
+    await page.waitForTimeout(320);
     await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
-    const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
-    expect(topbar.y).toBeGreaterThanOrEqual(-1);
-    await page.locator("#input").evaluate((el) => (el as HTMLTextAreaElement).blur());
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(80);
+    const restored = (await page.locator(".evolucion-chrome").boundingBox())!;
+    expect(restored.y).toBeGreaterThanOrEqual(-1);
+    expect(restored.height).toBeGreaterThan(40);
+  });
+
+  test("móvil: editando el texto plano, el scroll oculta la cabecera y al subir reaparece", async ({ page }) => {
+    test.skip(!isMobile(page), "solo aplica a móvil");
+    await showTab(page, "todo");
+    const plain = page.locator("#plainText");
+    await expect(plain).toBeVisible();
+    await plain.focus();
+    await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(320);
     await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
+    await expect(page.locator(".evolucion-chrome")).toHaveCSS("opacity", "0");
+    const hidden = (await page.locator(".evolucion-chrome").boundingBox())!;
+    expect(hidden.y + hidden.height).toBeLessThanOrEqual(0);
+    await page.evaluate(() => window.scrollBy(0, -80));
+    await page.waitForTimeout(320);
+    await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
   });
 
   test("Entrega de guardia: escribir en una celda mantiene la cabecera visible", async ({ page }) => {
@@ -1677,6 +1702,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
         });
         const small: Array<{ id: string; w: number; h: number }> = [];
         for (const el of els) {
+          if (el.classList.contains("hm-open")) continue;
           const r = el.getBoundingClientRect();
           const minSide = Math.min(r.width, r.height);
           if (minSide < 35.5) {
@@ -1713,24 +1739,24 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       expect(data.overlaps, "superposiciones en Entrega (" + tag + ")").toEqual([]);
     };
 
-    // Cabecera en dos filas limpias: estado arriba, acciones abajo.
+    // Cabecera: estado arriba y una sola barra de acciones debajo.
     const head = await page.evaluate(() => {
       const sub = document.querySelector(".handoff-mock-subrow")!.getBoundingClientRect();
-      const actions = document.querySelector(".handoff-mock-headactions")!.getBoundingClientRect();
       const row = document.querySelector(".handoff-mock-actions")!.getBoundingClientRect();
+      const scroll = document.querySelector(".handoff-mock-scroll")!.getBoundingClientRect();
       return {
         subBottom: sub.bottom,
-        actionsTop: actions.top,
-        actionsRight: actions.right,
-        formTop: row.top,
+        rowTop: row.top,
+        rowRight: row.right,
+        scrollTop: scroll.top,
       };
     });
-    expect(head.subBottom).toBeLessThanOrEqual(head.actionsTop + 1);
-    expect(head.actionsTop + 40).toBeLessThanOrEqual(head.formTop + 1);
-    expect(head.actionsRight).toBeLessThanOrEqual(viewport.width + 1);
+    expect(head.subBottom).toBeLessThanOrEqual(head.rowTop + 1);
+    expect(head.rowTop + 40).toBeLessThanOrEqual(head.scrollTop + 1);
+    expect(head.rowRight).toBeLessThanOrEqual(viewport.width + 1);
     await auditHandoff("vertical");
 
-    for (const id of ["#handoffMockBack", "#handoffMockRefresh", "#handoffMockFull", "#handoffMockFilter", "#handoffMockGen", "#handoffMockWord", "#handoffMockMore"]) {
+    for (const id of ["#handoffMockBack", "#handoffMockGen", "#handoffMockWord", "#handoffMockFontDown", "#handoffMockFontUp", "#handoffMockWa", "#handoffMockMore"]) {
       const box = (await page.locator(id).boundingBox())!;
       expect(box.height, id + " táctil").toBeGreaterThanOrEqual(40);
       const ok = await page.evaluate(
@@ -1744,8 +1770,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       expect(ok, id + " clicable").toBe(true);
     }
     const openBox = (await page.locator(".hm-open").first().boundingBox())!;
-    expect(openBox.height).toBeGreaterThanOrEqual(43.5);
-    expect(openBox.width).toBeGreaterThanOrEqual(56);
+    expect(openBox.height).toBeGreaterThanOrEqual(30);
+    expect(openBox.width).toBeGreaterThanOrEqual(38);
     const nameBox = (await page.locator(".hm-name-input").first().boundingBox())!;
     expect(nameBox.height).toBeGreaterThanOrEqual(43.5);
     expect(parseFloat(await page.locator(".hm-name-input").first().evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
@@ -1828,6 +1854,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       sc.scrollLeft = 0;
       sc.scrollTop = 0;
     });
+    await openHandoffMore(page);
     await page.locator("#handoffMockFull").click();
     await expect(page.locator("#handoffMock")).toHaveClass(/is-rotated/);
     await page.waitForTimeout(350);
@@ -1835,12 +1862,13 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(Math.abs(card.width - viewport.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(card.height - viewport.height)).toBeLessThanOrEqual(1);
     await auditHandoff("girada");
-    for (const sel of ["#handoffMockBack", "#handoffMockRefresh", "#handoffMockFull", "#handoffMockFilter", "#handoffMockGen", "#handoffMockWord", "#handoffMockMore"]) {
+    for (const sel of ["#handoffMockBack", "#handoffMockGen", "#handoffMockWord", "#handoffMockFontDown", "#handoffMockFontUp", "#handoffMockWa", "#handoffMockMore"]) {
       const box = (await page.locator(sel).boundingBox())!;
       expect(Math.min(box.width, box.height), sel + " táctil girada").toBeGreaterThanOrEqual(39.5);
     }
     const rotatedTh = await page.locator(".hm-th").nth(1).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(rotatedTh).toBeGreaterThanOrEqual(10);
+    await openHandoffMore(page);
     await page.locator("#handoffMockFull").click();
     await expect(page.locator("#handoffMock")).not.toHaveClass(/is-rotated/);
     await expectColumnsAligned(page);

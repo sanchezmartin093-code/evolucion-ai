@@ -61,6 +61,16 @@ export function buildNoteBaseName(
   return `${formatShortDate(date)} ${label}`;
 }
 
+/** Friendly display title for a saved note: basename without folder, date prefix, legacy suffix or .md. */
+export function noteDisplayTitle(path: string): string {
+  const base = (path.split(/[\\/]/).pop() ?? path).replace(/\.md$/i, "").trim();
+  const cleaned = base
+    .replace(/^\d{2}-\d{2}-\d{2}\s+/, "")
+    .replace(/\s+-\s+Evolución\s+\d{4}-\d{2}-\d{2}.*$/i, "")
+    .trim();
+  return cleaned || base;
+}
+
 export function sanitizeFileName(value: string): string {
   return value
     .replace(/[\\/:*?"<>|#[\]^]/g, " ")
