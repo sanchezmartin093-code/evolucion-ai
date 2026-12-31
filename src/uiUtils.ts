@@ -29,8 +29,7 @@ export async function copyText(text: string): Promise<boolean> {
   try {
     const helper = document.createElement("textarea");
     helper.value = text;
-    helper.style.position = "fixed";
-    helper.style.opacity = "0";
+    helper.setCssStyles({ position: "fixed", opacity: "0" });
     document.body.appendChild(helper);
     helper.select();
     const ok = document.execCommand("copy");

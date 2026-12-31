@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.25.2 — 2026-12-31
+
+### Fixed
+- **Obsidian review**: replaced direct static style assignments with Obsidian's `setCssStyles` / `setCssProps` helpers (`handoffRows`, `handoffView`, `uiUtils`, `view`) to satisfy the `obsidianmd/no-static-styles-assignment` rule.
+- **Release notes**: release workflow now creates the GitHub release with a description.
+
 ## 1.25.1 — 2026-12-31
 
 ### Fixed

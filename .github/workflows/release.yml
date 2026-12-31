@@ -54,5 +54,6 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           gh release create "$tag" \
             --title="$tag" \
+            --notes="Release $tag. See CHANGELOG.md in the repository for details." \
             --draft \
             main.js manifest.json styles.css

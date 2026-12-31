@@ -17,9 +17,9 @@ export interface HandoffRowsHost {
 }
 
 export function resizeArea(area: HTMLTextAreaElement): void {
-  area.style.height = "auto";
+  area.setCssStyles({ height: "auto" });
   const next = area.scrollHeight;
-  if (next > 0) area.style.height = `${next + 2}px`;
+  if (next > 0) area.setCssStyles({ height: `${next + 2}px` });
 }
 
 /** Builds one editable handoff row per bed (bed name + Ir → + 4 cells) and returns refs by bed id. */

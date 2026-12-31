@@ -725,18 +725,16 @@ export class EvolucionView extends ItemView {
   private autosizeField(el: HTMLTextAreaElement | null | undefined): void {
     if (!el || !this.shellEl) return;
     if (!isNarrowPanelWidth(this.shellEl.clientWidth)) {
-      el.style.height = "";
-      el.style.overflowY = "";
+      el.setCssStyles({ height: "", overflowY: "" });
       return;
     }
     if (el.getClientRects().length === 0) return;
-    el.style.height = "auto";
+    el.setCssStyles({ height: "auto" });
     const height = autoGrowHeight(el.scrollHeight, {
       isMainInput: el === this.inputEl,
       isEmpty: !el.value.trim(),
     });
-    el.style.height = `${height}px`;
-    el.style.overflowY = "hidden";
+    el.setCssStyles({ height: `${height}px`, overflowY: "hidden" });
   }
 
   private autosizeFields(): void {
@@ -1994,13 +1992,13 @@ export class EvolucionView extends ItemView {
   private setProgress(done: number | null, total = 0): void {
     if (done === null || total <= 0) {
       this.progressEl.classList.add("evolucion-hidden");
-      this.progressBarEl.style.width = "0%";
+      this.progressBarEl.setCssStyles({ width: "0%" });
       this.progressEl.setAttribute("aria-valuenow", "0");
       return;
     }
     this.progressEl.classList.remove("evolucion-hidden");
     const pct = Math.max(0, Math.min(100, Math.round((done / total) * 100)));
-    this.progressBarEl.style.width = `${pct}%`;
+    this.progressBarEl.setCssStyles({ width: `${pct}%` });
     this.progressEl.setAttribute("aria-valuenow", String(pct));
   }
 

@@ -269,7 +269,7 @@ export class HandoffView extends ItemView {
   }
 
   private applyFontSize(size: number): void {
-    this.shellEl?.style.setProperty("--evolucion-handoff-fs", `${size}px`);
+    this.shellEl?.setCssProps({ "--evolucion-handoff-fs": `${size}px` });
   }
 
   /** Auto column widths for Cama + first 3 variable columns (the 4th fills the rest). */
@@ -290,11 +290,11 @@ export class HandoffView extends ItemView {
     for (let index = 0; index < this.colEls.length; index++) {
       const col = this.colEls[index];
       if (!col) continue;
-      col.style.width = index < 4 ? `${w[index]}px` : "";
+      col.setCssStyles({ width: index < 4 ? `${w[index]}px` : "" });
     }
     const compact = (this.scrollEl?.clientWidth ?? 0) <= 640;
     const minLast = widths ? (compact ? 116 : 70) : Math.max(70, w[3]);
-    this.listEl.style.minWidth = `${w[0] + w[1] + w[2] + w[3] + minLast}px`;
+    this.listEl.setCssStyles({ minWidth: `${w[0] + w[1] + w[2] + w[3] + minLast}px` });
   }
 
   private saveColumns(): void {
@@ -399,8 +399,7 @@ export class HandoffView extends ItemView {
     if (!this.shellEl) return;
     if (this.layout?.isFullscreen()) {
       this.shellEl.classList.remove("is-keyboard-open");
-      this.shellEl.style.height = "";
-      this.shellEl.style.maxHeight = "";
+      this.shellEl.setCssStyles({ height: "", maxHeight: "" });
       return;
     }
     const narrow = this.isNarrowView();
@@ -413,8 +412,7 @@ export class HandoffView extends ItemView {
       narrow && editing && this.baseVisibleHeight > 0 && visibleH < this.baseVisibleHeight - 100;
     this.shellEl.classList.toggle("is-keyboard-open", keyboardOpen);
     if (!narrow) {
-      this.shellEl.style.height = "";
-      this.shellEl.style.maxHeight = "";
+      this.shellEl.setCssStyles({ height: "", maxHeight: "" });
       return;
     }
     const visibleBottom = (vv?.offsetTop ?? 0) + visibleH;
@@ -422,8 +420,7 @@ export class HandoffView extends ItemView {
     const top = Math.max(0, rect.top);
     const gap = keyboardOpen ? 4 : 8;
     const available = Math.max(220, visibleBottom - top - gap);
-    this.shellEl.style.height = `${available}px`;
-    this.shellEl.style.maxHeight = `${available}px`;
+    this.shellEl.setCssStyles({ height: `${available}px`, maxHeight: `${available}px` });
   }
 
   private resizeAllCells(): void {
