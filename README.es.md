@@ -1,4 +1,6 @@
-# Evolución AI (plugin para Obsidian)
+# Evolucion AI
+
+> Evolución AI (plugin para Obsidian)
 
 > Documentación en español. English README: [README.md](README.md) · Guías en inglés: [docs/](docs/GETTING-STARTED.md) · [Privacidad](PRIVACY.md) · [Seguridad](SECURITY.md)
 

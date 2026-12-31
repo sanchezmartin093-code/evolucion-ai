@@ -1,4 +1,6 @@
-# Evolución AI — Obsidian plugin
+# Evolucion AI
+
+> Evolución AI — Obsidian plugin
 
 **Evolución AI** turns pasted clinical progress notes and photos of lab results into three copy-ready columns — **Diagnosis**, **Evolution**, and **Plan** — and builds a ward-handoff table you can export to a standard Word `.docx`.
 
