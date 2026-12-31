@@ -1201,7 +1201,6 @@
     var index = activeBed;
     var items = [
       { heading: T("Cama") },
-      { title: T("Nuevo día"), disabled: busy, onClick: startNewDay },
       { title: T("Renombrar cama"), disabled: busy, onClick: openRenameOverlay }
     ];
     if (advancedMode) {
@@ -1222,9 +1221,6 @@
     items.push({ sep: true });
     items.push({ heading: T("Ajustes") });
     items.push({ title: T("Primeros pasos"), onClick: openOnboarding });
-    if (NOKEY_PARAM) {
-      items.push({ title: T("Configurar API key"), onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
-    }
     items.push({ title: T("Ajustes del plugin (modelo y plantilla)"), onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI (Modelo y Plantilla activa)."); } });
     items.push({ title: window.__MOCK_LANG === "en" ? "Español (interfaz)" : "English (interface)", onClick: function () { window.toggleMockLanguage(); } });
     items.push({ title: advancedMode ? T("Modo avanzado (activo)") : T("Modo avanzado"), onClick: toggleAdvancedMode });

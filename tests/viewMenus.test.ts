@@ -63,9 +63,7 @@ describe("viewMenus consolidated menu", () => {
     const titles = items.map((item) => item.title);
     expect(titles).toEqual([
       "Cama",
-      "Nuevo día",
       "Renombrar cama",
-      "Cargar ejemplo (datos ficticios)",
       "Procesar y exportar",
       "Procesar pendientes",
       "Ajustes",
@@ -74,9 +72,9 @@ describe("viewMenus consolidated menu", () => {
     ]);
     expect(titles).not.toContain("Borrar cama");
     expect(titles).not.toContain("Configurar API key");
-    (items[5].click as () => void)();
+    (items[3].click as () => void)();
     expect(h.processPending).toHaveBeenCalledOnce();
-    (items[8].click as () => void)();
+    (items[6].click as () => void)();
     expect(h.toggleAdvancedMode).toHaveBeenCalledOnce();
   });
 
@@ -91,7 +89,7 @@ describe("viewMenus consolidated menu", () => {
     expect(titles).toContain("Límites de texto");
     expect(titles).toContain("Limpiar cama");
     expect(titles).toContain("Borrar cama");
-    expect(titles).toContain("Configurar API key");
+    expect(titles).not.toContain("Configurar API key");
     expect(titles).toContain("Modo avanzado (activo)");
     const left = items.find((item) => item.title === "Mover a la izquierda");
     const right = items.find((item) => item.title === "Mover a la derecha");

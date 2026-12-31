@@ -258,7 +258,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#menuBtn").click();
     const menu = page.locator("#mockMenu");
     await expect(menu).toBeVisible();
-    for (const label of ["Process pending", "New day", "Rename bed", "Plugin settings (model and template)", "Advanced mode"]) {
+    for (const label of ["Process pending", "Rename bed", "Plugin settings (model and template)", "Advanced mode"]) {
       await expect(menu).toContainText(label);
     }
     await page.keyboard.press("Escape");
@@ -363,8 +363,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
 
   test("nuevo día pasa las columnas a la entrada y limpia la cama", async ({ page }) => {
     await processActive(page);
-    await openMenu(page);
-    await pickMenu(page, "Nuevo día");
+    await page.locator("#newDayBtn").click();
     await expect(page.locator("#input")).toHaveValue(/EVOLUCIÓN PREVIA/);
     await expect(page.locator(`${DX_COL} textarea`)).toHaveValue("");
     await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue("");
@@ -427,7 +426,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#keyBtn").click();
     await expect(page.locator("#toast")).toContainText("Ajustes → Evolución AI");
     await openMenu(page);
-    await expect(page.locator("#mockMenu")).toContainText("Configurar API key");
+    await expect(page.locator("#mockMenu")).not.toContainText("Configurar API key");
+    await expect(page.locator("#mockMenu")).toContainText("Primeros pasos");
     await expect(page.locator("#mockMenu")).toContainText("Ajustes del plugin (modelo y plantilla)");
     await page.keyboard.press("Escape");
   });
@@ -1489,7 +1489,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
 
     // Menú enfocado: items táctiles y dentro del viewport.
     await openMenu(page);
-    for (const text of ["Procesar pendientes", "Nuevo día", "Renombrar cama", "Modo avanzado"]) {
+    for (const text of ["Procesar pendientes", "Renombrar cama", "Primeros pasos", "Modo avanzado"]) {
       await expect(page.locator(".mock-menu-item", { hasText: text }).first()).toBeVisible();
     }
     const focusItems = page.locator(".mock-menu-item");
