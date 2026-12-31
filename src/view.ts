@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type EvolucionPlugin from "./main";
 import type { ColumnKey, ColumnSpec, Columns } from "./core";
 import {
@@ -53,7 +53,6 @@ import {
   WHATSAPP_TEXT_LIMIT,
   copyText,
   longTextNotice,
-  whatsappIconSvg,
 } from "./uiUtils";
 import {
   BedNameModal,
@@ -65,7 +64,12 @@ import { tr, tf } from "./i18n";
 import { ExtrasPanel } from "./extrasPanel";
 import { fillMainMenu, type MainMenuHost } from "./viewMenus";
 import { LimitsPanel } from "./limitsPanel";
-import { buildFeedbackSection, buildPrevInputSection } from "./viewSections";
+import {
+  buildFeedbackSection,
+  buildOutputSection,
+  buildPrevInputSection,
+  type ColumnBox,
+} from "./viewSections";
 import {
   isProcessedStale,
   markBedProcessed,
@@ -78,14 +82,6 @@ type Stage = "cargar" | "resultado" | "recorrida" | "pendientes";
 type ResultTab = ColumnKey | "todo";
 type NavTab = "entrada" | "recorrida" | "pendientes" | ColumnKey | "todo";
 type ShareState = "" | "ok" | "warn" | "over";
-
-interface ColumnBox {
-  colEl: HTMLElement;
-  titleEl: HTMLElement;
-  counterEl: HTMLElement;
-  textEl: HTMLTextAreaElement;
-  copyBtn: HTMLButtonElement;
-}
 
 export class EvolucionView extends ItemView {
   private plugin: EvolucionPlugin;
@@ -105,7 +101,6 @@ export class EvolucionView extends ItemView {
   private plainShareBtn!: HTMLButtonElement;
   private patientEl!: HTMLInputElement;
   private checklistEl!: HTMLElement;
-  private emptyStateEl!: HTMLElement;
   private rawDetailsEl!: HTMLDetailsElement;
   private rawPreEl!: HTMLElement;
   private boxes = new Map<ColumnKey, ColumnBox>();
@@ -278,125 +273,39 @@ export class EvolucionView extends ItemView {
     this.thumbsEl = inputWrap.createDiv({ cls: "evolucion-thumbs" });
     this.tokenChipEl = inputWrap.createDiv({ cls: "evolucion-token-chip" });
 
-    const output = shell.createDiv({ cls: "evolucion-output" });
-    this.emptyStateEl = output.createDiv({ cls: "evolucion-empty-state" });
-    this.emptyStateEl.createDiv({
-      cls: "evolucion-empty-title",
-      text: tr("Todavía no procesaste esta cama"),
-    });
-    this.emptyStateEl.createDiv({
-      cls: "evolucion-empty-sub",
-      text: tr("Cargá el texto o las fotos y tocá Procesar; o volvé a Datos para completarlos."),
-    });
-    const emptyActions = this.emptyStateEl.createDiv({ cls: "evolucion-empty-actions" });
-    const emptyProcess = emptyActions.createEl("button", {
-      cls: "mod-cta",
-      text: tr("Procesar ahora"),
-      attr: { type: "button" },
-    });
-    const emptyData = emptyActions.createEl("button", {
-      text: tr("Ir a Datos"),
-      attr: { type: "button" },
-    });
+    const out = buildOutputSection(shell, this.plugin.settings.columns);
+    const emptyProcess = out.emptyProcessBtn;
+    const emptyData = out.emptyDataBtn;
     this.registerDomEvent(emptyProcess, "click", () => {
       void this.process();
     });
     this.registerDomEvent(emptyData, "click", () => this.setStage("cargar"));
-
-    const results = output.createDiv({ cls: "evolucion-results" });
-    for (const spec of this.plugin.settings.columns) {
-      const col = results.createDiv({
-        cls: "evolucion-col",
-        attr: { "data-column": spec.key },
+    for (const { key, box } of out.boxes) {
+      this.boxes.set(key, box);
+      this.registerDomEvent(box.copyBtn, "click", () => {
+        void this.copyColumn(key);
       });
-      const head = col.createDiv({ cls: "evolucion-col-head" });
-      const titles = head.createDiv({ cls: "evolucion-col-titles" });
-      const titleEl = titles.createDiv({ cls: "evolucion-col-title", text: spec.title });
-      const counterEl = titles.createDiv({ cls: "evolucion-counter" });
-      const copyBtn = head.createEl("button", {
-        cls: "evolucion-copy",
-        text: tr("Copiar"),
-      });
-      const textEl = col.createEl("textarea", {
-        cls: "evolucion-col-text",
-        attr: {
-          placeholder: tr("El resultado aparece acá…"),
-          spellcheck: "false",
-        },
-      });
-
-      this.boxes.set(spec.key, { colEl: col, titleEl, counterEl, textEl, copyBtn });
-      this.registerDomEvent(copyBtn, "click", () => {
-        void this.copyColumn(spec.key);
-      });
-      this.registerDomEvent(textEl, "input", () => {
-        this.markCopied(spec.key, false);
-        this.updateCounter(spec.key);
+      this.registerDomEvent(box.textEl, "input", () => {
+        this.markCopied(key, false);
+        this.updateCounter(key);
         this.scheduleDraftSave();
         this.scheduleAutosize();
       });
-      this.updateCounter(spec.key);
+      this.updateCounter(key);
     }
-
-    this.checklistEl = output.createDiv({ cls: "evolucion-checklist evolucion-hidden" });
-    this.reviewChipEl = this.checklistEl.createEl("button", {
-      cls: "evolucion-review-chip",
-      attr: { type: "button", "aria-expanded": "false" },
-    });
-    this.reviewChipTextEl = this.reviewChipEl.createSpan({ cls: "evolucion-review-text" });
-    this.reviewChipEl.createSpan({ cls: "evolucion-review-caret", text: "▾" });
-    this.reviewBodyEl = this.checklistEl.createDiv({
-      cls: "evolucion-review-body evolucion-hidden",
-    });
+    this.checklistEl = out.checklistEl;
+    this.reviewChipEl = out.reviewChipEl;
+    this.reviewChipTextEl = out.reviewChipTextEl;
+    this.reviewBodyEl = out.reviewBodyEl;
     this.registerDomEvent(this.reviewChipEl, "click", () => {
       this.reviewOpen = !this.reviewOpen;
       this.applyReviewOpen();
     });
-
-    const plain = output.createDiv({ cls: "evolucion-plain" });
-    const plainHead = plain.createDiv({ cls: "evolucion-plain-head" });
-    const plainActions = plainHead.createDiv({ cls: "evolucion-plain-actions" });
-    this.plainCopyBtn = plainActions.createEl("button", {
-      cls: "evolucion-copy evolucion-plain-copy-all",
-      text: tr("Copiar todo"),
-      attr: { type: "button" },
-    });
-    this.plainShareBtn = plainActions.createEl("button", {
-      cls: "evolucion-copy evolucion-icon-action",
-      attr: {
-        type: "button",
-        title: tr("Compartir con las apps del teléfono"),
-        "aria-label": tr("Compartir"),
-      },
-    });
-    setIcon(this.plainShareBtn, "share-2");
-    this.waBtn = plainActions.createEl("button", {
-      cls: "evolucion-copy evolucion-icon-action",
-      attr: {
-        type: "button",
-        title: tr("Compartir por WhatsApp"),
-        "aria-label": tr("Compartir por WhatsApp"),
-      },
-    });
-    this.waBtn.appendChild(whatsappIconSvg());
-    this.mailBtn = plainActions.createEl("button", {
-      cls: "evolucion-copy evolucion-icon-action",
-      attr: {
-        type: "button",
-        title: tr("Compartir por correo"),
-        "aria-label": tr("Compartir por correo"),
-      },
-    });
-    setIcon(this.mailBtn, "mail");
-
-    this.plainTextEl = plain.createEl("textarea", {
-      cls: "evolucion-plain-text",
-      attr: {
-        placeholder: tr("Acá aparece el texto plano; podés editarlo y se actualizan las columnas…"),
-        spellcheck: "false",
-        "aria-label": "Texto plano editable",
-      },
-    });
+    this.plainCopyBtn = out.plainCopyBtn;
+    this.plainShareBtn = out.plainShareBtn;
+    this.waBtn = out.waBtn;
+    this.mailBtn = out.mailBtn;
+    this.plainTextEl = out.plainTextEl;
 
     this.extrasPanel = new ExtrasPanel(
       {

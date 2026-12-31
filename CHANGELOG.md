@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.0 — 2026-12-31
+
+### Changed
+- **Output section DOM extracted**: added `buildOutputSection` to `src/viewSections.ts` (empty state with Procesar ahora/Ir a Datos, result columns with title/counter/copy/textarea, review checklist chip/body, plain-text toolbar with Copiar todo/Compartir/WhatsApp/Correo + textarea). `EvolucionView.onOpen` now only registers boxes, listeners and refs for that section; unused imports/fields removed. `view.ts` is ~2.166 lines (from ~2.750 in 1.13; ~2.257 in 1.18).
+- Docs updated (README source layout, DEVELOPMENT); versions bumped to 1.19.0.
+
 ## 1.18.0 — 2026-12-31
 
 ### Changed

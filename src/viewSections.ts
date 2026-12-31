@@ -1,4 +1,7 @@
+import { setIcon } from "obsidian";
+import type { ColumnKey, ColumnSpec } from "./core";
 import { tr } from "./i18n";
+import { whatsappIconSvg } from "./uiUtils";
 
 export interface FeedbackSectionRefs {
   statusEl: HTMLElement;
@@ -133,4 +136,151 @@ export function buildPrevInputSection(inputWrap: HTMLElement): PrevInputRefs {
     },
   });
   return { patientEl, inputEl, pasteBtn, copyBtn, introExampleBtn };
+}
+
+export interface ColumnBox {
+  colEl: HTMLElement;
+  titleEl: HTMLElement;
+  counterEl: HTMLElement;
+  textEl: HTMLTextAreaElement;
+  copyBtn: HTMLButtonElement;
+}
+
+export interface OutputSectionRefs {
+  outputEl: HTMLElement;
+  emptyStateEl: HTMLElement;
+  emptyProcessBtn: HTMLButtonElement;
+  emptyDataBtn: HTMLButtonElement;
+  boxes: Array<{ key: ColumnKey; box: ColumnBox }>;
+  checklistEl: HTMLElement;
+  reviewChipEl: HTMLButtonElement;
+  reviewChipTextEl: HTMLElement;
+  reviewBodyEl: HTMLElement;
+  plainCopyBtn: HTMLButtonElement;
+  plainShareBtn: HTMLButtonElement;
+  waBtn: HTMLButtonElement;
+  mailBtn: HTMLButtonElement;
+  plainTextEl: HTMLTextAreaElement;
+}
+
+/** Output area: empty state, 3 result columns, review checklist and editable plain text block. */
+export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): OutputSectionRefs {
+  const output = parent.createDiv({ cls: "evolucion-output" });
+  const emptyStateEl = output.createDiv({ cls: "evolucion-empty-state" });
+  emptyStateEl.createDiv({
+    cls: "evolucion-empty-title",
+    text: tr("Todavía no procesaste esta cama"),
+  });
+  emptyStateEl.createDiv({
+    cls: "evolucion-empty-sub",
+    text: tr("Cargá el texto o las fotos y tocá Procesar; o volvé a Datos para completarlos."),
+  });
+  const emptyActions = emptyStateEl.createDiv({ cls: "evolucion-empty-actions" });
+  const emptyProcessBtn = emptyActions.createEl("button", {
+    cls: "mod-cta",
+    text: tr("Procesar ahora"),
+    attr: { type: "button" },
+  });
+  const emptyDataBtn = emptyActions.createEl("button", {
+    text: tr("Ir a Datos"),
+    attr: { type: "button" },
+  });
+
+  const results = output.createDiv({ cls: "evolucion-results" });
+  const boxes: Array<{ key: ColumnKey; box: ColumnBox }> = [];
+  for (const spec of columns) {
+    const col = results.createDiv({
+      cls: "evolucion-col",
+      attr: { "data-column": spec.key },
+    });
+    const head = col.createDiv({ cls: "evolucion-col-head" });
+    const titles = head.createDiv({ cls: "evolucion-col-titles" });
+    const titleEl = titles.createDiv({ cls: "evolucion-col-title", text: spec.title });
+    const counterEl = titles.createDiv({ cls: "evolucion-counter" });
+    const copyBtn = head.createEl("button", {
+      cls: "evolucion-copy",
+      text: tr("Copiar"),
+    });
+    const textEl = col.createEl("textarea", {
+      cls: "evolucion-col-text",
+      attr: {
+        placeholder: tr("El resultado aparece acá…"),
+        spellcheck: "false",
+      },
+    });
+    boxes.push({ key: spec.key, box: { colEl: col, titleEl, counterEl, textEl, copyBtn } });
+  }
+
+  const checklistEl = output.createDiv({ cls: "evolucion-checklist evolucion-hidden" });
+  const reviewChipEl = checklistEl.createEl("button", {
+    cls: "evolucion-review-chip",
+    attr: { type: "button", "aria-expanded": "false" },
+  });
+  const reviewChipTextEl = reviewChipEl.createSpan({ cls: "evolucion-review-text" });
+  reviewChipEl.createSpan({ cls: "evolucion-review-caret", text: "▾" });
+  const reviewBodyEl = checklistEl.createDiv({
+    cls: "evolucion-review-body evolucion-hidden",
+  });
+
+  const plain = output.createDiv({ cls: "evolucion-plain" });
+  const plainHead = plain.createDiv({ cls: "evolucion-plain-head" });
+  const plainActions = plainHead.createDiv({ cls: "evolucion-plain-actions" });
+  const plainCopyBtn = plainActions.createEl("button", {
+    cls: "evolucion-copy evolucion-plain-copy-all",
+    text: tr("Copiar todo"),
+    attr: { type: "button" },
+  });
+  const plainShareBtn = plainActions.createEl("button", {
+    cls: "evolucion-copy evolucion-icon-action",
+    attr: {
+      type: "button",
+      title: tr("Compartir con las apps del teléfono"),
+      "aria-label": tr("Compartir"),
+    },
+  });
+  setIcon(plainShareBtn, "share-2");
+  const waBtn = plainActions.createEl("button", {
+    cls: "evolucion-copy evolucion-icon-action",
+    attr: {
+      type: "button",
+      title: tr("Compartir por WhatsApp"),
+      "aria-label": tr("Compartir por WhatsApp"),
+    },
+  });
+  waBtn.appendChild(whatsappIconSvg());
+  const mailBtn = plainActions.createEl("button", {
+    cls: "evolucion-copy evolucion-icon-action",
+    attr: {
+      type: "button",
+      title: tr("Compartir por correo"),
+      "aria-label": tr("Compartir por correo"),
+    },
+  });
+  setIcon(mailBtn, "mail");
+
+  const plainTextEl = plain.createEl("textarea", {
+    cls: "evolucion-plain-text",
+    attr: {
+      placeholder: tr("Acá aparece el texto plano; podés editarlo y se actualizan las columnas…"),
+      spellcheck: "false",
+      "aria-label": "Texto plano editable",
+    },
+  });
+
+  return {
+    outputEl: output,
+    emptyStateEl,
+    emptyProcessBtn,
+    emptyDataBtn,
+    boxes,
+    checklistEl,
+    reviewChipEl,
+    reviewChipTextEl,
+    reviewBodyEl,
+    plainCopyBtn,
+    plainShareBtn,
+    waBtn,
+    mailBtn,
+    plainTextEl,
+  };
 }
