@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.7 — 2026-12-31
+
+### Changed
+- Use `createSpan` in the limits panel and add a `getSettingDefinitions()` override for Obsidian settings search metadata (imperative settings remain in `display()`).
+
 ## 1.25.6 — 2026-12-31
 
 ### Changed

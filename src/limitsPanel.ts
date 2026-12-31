@@ -41,7 +41,7 @@ export class LimitsPanel {
     for (const column of host.columns()) {
       const key = column.key;
       const row = grid.createDiv({ cls: "evolucion-limit-row" });
-      const labelEl = row.createEl("span", {
+      const labelEl = row.createSpan({
         cls: "evolucion-limit-name",
         text: column.title,
       });

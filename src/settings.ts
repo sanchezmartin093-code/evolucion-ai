@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
 import type EvolucionPlugin from "./main";
 import { DEFAULT_COLUMNS, PROVIDER_PRESETS, providerIdFor } from "./core";
 import {
@@ -54,6 +54,11 @@ export class EvolucionSettingTab extends PluginSettingTab {
   constructor(app: App, plugin: EvolucionPlugin) {
     super(app, plugin);
     this.plugin = plugin;
+  }
+
+  /** Imperative settings remain in display(); this override keeps search metadata available. */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [];
   }
 
   display(): void {
