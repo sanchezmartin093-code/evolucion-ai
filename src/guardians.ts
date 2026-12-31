@@ -14,7 +14,7 @@ import { DEFAULT_STUDY_RULES, templateStudyRules } from "./templates";
  * Same input -> same output. No AI involved here.
  */
 
-export type GuardianViolationKind = "number" | "date" | "diagnosis" | "medication";
+export type GuardianViolationKind = "number" | "date" | "diagnosis" | "medication" | "plan-past";
 
 export interface GuardianViolation {
   kind: GuardianViolationKind;
@@ -489,6 +489,171 @@ export function correctMedicationSpelling(
 }
 
 /* ============================================================
+ * Guardián de PLAN: solo indicaciones a futuro
+ * ============================================================ */
+
+const PLAN_RETRO_PATTERNS: RegExp[] = [
+  /\bMEJOR[IÍ]A\b/,
+  /\bMEJOR[OÓ]\b/,
+  /\bEMPEOR\w*\b/,
+  /\bSIN CAMBIOS\b/,
+  /\bSIN HALLAZGOS\b/,
+  /\bCON HALLAZGOS\b/,
+  /\bRESULTADOS?\b/,
+  /\bINFORME\b/,
+  /\bAFEBRIL\b/,
+  /\bNORMAL(?:ES)?\b/,
+  /\bNEGATIV[OA]S?\b/,
+  /\bPOSITIV[OA]S?\b/,
+  /\bTOLERA\b/,
+  /\bTOLER[OÓ]\b/,
+  /\bDESCENSO\b/,
+  /\bASCENSO\b/,
+  /\bSE OBSERVA\b/,
+  /\bSE EVIDENCIA\b/,
+  /\bSE CONSTAT[OÓ]\b/,
+  /\bYA REALIZAD[OA]S?\b/,
+  /\bREALIZAD[OA]S?\b/,
+  /\bCOMPLETAD[OA]S?\b/,
+  /\bSUSPENDID[OA]S?\b/,
+  /\bSE SUSPENDI[OÓ]\b/,
+  /\bRETIRAD[OA]S?\b/,
+  /\bSE RETIR[OÓ]\b/,
+  /\bSE INICI[OÓ]\b/,
+  /\bSE COMENZ[OÓ]\b/,
+  /\bSE ADMINISTR[OÓ]\b/,
+  /\bSE CARG[OÓ]\b/,
+  /\bCAMBIO A\b/,
+];
+
+const PLAN_PROCEDURE_RE =
+  /\b(STENT|CATETERISMO|HEMODINAMIA|CIRUG[IÍ]A|PROCEDIMIENTO|BIOPSIA|ENDOSCOPIA)\b/;
+const PLAN_DATE_RE = /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/;
+
+/** True when a PLAN clause describes something already done or a past result. */
+export function isRetrospectivePlanClause(clause: string): boolean {
+  const normalized = norm(clause);
+  if (!normalized) return false;
+  if (PLAN_RETRO_PATTERNS.some((pattern) => pattern.test(normalized))) return true;
+  return PLAN_PROCEDURE_RE.test(normalized) && PLAN_DATE_RE.test(normalized);
+}
+
+function planClausesOf(line: string): { label: string; clauses: string[] } {
+  const body = line.trim().replace(/^[-*]\s*/, "");
+  const colon = body.indexOf(":");
+  const hasLabel = colon > 0;
+  const label = hasLabel ? body.slice(0, colon).trim() : "";
+  const content = hasLabel ? body.slice(colon + 1).trim() : body;
+  return {
+    label,
+    clauses: content
+      .split(";")
+      .map((clause) => clause.trim())
+      .filter(Boolean),
+  };
+}
+
+/** Lists PLAN clauses that describe past facts instead of future actions. */
+export function planOrientationViolations(plan: string): GuardianViolation[] {
+  const violations: GuardianViolation[] = [];
+  const seen = new Set<string>();
+  for (const rawLine of plan.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const { clauses } = planClausesOf(line);
+    for (const clause of clauses) {
+      if (!isRetrospectivePlanClause(clause)) continue;
+      const key = clause.toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      violations.push({ kind: "plan-past", column: "plan", token: clause, context: line });
+    }
+  }
+  return violations;
+}
+
+/**
+ * Deterministic guardian: removes from PLAN every clause that is already done
+ * or describes past findings, keeping only future indications.
+ */
+export function cleanRetrospectivePlan(plan: string): { plan: string; removed: string[] } {
+  const removed: string[] = [];
+  if (!plan.trim()) return { plan, removed };
+  const keptLines: string[] = [];
+  for (const rawLine of plan.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const cleanLine = line.replace(/^[-*]\s*/, "");
+    const colon = cleanLine.indexOf(":");
+    const hasLabel = colon > 0;
+    const label = hasLabel ? cleanLine.slice(0, colon).trim() : "";
+    const { clauses } = planClausesOf(line);
+    if (!clauses.length) {
+      keptLines.push(line);
+      continue;
+    }
+    const kept: string[] = [];
+    for (const clause of clauses) {
+      if (isRetrospectivePlanClause(clause)) {
+        removed.push(tf("Ítem de PLAN ya realizado o pasado: {item}", { item: clause }));
+      } else {
+        kept.push(clause);
+      }
+    }
+    if (kept.length === clauses.length) {
+      keptLines.push(line);
+      continue;
+    }
+    const joined = kept.join("; ");
+    const withPeriod = /\.\s*$/.test(line) && joined && !joined.endsWith(".") ? `${joined}.` : joined;
+    if (hasLabel) {
+      keptLines.push(
+        `- ${label}: ${kept.length ? withPeriod : "SIN INDICACIONES REGISTRADAS"}`,
+      );
+    } else if (kept.length) {
+      keptLines.push(`- ${withPeriod}`);
+    }
+  }
+  const next = keptLines.join("\n").trim() || "- SIN INDICACIONES REGISTRADAS";
+  return { plan: next, removed };
+}
+
+/**
+ * Deterministic PLAN condensation: removes diagnosis labels and turns every
+ * indication into a short bullet (one action per line).
+ */
+export function condensePlan(plan: string): string {
+  if (!plan.trim()) return plan;
+  const items: string[] = [];
+  for (const rawLine of plan.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const body = line.replace(/^[-*]\s*/, "").trim();
+    if (!body) continue;
+    if (/^SIN (?:INDICACIONES|DATOS|SISTEMA)/i.test(body)) {
+      const item = body.toUpperCase().replace(/[.]+$/, "");
+      if (!items.includes(item)) items.push(item);
+      continue;
+    }
+    const colon = body.indexOf(":");
+    const content = colon > 0 ? body.slice(colon + 1).trim() : body;
+    if (!content) continue;
+    for (const part of content.split(";")) {
+      const clause = part
+        .trim()
+        .replace(/^[-*]\s*/, "")
+        .replace(/[.]+$/, "")
+        .trim()
+        .toUpperCase();
+      if (!clause) continue;
+      if (!items.includes(clause)) items.push(clause);
+    }
+  }
+  if (!items.length) return "- SIN INDICACIONES REGISTRADAS";
+  return items.map((item) => `- ${item}`).join("\n");
+}
+
+/* ============================================================
  * Verificación de respaldo en el texto (grounding)
  * ============================================================ */
 
@@ -586,7 +751,8 @@ export function groundingViolations(
   source: string,
   hasImages = false,
 ): GuardianViolation[] {
-  if (hasImages) return [];
+  const planViolations = planOrientationViolations(columns.plan);
+  if (hasImages) return planViolations;
   const violations: GuardianViolation[] = [];
   const seen = new Set<string>();
   const push = (item: GuardianViolation): void => {
@@ -655,6 +821,7 @@ export function groundingViolations(
     }
   }
 
+  violations.push(...planViolations);
   return violations;
 }
 
@@ -674,6 +841,9 @@ export function guardianWarnings(violations: GuardianViolation[]): string[] {
         break;
       case "date":
         text = tf("Fecha sin respaldo en el texto ({title}): {token}.", { title, token: violation.token });
+        break;
+      case "plan-past":
+        text = tf("PLAN debe ser a futuro; ítem ya realizado o pasado: {token}.", { token: violation.token });
         break;
       case "number":
       default:
@@ -831,7 +1001,17 @@ export function sanitizeColumns(opts: SanitizeOptions): SanitizeResult {
     );
   }
 
+  const planGuard = cleanRetrospectivePlan(columns.plan);
+  if (planGuard.removed.length) {
+    columns = { ...columns, plan: planGuard.plan };
+    removed.push(...planGuard.removed);
+  }
+
   if (hasImages) {
+    const condensedPlan = condensePlan(columns.plan);
+    if (condensedPlan !== columns.plan) {
+      columns = { ...columns, plan: condensedPlan };
+    }
     return { columns, violations: [], removed, corrected };
   }
 
@@ -843,6 +1023,11 @@ export function sanitizeColumns(opts: SanitizeOptions): SanitizeResult {
       removed.push(...cleaned.removed);
       violations = groundingViolations(columns, opts.source);
     }
+  }
+
+  const condensedPlan = condensePlan(columns.plan);
+  if (condensedPlan !== columns.plan) {
+    columns = { ...columns, plan: condensedPlan };
   }
 
   return { columns, violations, removed, corrected };

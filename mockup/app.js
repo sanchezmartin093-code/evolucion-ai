@@ -1,14 +1,19 @@
 (function () {
   var LIMITS = {
-    diagnostico: { limit: 500, unit: "chars" },
-    evolucion: { limit: 2500, unit: "chars" },
-    plan: { limit: 1000, unit: "chars" }
+    diagnostico: { limit: 500, unit: "chars", enabled: true },
+    evolucion: { limit: 2500, unit: "chars", enabled: true },
+    plan: { limit: 1000, unit: "chars", enabled: true }
   };
   var DEFAULT_LIMITS = {
-    diagnostico: { limit: 500, unit: "chars" },
-    evolucion: { limit: 2500, unit: "chars" },
-    plan: { limit: 1000, unit: "chars" }
+    diagnostico: { limit: 500, unit: "chars", enabled: true },
+    evolucion: { limit: 2500, unit: "chars", enabled: true },
+    plan: { limit: 1000, unit: "chars", enabled: true }
   };
+  function activeLimit(key) {
+    var cfg = LIMITS[key];
+    if (!cfg || cfg.enabled === false) return 0;
+    return cfg.limit > 0 ? cfg.limit : 0;
+  }
   var KEYS = ["diagnostico", "evolucion", "plan"];
   var TITLES = { diagnostico: T("Diagnóstico"), evolucion: T("Evolución"), plan: "Plan" };
 
@@ -67,7 +72,11 @@
     "- QUIRÚRGICO: SIN CAMBIOS. HERIDA FEMORAL POR CATETERISMO SIN HEMATOMA."
   ].join("\n");
 
-  var PLAN = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR: STENT EN DESCENDENTE ANTERIOR (12/12); ANTIAGREGACIÓN DUAL (CARGA + CLOPIDOGREL 75 MG); ATORVASTATINA 80 MG; HEPARINA SUSPENDIDA Y CAMBIO A ENOXAPARINA (15/12).\n" +
+  var PLAN = "- ANTIAGREGACIÓN DUAL\n" +
+    "- ATORVASTATINA 80 MG\n" +
+    "- CEFALOSPORINA + MACRÓLIDO\n" +
+    "- PASA A SALA";
+  var LEGACY_PLAN = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR: STENT EN DESCENDENTE ANTERIOR (12/12); ANTIAGREGACIÓN DUAL (CARGA + CLOPIDOGREL 75 MG); ATORVASTATINA 80 MG; HEPARINA SUSPENDIDA Y CAMBIO A ENOXAPARINA (15/12).\n" +
     "- NEUMONÍA EN LÓBULO INFERIOR DERECHO: CEFALOSPORINA DE 3RA GENERACIÓN + MACRÓLIDO; TAC CONTROL 16/12 CON MEJORÍA; PASA A SALA (16/12).";
 
   var CAMA2_INPUT = "16/12: afebril 48 h, se suspende noradrenalina. TA 110/65. Se retira drenaje abdominal, débito seroso escaso. Leucocitos 11.200. Continúa piperacilina-tazobactam.\n" +
@@ -89,7 +98,10 @@
     "- ABDOMEN: DOLOR EN DESCENSO; HERIDA QUIRÚRGICA SIN SECRECIÓN (16/12).",
     "- QUIRÚRGICO: DRENAJE ABDOMINAL SEROSO ESCASO; SE RETIRA (16/12)."
   ].join("\n");
-  var CAMA2_PLAN = "- SEPSIS DE ORIGEN ABDOMINAL: PIPERACILINA-TAZOBACTAM; VASOACTIVO SUSPENDIDO (16/12); CONTROL DE FOCO.\n" +
+  var CAMA2_PLAN = "- PIPERACILINA-TAZOBACTAM\n" +
+    "- CONTROL DE FOCO\n" +
+    "- CUIDADO DE HERIDA";
+  var LEGACY_CAMA2_PLAN = "- SEPSIS DE ORIGEN ABDOMINAL: PIPERACILINA-TAZOBACTAM; VASOACTIVO SUSPENDIDO (16/12); CONTROL DE FOCO.\n" +
     "- POSTOPERATORIO DE COLECTOMÍA: CUIDADO DE HERIDA; RETIRO DE DRENAJE (16/12); TOLERA DIETA LÍQUIDA.";
 
   var CAMA3_INPUT = "16/12: menos disnea. Sat 93% con O2 2 lpm. Sibilancias esparsas. Afebril.\n" +
@@ -109,8 +121,12 @@
     "- ABDOMEN: SIN CAMBIOS. BLANDO, INDOLORO.",
     "- QUIRÚRGICO: SIN CIRUGÍAS PREVIAS."
   ].join("\n");
-  var CAMA3_PLAN = "- EPOC REAGUDIZADO: CEFTRIAXONA + CLARITROMICINA; PREDNISONA 40 MG; SALBUTAMOL + IPRATROPIO A DEMANDA; O2 2 L/PM.\n" +
-    "- EPOC DE BASE: VACUNA ANTIGRIPAL PENDIENTE; CONSULTA NEUMONOLOGÍA AL ALTA.";
+  var CAMA3_PLAN = "- CEFTRIAXONA + CLARITROMICINA\n" +
+    "- PREDNISONA 40 MG\n" +
+    "- SALBUTAMOL + IPRATROPIO A DEMANDA\n" +
+    "- O2 2 L/PM\n" +
+    "- VACUNA ANTIGRIPAL PENDIENTE\n" +
+    "- CONSULTA NEUMONOLOGÍA AL ALTA";
 
   var BEDS = [
     {
@@ -118,6 +134,7 @@
       patient: "PÉREZ, JUAN — CLÍNICA MÉDICA",
       input: INPUT,
       fresh: { diagnostico: DX, evolucion: LONG_EVO, plan: PLAN },
+      legacyPlan: LEGACY_PLAN,
       evoShort: SHORT_EVO,
       saved: "Evoluciones/26-12-30 PÉREZ, JUAN.md"
     },
@@ -126,6 +143,7 @@
       patient: "GÓMEZ, ANA — AISLAMIENTO",
       input: CAMA2_INPUT,
       fresh: { diagnostico: CAMA2_DX, evolucion: CAMA2_EVO, plan: CAMA2_PLAN },
+      legacyPlan: LEGACY_CAMA2_PLAN,
       saved: "Evoluciones/C2 - Evolución 2026-12-30 10-15.md"
     },
     {
@@ -245,7 +263,7 @@
       result: {
         diagnostico: b.fresh.diagnostico,
         evolucion: b.fresh.evolucion,
-        plan: b.fresh.plan
+        plan: b.legacyPlan || b.fresh.plan
       },
       processedSig: null,
       history: []
@@ -294,6 +312,26 @@
   var historyOpen = false;
   var statusEl = $("status");
   var savedEl = $("saved");
+  function noteWikilink(path) {
+    return "[[" + String(path).replace(/\.md$/i, "") + "]]";
+  }
+  function updatePlainNoteLink() {
+    var bed = beds[activeBed];
+    var link = $("plainNoteLink");
+    if (savedEl) savedEl.style.display = "none";
+    if (!link) return;
+    var path = bed && bed.saved;
+    if (!path) {
+      link.textContent = "";
+      link.removeAttribute("data-path");
+      link.classList.add("evolucion-hidden");
+      return;
+    }
+    link.textContent = noteWikilink(path);
+    link.setAttribute("data-path", path);
+    link.title = T("Abrir nota en el vault");
+    link.classList.remove("evolucion-hidden");
+  }
   var staleBanner = $("staleBanner");
   var staleUpdateBtn = $("staleUpdateBtn");
   var savedLinkEl = $("savedLink");
@@ -528,23 +566,24 @@
 
   function updateCounter(key) {
     var cfg = LIMITS[key];
+    var limit = activeLimit(key);
     var text = areaOf(key).value;
     var count = countUnits(text, cfg.unit);
     var label = cfg.unit === "words" ? T("palabras") : T("caracteres");
     var header = counterOf(key);
     header.classList.remove("is-ok", "is-warn", "is-over");
     var tabStatus = "ok";
-    if (!cfg.limit || cfg.limit <= 0) {
+    if (!limit || limit <= 0) {
       header.textContent = fmt(count) + " " + label + " · sin límite";
       header.classList.add("is-ok");
-    } else if (count > cfg.limit) {
-      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · SOBRAN " + fmt(count - cfg.limit);
+    } else if (count > limit) {
+      header.textContent = fmt(count) + " / " + fmt(limit) + " " + label + " · SOBRAN " + fmt(count - limit);
       header.classList.add("is-over");
       tabStatus = "over";
     } else {
-      var remaining = cfg.limit - count;
-      header.textContent = fmt(count) + " / " + fmt(cfg.limit) + " " + label + " · FALTAN " + fmt(remaining);
-      var warn = remaining <= Math.max(1, Math.ceil(cfg.limit * 0.1));
+      var remaining = limit - count;
+      header.textContent = fmt(count) + " / " + fmt(limit) + " " + label + " · FALTAN " + fmt(remaining);
+      var warn = remaining <= Math.max(1, Math.ceil(limit * 0.1));
       header.classList.add(warn ? "is-warn" : "is-ok");
       tabStatus = warn ? "warn" : "ok";
     }
@@ -684,8 +723,9 @@
   function hasOverLimit() {
     return KEYS.some(function (key) {
       var cfg = LIMITS[key];
-      if (!cfg.limit || cfg.limit <= 0) return false;
-      return countUnits(areaOf(key).value, cfg.unit) > cfg.limit;
+      var limit = activeLimit(key);
+      if (!limit) return false;
+      return countUnits(areaOf(key).value, cfg.unit) > limit;
     });
   }
 
@@ -837,8 +877,9 @@
     if (hasColumns(result)) {
       var over = KEYS.some(function (key) {
         var cfg = LIMITS[key];
-        if (!cfg.limit || cfg.limit <= 0) return false;
-        return countUnits(result[key], cfg.unit) > cfg.limit;
+        var limit = activeLimit(key);
+        if (!limit) return false;
+        return countUnits(result[key], cfg.unit) > limit;
       });
       if (over) return "over";
       if (bed.processedSig && sigOf(input, patient, bed) !== bed.processedSig) return "pending";
@@ -947,6 +988,7 @@
     updateStaleBanner();
     savedEl.style.display = bed.saved ? "" : "none";
     if (bed.saved) savedLinkEl.textContent = "Nota guardada: " + bed.saved;
+    updatePlainNoteLink();
     statusEl.textContent = "";
     updateActiveChip();
     updateEmptyState();
@@ -1132,6 +1174,7 @@
         bed.saved = "Evoluciones/" + value.toUpperCase() + " - Evolución 2026-12-30 10-15.md";
         savedLinkEl.textContent = "Nota guardada: " + bed.saved;
       }
+      updatePlainNoteLink();
       renderBeds();
       updateActiveChip();
       showToast("Cama renombrada: " + value);
@@ -1332,6 +1375,7 @@
     bed.saved = "";
     bed.processedSig = null;
     bed.result = { diagnostico: "", evolucion: "", plan: "" };
+    updatePlainNoteLink();
     KEYS.forEach(function (key) { updateCounter(key); });
     renderBeds();
     showToast("Cama limpia: " + bed.name + ".");
@@ -1382,6 +1426,7 @@
     bed.processedExtras = "";
     bed.input = base;
     bed.result = { diagnostico: "", evolucion: "", plan: "" };
+    updatePlainNoteLink();
     KEYS.forEach(function (key) { updateCounter(key); });
     renderBeds();
     setStage("cargar");
@@ -1419,7 +1464,9 @@
       bed.result = {
         diagnostico: bed.fresh.diagnostico,
         evolucion: appendEvoExtras(bed.fresh.evolucion, block),
-        plan: bed.fresh.plan
+        plan: window.EvolucionShared.condensePlan(
+          window.EvolucionShared.cleanRetrospectivePlan(bed.fresh.plan).plan
+        )
       };
       bed.history = window.EvolucionShared.pushHistory(bed.history, bed.result, "ia");
       bed.processedSig = sigOf(bed.input, bed.patient, bed);
@@ -1431,6 +1478,7 @@
         savedEl.style.display = "";
         savedLinkEl.textContent = "Nota guardada: " + bed.saved;
       }
+      updatePlainNoteLink();
       setBusy(false);
       setStage("resultado");
       setResultTab("evolucion");
@@ -1467,7 +1515,9 @@
         bed.result = {
           diagnostico: bed.fresh.diagnostico,
           evolucion: appendEvoExtras(bed.fresh.evolucion, block),
-          plan: bed.fresh.plan
+          plan: window.EvolucionShared.condensePlan(
+            window.EvolucionShared.cleanRetrospectivePlan(bed.fresh.plan).plan
+          )
         };
         bed.processedSig = sigOf(bed.input, bed.patient, bed);
         processed++;
@@ -1488,8 +1538,9 @@
     if (busy) return;
     var keys = KEYS.filter(function (key) {
       var cfg = LIMITS[key];
-      if (!cfg.limit || cfg.limit <= 0) return false;
-      return countUnits(areaOf(key).value, cfg.unit) > cfg.limit;
+      var limit = activeLimit(key);
+      if (!limit) return false;
+      return countUnits(areaOf(key).value, cfg.unit) > limit;
     });
     if (!keys.length) { showToast(T("Ninguna columna supera su límite.")); return; }
     setBusy(true);
@@ -2266,9 +2317,28 @@
   function syncLimitControls() {
     document.querySelectorAll(".evolucion-limit-row").forEach(function (row) {
       var key = row.getAttribute("data-key");
-      row.querySelector(".evolucion-limit-input").value = LIMITS[key].limit;
-      row.querySelector(".evolucion-limit-unit").value = LIMITS[key].unit;
+      var input = row.querySelector(".evolucion-limit-input");
+      var unit = row.querySelector(".evolucion-limit-unit");
+      var disabled = LIMITS[key].enabled === false;
+      input.value = LIMITS[key].limit;
+      input.disabled = disabled;
+      unit.value = LIMITS[key].unit;
+      unit.disabled = disabled;
     });
+    document.querySelectorAll(".evolucion-col-head .evolucion-limit-toggle").forEach(function (btn) {
+      var key = btn.getAttribute("data-limit-key");
+      if (!key || !LIMITS[key]) return;
+      var on = LIMITS[key].enabled !== false;
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+      btn.classList.toggle("is-off", !on);
+    });
+    var master = $("limitsEnabledToggle");
+    if (master) {
+      var enabledCount = KEYS.filter(function (key) { return LIMITS[key].enabled !== false; }).length;
+      var all = enabledCount === KEYS.length;
+      var any = enabledCount > 0;
+      master.setAttribute("aria-checked", all ? "true" : any ? "mixed" : "false");
+    }
   }
 
   function setLimitsOpen(open) {
@@ -2586,6 +2656,14 @@
   var copyPlainEl = $("copyPlain");
   copyPlainEl.addEventListener("click", copyPlain);
   sharePlainBtn.addEventListener("click", sharePlain);
+  var plainExpandBtn = $("plainExpandBtn");
+  if (plainExpandBtn) plainExpandBtn.addEventListener("click", openPlainExpand);
+  var plainNoteLinkEl = $("plainNoteLink");
+  if (plainNoteLinkEl) plainNoteLinkEl.addEventListener("click", function (event) {
+    event.preventDefault();
+    if (!plainNoteLinkEl.getAttribute("data-path")) return;
+    showToast(T("En Obsidian abriría la nota guardada en una pestaña nueva."));
+  });
   plainExpandTextEl.addEventListener("input", function () {
     plainEl.value = plainExpandTextEl.value;
     syncPlainFromText();
@@ -2703,19 +2781,52 @@
       LIMITS[key].limit = isFinite(parsed) && parsed > 0 ? parsed : 0;
       LIMITS[key].unit = unit.value === "words" ? "words" : "chars";
       updateCounter(key);
+      syncLimitControls();
     }
     input.addEventListener("input", apply);
     unit.addEventListener("change", apply);
   });
+  document.querySelectorAll(".evolucion-col-head .evolucion-limit-toggle").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var key = btn.getAttribute("data-limit-key");
+      if (!key || !LIMITS[key]) return;
+      var next = LIMITS[key].enabled === false;
+      if (next && LIMITS[key].limit <= 0) {
+        LIMITS[key].limit = DEFAULT_LIMITS[key].limit;
+        LIMITS[key].unit = DEFAULT_LIMITS[key].unit;
+      }
+      LIMITS[key].enabled = next;
+      updateCounter(key);
+      syncLimitControls();
+    });
+  });
+  var limitsEnabledToggle = $("limitsEnabledToggle");
+  if (limitsEnabledToggle) {
+    limitsEnabledToggle.addEventListener("click", function () {
+      var allEnabled = KEYS.every(function (key) { return LIMITS[key].enabled !== false; });
+      var next = !allEnabled;
+      KEYS.forEach(function (key) {
+        if (next && LIMITS[key].limit <= 0) {
+          LIMITS[key].limit = DEFAULT_LIMITS[key].limit;
+          LIMITS[key].unit = DEFAULT_LIMITS[key].unit;
+        }
+        LIMITS[key].enabled = next;
+        updateCounter(key);
+      });
+      syncLimitControls();
+    });
+  }
   limitsReset.addEventListener("click", function () {
     KEYS.forEach(function (key) {
       LIMITS[key].limit = DEFAULT_LIMITS[key].limit;
       LIMITS[key].unit = DEFAULT_LIMITS[key].unit;
+      LIMITS[key].enabled = true;
       updateCounter(key);
     });
     syncLimitControls();
     showToast(T("Límites restaurados: 500 / 2.500 / 1.000 caracteres."));
   });
+  syncLimitControls();
 
   stopInline.addEventListener("click", requestStopAll);
 

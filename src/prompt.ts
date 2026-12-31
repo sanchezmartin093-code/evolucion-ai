@@ -1,12 +1,13 @@
 import type { ColumnSpec, ContentPart, ImageMeta } from "./core";
-import { countUnits } from "./core";
+import { countUnits, effectiveLimit } from "./core";
 import type { ClinicalTemplate } from "./templates";
 import { buildSystemPromptLines } from "./templates";
 
 function limitPhrase(spec: ColumnSpec): string {
-  if (!spec.limit || spec.limit <= 0) return "sin límite de extensión";
+  const limit = effectiveLimit(spec);
+  if (limit <= 0) return "sin límite de extensión";
   const unit = spec.unit === "words" ? "palabras" : "caracteres";
-  return `máximo ${spec.limit} ${unit} (contando espacios y saltos de línea)`;
+  return `máximo ${limit} ${unit} (contando espacios y saltos de línea)`;
 }
 
 function unitLabel(spec: ColumnSpec): string {
@@ -80,9 +81,11 @@ export function buildSystemPrompt(
     "",
     `COLUMNA 3 — ${plan.title.toUpperCase()} (${limitPhrase(plan)})`,
     plan.instruction.trim(),
-    "- Un ítem por diagnóstico, en el mismo orden que la columna de diagnóstico, con el formato \"- DIAGNÓSTICO: INDICACIONES\".",
-    "- Incluir tratamiento, estudios solicitados o pendientes, interconsultas y disposición (EJ.: PASA A SALA), solo si están documentados.",
-    '- Si un diagnóstico no tiene plan documentado: "- DIAGNÓSTICO: SIN INDICACIONES REGISTRADAS".',
+    '- El PLAN es una lista CORTA y CONCISA de acciones a futuro: una acción por línea con "- ", sin repetir el diagnóstico ni explicaciones largas.',
+    '- Escribí cada indicación en pocas palabras, EJ.: "- ANTIAGREGACIÓN DUAL", "- ATORVASTATINA 80 MG", "- CEFALOSPORINA + MACRÓLIDO", "- SOLICITAR TOMOGRAFÍA", "- SOLICITAR HEMOGRAMA", "- PEDIR INTERCONSULTA", "- PASA A SALA".',
+    "- Incluí solo tratamiento indicado o a continuar, estudios solicitados o pendientes, interconsultas pendientes, controles y disposición, si están documentados.",
+    "- NO repitas diagnósticos, tratamientos ya realizados o suspendidos, estudios ya informados con resultado, fechas pasadas ni evolución: eso ya está en DIAGNÓSTICO y EVOLUCIÓN.",
+    '- Si no hay indicaciones documentadas: "- SIN INDICACIONES REGISTRADAS".',
     "- No agregar indicaciones ni recomendaciones que no estén en el texto o en las imágenes.",
     "",
     "VERACIDAD ESTRICTA (DATOS SOLO DEL TEXTO)",
@@ -213,7 +216,7 @@ export function buildShortenUserPrompt(spec: ColumnSpec, current: string): strin
   return [
     `CLAVE: ${spec.key}`,
     `COLUMNA: ${spec.title}`,
-    `LÍMITE: máximo ${spec.limit || 0} ${unit}`,
+    `LÍMITE: máximo ${effectiveLimit(spec)} ${unit}`,
     `LONGITUD ACTUAL: ${countUnits(current, spec.unit)} ${unit}`,
     "",
     "TEXTO ACTUAL:",

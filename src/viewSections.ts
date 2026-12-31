@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
 import type { ColumnKey, ColumnSpec } from "./core";
-import { tr } from "./i18n";
+import { tr, tf } from "./i18n";
 import { whatsappIconSvg } from "./uiUtils";
 
 export interface FeedbackSectionRefs {
@@ -154,6 +154,7 @@ export interface ColumnBox {
   mirrorEl: HTMLElement;
   reviewEl: HTMLElement;
   copyBtn: HTMLButtonElement;
+  limitToggleEl: HTMLButtonElement;
 }
 
 export interface OutputSectionRefs {
@@ -170,8 +171,11 @@ export interface OutputSectionRefs {
   reviewChipEl: HTMLButtonElement;
   reviewChipTextEl: HTMLElement;
   reviewBodyEl: HTMLElement;
+  plainEl: HTMLElement;
   plainCopyBtn: HTMLButtonElement;
   plainShareBtn: HTMLButtonElement;
+  plainExpandBtn: HTMLButtonElement;
+  plainNoteLink: HTMLAnchorElement;
   waBtn: HTMLButtonElement;
   mailBtn: HTMLButtonElement;
   plainTextEl: HTMLTextAreaElement;
@@ -211,7 +215,19 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
     const titles = head.createDiv({ cls: "evolucion-col-titles" });
     const titleEl = titles.createDiv({ cls: "evolucion-col-title", text: spec.title });
     const counterEl = titles.createDiv({ cls: "evolucion-counter" });
-    const copyBtn = head.createEl("button", {
+    const headActions = head.createDiv({ cls: "evolucion-col-actions" });
+    const limitToggleEl = headActions.createEl("button", {
+      cls: "evolucion-limit-toggle",
+      attr: {
+        type: "button",
+        role: "checkbox",
+        "aria-checked": spec.limitEnabled === false ? "false" : "true",
+        title: tf("Activar o desactivar límite de {title}", { title: spec.title }),
+        "aria-label": tf("Activar o desactivar límite de {title}", { title: spec.title }),
+      },
+    });
+    limitToggleEl.createSpan({ cls: "evolucion-limit-box", attr: { "aria-hidden": "true" } });
+    const copyBtn = headActions.createEl("button", {
       cls: "evolucion-copy",
       text: tr("Copiar"),
     });
@@ -232,7 +248,7 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
     reviewEl.hidden = true;
     boxes.push({
       key: spec.key,
-      box: { colEl: col, titleEl, counterEl, textEl, mirrorEl, reviewEl, copyBtn },
+      box: { colEl: col, titleEl, counterEl, textEl, mirrorEl, reviewEl, copyBtn, limitToggleEl },
     });
   }
 
@@ -271,12 +287,25 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
 
   const plain = output.createDiv({ cls: "evolucion-plain" });
   const plainHead = plain.createDiv({ cls: "evolucion-plain-head" });
+  const plainNoteLink = plainHead.createEl("a", {
+    cls: "evolucion-note-wikilink evolucion-hidden",
+    attr: { href: "#" },
+  });
   const plainActions = plainHead.createDiv({ cls: "evolucion-plain-actions" });
   const plainCopyBtn = plainActions.createEl("button", {
     cls: "evolucion-copy evolucion-plain-copy-all",
     text: tr("Copiar todo"),
     attr: { type: "button" },
   });
+  const plainExpandBtn = plainActions.createEl("button", {
+    cls: "evolucion-copy evolucion-icon-action evolucion-plain-expand",
+    attr: {
+      type: "button",
+      title: tr("Ver el texto plano completo"),
+      "aria-label": tr("Ver el texto plano completo"),
+    },
+  });
+  setIcon(plainExpandBtn, "maximize-2");
   const plainShareBtn = plainActions.createEl("button", {
     cls: "evolucion-copy evolucion-icon-action",
     attr: {
@@ -328,8 +357,11 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
     reviewChipEl,
     reviewChipTextEl,
     reviewBodyEl,
+    plainEl: plain,
     plainCopyBtn,
     plainShareBtn,
+    plainExpandBtn,
+    plainNoteLink,
     waBtn,
     mailBtn,
     plainTextEl,

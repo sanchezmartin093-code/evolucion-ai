@@ -85,7 +85,7 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       await page.locator("#shell").evaluate((el) => ((el as HTMLElement).dataset.stage = "recorrida"));
       await expect(page.locator("#recorridaPane")).toBeVisible();
       await expect(page.locator("#pendientesPane")).toBeHidden();
-      await expect(page.locator("#output")).toBeHidden();
+      await expect(page.locator(".evolucion-results")).toBeHidden();
       await expect(page.locator("#inputWrap")).toBeHidden();
       await page.locator("#shell").evaluate((el) => ((el as HTMLElement).dataset.stage = "pendientes"));
       await expect(page.locator("#pendientesPane")).toBeVisible();

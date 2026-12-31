@@ -3,6 +3,7 @@ import {
   COLUMN_KEYS,
   DEFAULT_COLUMNS,
   OutputError,
+  effectiveLimit,
   limitStatus,
   normalizeColumn,
   parseColumnResponse,
@@ -61,8 +62,9 @@ export function specFor(columns: ColumnSpec[], key: ColumnKey): ColumnSpec {
 export function overLimitColumns(columns: Columns, specs: ColumnSpec[]): ColumnKey[] {
   return COLUMN_KEYS.filter((key) => {
     const spec = specFor(specs, key);
-    if (!spec.limit || spec.limit <= 0) return false;
-    return limitStatus(columns[key], spec.limit, spec.unit).over > 0;
+    const limit = effectiveLimit(spec);
+    if (limit <= 0) return false;
+    return limitStatus(columns[key], limit, spec.unit).over > 0;
   });
 }
 
@@ -220,10 +222,11 @@ export async function runPipelineSteps(args: {
       try {
         const next = await shortenColumnStep(chat, config, key, columns[key]);
         const spec = specFor(config.columns, key);
+        const limit = effectiveLimit(spec);
         if (
           next &&
-          limitStatus(next, spec.limit, spec.unit).over <
-            limitStatus(columns[key], spec.limit, spec.unit).over
+          limitStatus(next, limit, spec.unit).over <
+            limitStatus(columns[key], limit, spec.unit).over
         ) {
           columns[key] = next;
           shortened.push(key);

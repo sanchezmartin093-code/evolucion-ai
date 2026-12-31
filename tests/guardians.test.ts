@@ -4,9 +4,13 @@ import {
   applyClinicalDays,
   classifyStudy,
   computeClinicalDays,
+  cleanRetrospectivePlan,
+  condensePlan,
   correctMedicationSpelling,
   extractDates,
   groundingViolations,
+  isRetrospectivePlanClause,
+  planOrientationViolations,
   guardianWarnings,
   isDiagnosisGrounded,
   routeStudies,
@@ -164,6 +168,74 @@ describe("isDiagnosisGrounded", () => {
   });
 });
 
+describe("guardián de PLAN a futuro", () => {
+  it("detects retrospective clauses and keeps pending/future ones", () => {
+    expect(isRetrospectivePlanClause("STENT EN DESCENDENTE ANTERIOR (12/12)")).toBe(true);
+    expect(isRetrospectivePlanClause("HEPARINA SUSPENDIDA Y CAMBIO A ENOXAPARINA (15/12)")).toBe(true);
+    expect(isRetrospectivePlanClause("TAC CONTROL 16/12 CON MEJORÍA")).toBe(true);
+    expect(isRetrospectivePlanClause("VASOACTIVO SUSPENDIDO (16/12)")).toBe(true);
+    expect(isRetrospectivePlanClause("ANTIAGREGACIÓN DUAL (CARGA + CLOPIDOGREL 75 MG)")).toBe(false);
+    expect(isRetrospectivePlanClause("CEFALOSPORINA DE 3RA GENERACIÓN + MACRÓLIDO")).toBe(false);
+    expect(isRetrospectivePlanClause("SOLICITAR UROCULTIVO")).toBe(false);
+    expect(isRetrospectivePlanClause("PASA A SALA")).toBe(false);
+    expect(isRetrospectivePlanClause("VACUNA ANTIGRIPAL PENDIENTE")).toBe(false);
+  });
+
+  it("strips only retrospective clauses, keeping future indications per diagnosis", () => {
+    const plan = [
+      "- INFARTO AGUDO DE MIOCARDIO: STENT EN DA (12/12); ANTIAGREGACIÓN DUAL; ATORVASTATINA 80 MG; TAC CONTROL 16/12 CON MEJORÍA.",
+      "- NEUMONÍA: CEFALOSPORINA; SOLICITAR UROCULTIVO; PASA A SALA.",
+      "- EPOC: VACUNA ANTIGRIPAL PENDIENTE.",
+    ].join("\n");
+    const result = cleanRetrospectivePlan(plan);
+    expect(result.plan).toBe(
+      [
+        "- INFARTO AGUDO DE MIOCARDIO: ANTIAGREGACIÓN DUAL; ATORVASTATINA 80 MG.",
+        "- NEUMONÍA: CEFALOSPORINA; SOLICITAR UROCULTIVO; PASA A SALA.",
+        "- EPOC: VACUNA ANTIGRIPAL PENDIENTE.",
+      ].join("\n"),
+    );
+    expect(result.removed).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("STENT EN DA (12/12)"),
+        expect.stringContaining("TAC CONTROL 16/12 CON MEJORÍA"),
+      ]),
+    );
+  });
+
+  it("condenses PLAN into short action bullets without diagnosis labels", () => {
+    expect(
+      condensePlan(
+        "- INFARTO AGUDO DE MIOCARDIO: ANTIAGREGACIÓN DUAL; ATORVASTATINA 80 MG.\n- NEUMONÍA: CEFALOSPORINA + MACRÓLIDO; SOLICITAR TOMOGRAFÍA.",
+      ),
+    ).toBe(
+      "- ANTIAGREGACIÓN DUAL\n- ATORVASTATINA 80 MG\n- CEFALOSPORINA + MACRÓLIDO\n- SOLICITAR TOMOGRAFÍA",
+    );
+    expect(condensePlan("- PENDING: SOLICITAR HEMOGRAMA; PEDIR INTERCONSULTA")).toBe(
+      "- SOLICITAR HEMOGRAMA\n- PEDIR INTERCONSULTA",
+    );
+    expect(condensePlan("")).toBe("");
+  });
+
+  it("reports plan-past violations with context", () => {
+    const violations = planOrientationViolations("- NAC: AMOXICILINA; TAC CONTROL 16/12 CON MEJORÍA.");
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toMatchObject({ kind: "plan-past", column: "plan" });
+    expect(guardianWarnings(violations)[0]).toContain("PLAN debe ser a futuro");
+  });
+
+  it("sanitizeColumns applies the PLAN guardian even with images", () => {
+    const result = sanitizeColumns({
+      columns: { ...EMPTY, plan: "- NAC: AMOXICILINA; HEPARINA SUSPENDIDA (15/12); SOLICITAR CULTIVO." },
+      source: "Sin datos de texto",
+      hasImages: true,
+      today: TODAY,
+    });
+    expect(result.columns.plan).toBe("- AMOXICILINA\n- SOLICITAR CULTIVO");
+    expect(result.removed.some((line) => line.includes("HEPARINA SUSPENDIDA"))).toBe(true);
+  });
+});
+
 describe("groundingViolations", () => {
   const source = [
     "11/12 guardia: ingreso por dolor torácico opresivo.",
@@ -193,6 +265,13 @@ describe("groundingViolations", () => {
 
   it("returns nothing when there are images (values come from the photo)", () => {
     expect(groundingViolations(columns(), source, true)).toEqual([]);
+  });
+
+  it("flags retrospective PLAN items even when there are images", () => {
+    const cols = columns();
+    cols.plan = `${cols.plan}\n- DOLOR TORÁCICO OPRESIVO: HEPARINA SUSPENDIDA (15/12).`;
+    const violations = groundingViolations(cols, source, true);
+    expect(violations.some((v) => v.kind === "plan-past" && v.column === "plan")).toBe(true);
   });
 
   it("builds readable warnings", () => {
@@ -233,7 +312,7 @@ describe("sanitizeColumns", () => {
     expect(result.columns.evolucion).not.toContain("TAC TÓRAX 14/12");
     expect(result.columns.evolucion.indexOf("- HEMODINÁMICO:")).toBeLessThan(result.columns.evolucion.indexOf("- QUIRÚRGICO:"));
     expect(result.columns.diagnostico).toBe("- DOLOR TORÁCICO OPRESIVO");
-    expect(result.columns.plan).toBe("- DOLOR TORÁCICO OPRESIVO: ENOXAPARINA 40 MG; ENOXAPARINA.");
+    expect(result.columns.plan).toBe("- ENOXAPARINA 40 MG\n- ENOXAPARINA");
     expect(result.violations).toEqual([]);
     expect(result.removed).toEqual(
       expect.arrayContaining([

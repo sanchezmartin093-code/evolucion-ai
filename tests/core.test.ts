@@ -12,6 +12,7 @@ import {
   buildNextDayInput,
   checkCompleteness,
   countUnits,
+  effectiveLimit,
   formatDayLabel,
   isBedPending,
   limitStatus,
@@ -196,11 +197,32 @@ describe("mergeColumnSpecs", () => {
     expect(specs[2]).toMatchObject({ title: "Conducta", limit: 600, unit: "words" });
   });
 
+  it("accepts concise PLAN bullets without diagnosis labels", () => {
+    const columns: Columns = {
+      diagnostico: "- SEPSIS\n- NAC",
+      evolucion: "- NEUROLÓGICO: LÚCIDO.\n- HEMODINÁMICO: TA 110/70.",
+      plan: "- PIPERACILINA-TAZOBACTAM\n- SOLICITAR HEMOGRAMA\n- PEDIR INTERCONSULTA",
+    };
+    const warnings = checkCompleteness(columns);
+    expect(warnings.some((w) => w.startsWith("Diagnóstico sin ítem en el PLAN"))).toBe(false);
+  });
+
   it("does not share objects with the defaults", () => {
     const a = mergeColumnSpecs(null);
     a[0].title = "Cambiado";
     const b = mergeColumnSpecs(null);
     expect(b[0].title).toBe("Diagnóstico");
+  });
+
+  it("keeps the per-column limitEnabled flag and applies no limit when disabled", () => {
+    const specs = mergeColumnSpecs([
+      { key: "plan", title: "Plan", instruction: "x", limit: 1000, unit: "chars", limitEnabled: false },
+    ]);
+    expect(specs[2].limitEnabled).toBe(false);
+    expect(specs[0].limitEnabled).toBe(true);
+    expect(effectiveLimit(specs[2])).toBe(0);
+    expect(effectiveLimit({ limit: 1000, limitEnabled: true })).toBe(1000);
+    expect(effectiveLimit({ limit: 1000, limitEnabled: false })).toBe(0);
   });
 });
 

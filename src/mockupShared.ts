@@ -16,4 +16,9 @@ export {
 } from "./handoff";
 export { columnsEqual, diffColumns, hasChanges, pushHistory } from "./history";
 export { estimateCostUsd, formatUsd } from "./pricing";
-export { groundingViolations } from "./guardians";
+export {
+  cleanRetrospectivePlan,
+  condensePlan,
+  groundingViolations,
+  planOrientationViolations,
+} from "./guardians";

@@ -292,7 +292,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await processActive(page);
     await expect(page.locator(`${DX_COL} textarea`)).toHaveValue(/INFARTO AGUDO DE MIOCARDIO/);
     await expect(page.locator(`${EVO_COL} textarea`)).toHaveValue(/HEMODINÁMICO/);
-    await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue(/STENT/);
+    await expect(page.locator(`${PLAN_COL} textarea`)).toHaveValue(/ANTIAGREGACIÓN DUAL/);
+    await expect(page.locator(`${PLAN_COL} textarea`)).not.toHaveValue(/STENT|TAC CONTROL 16\/12 CON MEJORÍA|HEPARINA SUSPENDIDA/);
     await expect(page.locator(`${EVO_COL} .evolucion-counter`)).toContainText("caracteres");
 
     if (isMobile(page)) {
@@ -1267,8 +1268,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     // Handoff Planes: concise actions only (no diagnosis/treatment repetition), plus done pendientes.
     await openHandoff(page);
     const planesCell = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
-    await expect(planesCell).toHaveValue(/TAC CONTROL 16\/12 CON MEJORÍA/);
-    await expect(planesCell).toHaveValue(/PASA A SALA \(16\/12\)/);
+    await expect(planesCell).toHaveValue(/PASA A SALA/);
+    await expect(planesCell).not.toHaveValue(/TAC CONTROL 16\/12 CON MEJORÍA/);
     await expect(planesCell).toHaveValue(/PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA ABDOMINAL/);
     await expect(planesCell).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
     await expect(planesCell).not.toHaveValue(/RONDA: AGREGAR ENOXAPARINA/);
@@ -1283,7 +1284,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const hiddenPlanes = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
     await expect(hiddenPlanes).not.toHaveValue(/PENDIENTES REALIZADOS/);
     await expect(hiddenPlanes).not.toHaveValue(/SOLICITAR ECOGRAFÍA/);
-    await expect(hiddenPlanes).toHaveValue(/TAC CONTROL 16\/12 CON MEJORÍA/);
+    await expect(hiddenPlanes).toHaveValue(/PASA A SALA/);
     await expect(hiddenPlanes).not.toHaveValue(/INFARTO AGUDO/);
   });
 
@@ -1300,7 +1301,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator(".evolucion-recorrida-pane")).toBeVisible();
     if (isMobile(page)) {
       await expect(page.locator("#inputWrap")).toBeHidden();
-      await expect(page.locator("#output")).toBeHidden();
+      await expect(page.locator("#output .evolucion-results")).toBeHidden();
     }
     await page.locator("#recorrida").fill("Agregar enoxaparina. Solicitar ecografía abdominal. Interconsulta cardiología.");
     await expect(page.locator("#recorrida")).toHaveValue(/Agregar enoxaparina/);

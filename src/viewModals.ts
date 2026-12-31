@@ -141,6 +141,58 @@ export class BedNameModal extends Modal {
   }
 }
 
+export class PlainTextModal extends Modal {
+  private value: string;
+  private onChange: (value: string) => void;
+  private onCloseCallback?: () => void;
+
+  constructor(app: App, value: string, onChange: (value: string) => void, onCloseCallback?: () => void) {
+    super(app);
+    this.value = value;
+    this.onChange = onChange;
+    this.onCloseCallback = onCloseCallback;
+  }
+
+  onOpen(): void {
+    this.titleEl.setText(tr("Texto plano completo"));
+    this.modalEl.addClass("evolucion-plain-modal");
+    const body = this.contentEl.createDiv({ cls: "evolucion-plain-modal-body" });
+    const area = body.createEl("textarea", {
+      cls: "evolucion-plain-modal-text",
+      attr: { spellcheck: "false", "aria-label": tr("Texto plano completo") },
+    });
+    area.value = this.value;
+    area.addEventListener("input", () => {
+      this.value = area.value;
+      this.onChange(this.value);
+    });
+    body.createDiv({
+      cls: "evolucion-plain-modal-hint",
+      text: tr("Podés editar acá: se sincroniza con las columnas · Esc para cerrar"),
+    });
+    const actions = body.createDiv({ cls: "evolucion-plain-modal-actions" });
+    const copyBtn = actions.createEl("button", { cls: "mod-cta", text: tr("Copiar todo") });
+    copyBtn.addEventListener("click", () => {
+      void (async () => {
+        const ok = await copyText(this.value);
+        if (!ok) {
+          new Notice(tr("No se pudo copiar automáticamente. Seleccioná el texto y copialo a mano."), 5000);
+          return;
+        }
+        copyBtn.setText(tr("¡Copiado!"));
+        new Notice(tr("Texto plano copiado."));
+        window.setTimeout(() => copyBtn.setText(tr("Copiar todo")), 1500);
+      })();
+    });
+    window.setTimeout(() => area.focus(), 0);
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+    this.onCloseCallback?.();
+  }
+}
+
 export class ExportAllModal extends Modal {
   private text: string;
 

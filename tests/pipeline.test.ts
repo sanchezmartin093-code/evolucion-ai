@@ -296,7 +296,7 @@ describe("runPipelineSteps guardians", () => {
     expect(typeof feedback === "string" && feedback.includes("ASPIRINA")).toBe(true);
     expect(typeof feedback === "string" && feedback.includes("100")).toBe(true);
     expect(result.columns.diagnostico).toBe("- INFARTO AGUDO DE MIOCARDIO");
-    expect(result.columns.plan).toBe("- INFARTO AGUDO DE MIOCARDIO: STENT.");
+    expect(result.columns.plan).toBe("- STENT");
     expect(result.guardians.violations).toEqual([]);
     expect(result.guardians.removed.some((line) => line.includes("NEUMONÍA ADQUIRIDA EN LA COMUNIDAD"))).toBe(true);
   });

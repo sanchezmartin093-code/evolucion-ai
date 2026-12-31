@@ -6,8 +6,13 @@
 <title>Evolución AI — vista del plugin en Obsidian</title>
 <style>
   html, body { margin: 0; padding: 0; background: transparent; }
+  :root {
+    --font-interface: system-ui, sans-serif;
+    --font-text: var(--font-interface);
+    --font-monospace: ui-monospace, monospace;
+  }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font-interface);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -37,8 +42,6 @@
     --font-ui-medium: 13px;
     --font-ui-smaller: 10.5px;
     --font-text-size: 12.5px;
-    --font-text: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-    --font-monospace: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
     --font-semibold: 600;
     --radius-s: 4px;
     --radius-m: 8px;
@@ -912,6 +915,20 @@
     gap: 8px;
   }
 
+  .evolucion-limits-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .evolucion-limits-enable { gap: 5px; }
+  .evolucion-limits-enable-label {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
   .evolucion-limits-title {
     font-size: 11.5px;
     font-weight: 600;
@@ -977,6 +994,9 @@
     border-radius: 5px;
     padding: 0 4px;
   }
+
+  .evolucion-limit-input:disabled,
+  .evolucion-limit-unit:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .evolucion-limits-hint { font-size: 10px; color: var(--text-faint); }
 
@@ -1269,6 +1289,56 @@
     margin-bottom: 6px;
   }
 
+  .evolucion-col-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+  .evolucion-limit-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+    margin: 0;
+    color: var(--text-muted);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-s);
+    cursor: pointer;
+  }
+  .evolucion-limit-toggle:hover { background: #333333; }
+  .evolucion-limit-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    border: 1.5px solid #4a4a4a;
+    border-radius: 3px;
+    background: var(--background-primary);
+  }
+  .evolucion-limit-toggle[aria-checked="true"] .evolucion-limit-box,
+  .evolucion-limit-toggle[aria-checked="mixed"] .evolucion-limit-box {
+    background: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+  }
+  .evolucion-limit-toggle[aria-checked="true"] .evolucion-limit-box::after {
+    content: "";
+    width: 4px;
+    height: 8px;
+    border: solid var(--text-on-accent);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-1px, -1px);
+  }
+  .evolucion-limit-toggle[aria-checked="mixed"] .evolucion-limit-box::after {
+    content: "";
+    width: 7px;
+    height: 2px;
+    background: var(--text-on-accent);
+  }
+
   .evolucion-col-titles { min-width: 0; }
 
   .evolucion-col-title {
@@ -1345,6 +1415,21 @@
   .evolucion-plain-text::-webkit-scrollbar-track { background: transparent; }
 
   .evolucion-plain-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
+
+  .evolucion-note-wikilink {
+    min-width: 0;
+    flex: 0 1 auto;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-monospace);
+    font-size: 10.5px;
+    color: var(--text-accent);
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .evolucion-note-wikilink:hover { text-decoration: underline; }
 
   .evolucion-patient { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .evolucion-patient-label { flex: 0 0 auto; font-size: 9.5px; letter-spacing: 0.04em; color: var(--text-muted); }
@@ -1694,9 +1779,17 @@
     .evolucion-shell[data-stage="cargar"] .evolucion-output { display: none; }
     .evolucion-shell[data-stage="resultado"] .evolucion-input-wrap { display: none; }
     .evolucion-shell[data-stage="recorrida"] .evolucion-input-wrap,
-    .evolucion-shell[data-stage="pendientes"] .evolucion-input-wrap,
-    .evolucion-shell[data-stage="recorrida"] .evolucion-output,
-    .evolucion-shell[data-stage="pendientes"] .evolucion-output { display: none; }
+    .evolucion-shell[data-stage="pendientes"] .evolucion-input-wrap { display: none; }
+    .evolucion-shell[data-stage="recorrida"] .evolucion-results,
+    .evolucion-shell[data-stage="pendientes"] .evolucion-results,
+    .evolucion-shell[data-stage="recorrida"] .evolucion-output-tools,
+    .evolucion-shell[data-stage="pendientes"] .evolucion-output-tools,
+    .evolucion-shell[data-stage="recorrida"] .evolucion-history,
+    .evolucion-shell[data-stage="pendientes"] .evolucion-history,
+    .evolucion-shell[data-stage="recorrida"] .evolucion-checklist,
+    .evolucion-shell[data-stage="pendientes"] .evolucion-checklist,
+    .evolucion-shell[data-stage="recorrida"] .evolucion-plain,
+    .evolucion-shell[data-stage="pendientes"] .evolucion-plain { display: none; }
     .evolucion-shell:not([data-stage="recorrida"]) .evolucion-recorrida-pane,
     .evolucion-shell:not([data-stage="pendientes"]) .evolucion-pendientes-pane { display: none; }
     .evolucion-extra { grid-template-columns: 1fr; gap: 8px; }
@@ -1783,6 +1876,10 @@
     }
     .evolucion-col-text:focus { border: none; outline: none; }
     .evolucion-col-head .evolucion-copy { height: 44px; padding: 0 12px; font-size: 13px; }
+    .evolucion-limit-toggle { min-width: 44px; min-height: 44px; }
+    .evolucion-col-actions { gap: 4px; }
+    .evolucion-limits-head-left { flex-wrap: wrap; gap: 4px 8px; }
+    .evolucion-limits-enable-label { font-size: 12px; }
     .evolucion-shell.is-result-empty .evolucion-results,
     .evolucion-shell.is-result-empty .evolucion-checklist,
     .evolucion-shell.is-result-empty .evolucion-plain { display: none; }
@@ -2303,7 +2400,10 @@
 
           <div class="evolucion-limits" id="limitsPanel" aria-label="Límites de texto por columna">
             <div class="evolucion-limits-head">
-              <div class="evolucion-limits-title">LÍMITES DE TEXTO POR COLUMNA</div>
+              <div class="evolucion-limits-head-left">
+                <button type="button" class="evolucion-limit-toggle evolucion-limits-enable" id="limitsEnabledToggle" role="checkbox" aria-checked="true" title="Activar o desactivar todos los límites" aria-label="Activar o desactivar todos los límites"><span class="evolucion-limit-box" aria-hidden="true"></span><span class="evolucion-limits-enable-label">Activar límites</span></button>
+                <div class="evolucion-limits-title">LÍMITES DE TEXTO POR COLUMNA</div>
+              </div>
               <button type="button" class="evolucion-limits-reset" id="limitsReset">Restaurar</button>
             </div>
             <div class="evolucion-limits-grid">
@@ -2391,7 +2491,10 @@
                 <div class="evolucion-col-title">Diagnóstico</div>
                 <div class="evolucion-counter"></div>
               </div>
-              <button type="button" class="evolucion-copy">Copiar</button>
+              <div class="evolucion-col-actions">
+                <button type="button" class="evolucion-limit-toggle" data-limit-key="diagnostico" role="checkbox" aria-checked="true" title="Activar o desactivar límite de Diagnóstico" aria-label="Activar o desactivar límite de Diagnóstico"><span class="evolucion-limit-box" aria-hidden="true"></span></button>
+                <button type="button" class="evolucion-copy">Copiar</button>
+              </div>
             </div>
             <div class="evolucion-col-field">
               <textarea class="evolucion-col-text" spellcheck="false" aria-label="Diagnóstico"></textarea>
@@ -2406,7 +2509,10 @@
                 <div class="evolucion-col-title">Evolución</div>
                 <div class="evolucion-counter"></div>
               </div>
-              <button type="button" class="evolucion-copy">Copiar</button>
+              <div class="evolucion-col-actions">
+                <button type="button" class="evolucion-limit-toggle" data-limit-key="evolucion" role="checkbox" aria-checked="true" title="Activar o desactivar límite de Evolución" aria-label="Activar o desactivar límite de Evolución"><span class="evolucion-limit-box" aria-hidden="true"></span></button>
+                <button type="button" class="evolucion-copy">Copiar</button>
+              </div>
             </div>
             <div class="evolucion-col-field">
               <textarea class="evolucion-col-text" spellcheck="false" aria-label="Evolución"></textarea>
@@ -2421,7 +2527,10 @@
                 <div class="evolucion-col-title">Plan</div>
                 <div class="evolucion-counter"></div>
               </div>
-              <button type="button" class="evolucion-copy">Copiar</button>
+              <div class="evolucion-col-actions">
+                <button type="button" class="evolucion-limit-toggle" data-limit-key="plan" role="checkbox" aria-checked="true" title="Activar o desactivar límite de Plan" aria-label="Activar o desactivar límite de Plan"><span class="evolucion-limit-box" aria-hidden="true"></span></button>
+                <button type="button" class="evolucion-copy">Copiar</button>
+              </div>
             </div>
             <div class="evolucion-col-field">
               <textarea class="evolucion-col-text" spellcheck="false" aria-label="Plan"></textarea>
@@ -2439,19 +2548,6 @@
         <div class="evolucion-history evolucion-hidden" id="historyPanel" aria-live="polite"></div>
 
         <div class="evolucion-checklist evolucion-hidden" id="checklist" aria-live="polite"></div>
-
-        <div class="evolucion-plain">
-          <div class="evolucion-plain-head">
-            <div class="evolucion-plain-actions">
-              <button type="button" class="evolucion-copy evolucion-plain-copy-all" id="copyPlain">Copiar todo</button>
-              <button type="button" class="evolucion-copy evolucion-icon-action evolucion-hidden" id="sharePlain" title="Compartir con las apps del teléfono" aria-label="Compartir"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg></button>
-              <button type="button" class="evolucion-copy evolucion-icon-action" id="waBtn" title="Compartir por WhatsApp" aria-label="Compartir por WhatsApp"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></button>
-              <button type="button" class="evolucion-copy evolucion-icon-action" id="mailBtn" title="Compartir por correo" aria-label="Compartir por correo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></button>
-            </div>
-          </div>
-          <textarea id="plainText" class="evolucion-plain-text" spellcheck="false" aria-label="Texto plano editable" placeholder="Acá aparece el texto plano; podés editarlo y se actualizan las columnas…"></textarea>
-        </div>
-        </div>
 
         <div class="evolucion-extra" id="extra">
           <section class="evolucion-pane evolucion-recorrida-pane" aria-label="Recorrida">
@@ -2480,6 +2576,22 @@
             <div class="evolucion-pending-empty" id="pendingEmpty">Sin pendientes.</div>
             <div class="evolucion-pending-count" id="pendingCount"></div>
           </section>
+        </div>
+
+
+        <div class="evolucion-plain">
+          <div class="evolucion-plain-head">
+            <div class="evolucion-plain-actions">
+              <button type="button" class="evolucion-copy evolucion-plain-copy-all" id="copyPlain">Copiar todo</button>
+              <button type="button" class="evolucion-copy evolucion-icon-action evolucion-plain-expand" id="plainExpandBtn" title="Ver el texto plano completo" aria-label="Ver el texto plano completo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
+              <button type="button" class="evolucion-copy evolucion-icon-action evolucion-hidden" id="sharePlain" title="Compartir con las apps del teléfono" aria-label="Compartir"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg></button>
+              <button type="button" class="evolucion-copy evolucion-icon-action" id="waBtn" title="Compartir por WhatsApp" aria-label="Compartir por WhatsApp"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></button>
+              <button type="button" class="evolucion-copy evolucion-icon-action" id="mailBtn" title="Compartir por correo" aria-label="Compartir por correo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></button>
+            </div>
+            <a href="#" class="evolucion-note-wikilink evolucion-hidden" id="plainNoteLink" title="Abrir nota en el vault"></a>
+          </div>
+          <textarea id="plainText" class="evolucion-plain-text" spellcheck="false" aria-label="Texto plano editable" placeholder="Acá aparece el texto plano; podés editarlo y se actualizan las columnas…"></textarea>
+        </div>
         </div>
 
         </div>

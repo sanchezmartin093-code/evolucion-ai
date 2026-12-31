@@ -809,6 +809,15 @@ export class EvolucionSettingTab extends PluginSettingTab {
       new Setting(containerEl)
         .setName(tf("Límite de \"{title}\"", { title: column.title }))
         .setDesc(tr("0 = sin límite."))
+        .addToggle((toggle) =>
+          toggle
+            .setValue(column.limitEnabled !== false)
+            .setTooltip(tr("Activar o desactivar límite"))
+            .onChange(async (value) => {
+              column.limitEnabled = value;
+              await this.plugin.saveSettings();
+            }),
+        )
         .addText((text) => {
           text.inputEl.type = "number";
           text.inputEl.min = "0";

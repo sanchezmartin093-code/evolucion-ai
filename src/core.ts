@@ -11,6 +11,14 @@ export interface ColumnSpec {
   instruction: string;
   limit: number;
   unit: LimitUnit;
+  /** Whether the column limit is active (can be toggled without losing the configured value). */
+  limitEnabled: boolean;
+}
+
+/** Limit actually applied: 0 when the column limit is disabled or unset. */
+export function effectiveLimit(spec: Pick<ColumnSpec, "limit" | "limitEnabled">): number {
+  if (spec.limitEnabled === false) return 0;
+  return spec.limit > 0 ? spec.limit : 0;
 }
 
 export type Columns = Record<ColumnKey, string>;
@@ -38,6 +46,7 @@ export const DEFAULT_COLUMNS: ColumnSpec[] = [
       'Diagnósticos activos, uno por línea y precedido por "- ", ordenados de mayor a menor importancia clínica. Unificar diagnósticos relacionados en un solo ítem. No inventar diagnósticos.',
     limit: 500,
     unit: "chars",
+    limitEnabled: true,
   },
   {
     key: "evolucion",
@@ -46,14 +55,16 @@ export const DEFAULT_COLUMNS: ColumnSpec[] = [
       'Estado actual por sistemas, con los estudios como sub-ítems "* ESTUDIO FECHA: HALLAZGO" debajo del sistema que corresponda (p. ej. hemograma y coagulación en HEMATOLÓGICO; perfil lipídico, glucemia y función tiroidea en METABÓLICO). Valores de laboratorio relevantes y sus tendencias. "SIN DATOS REGISTRADOS" en los sistemas sin información.',
     limit: 2500,
     unit: "chars",
+    limitEnabled: true,
   },
   {
     key: "plan",
     title: "Plan",
     instruction:
-      'Un ítem por diagnóstico, en el mismo orden que la columna de diagnóstico, con el formato "- DIAGNÓSTICO: INDICACIONES". Tratamiento, estudios pendientes, interconsultas y disposición. Solo lo documentado.',
+      'Lista corta y concisa de acciones a futuro, una por línea con "- " y pocas palabras (EJ.: "- ANTIAGREGACIÓN DUAL", "- ATORVASTATINA 80 MG", "- SOLICITAR TOMOGRAFÍA", "- PEDIR INTERCONSULTA"). Sin repetir diagnósticos ni explicaciones largas. Solo tratamientos indicados o a continuar, estudios solicitados o pendientes, interconsultas y disposición documentados.',
     limit: 1000,
     unit: "chars",
+    limitEnabled: true,
   },
 ];
 
@@ -86,6 +97,7 @@ export function mergeColumnSpecs(input: unknown): ColumnSpec[] {
           ? Math.floor(item.limit)
           : fallback.limit,
       unit: item.unit === "words" ? "words" : item.unit === "chars" ? "chars" : fallback.unit,
+      limitEnabled: typeof item.limitEnabled === "boolean" ? item.limitEnabled : true,
     };
   });
 }
@@ -210,40 +222,42 @@ export function checkCompleteness(columns: Columns, options: CompletenessOptions
     .map((line) => line.slice(2).trim())
     .filter(Boolean);
 
-  const planNorm = stripAccents(plan);
-  const planWords = planNorm
-    .replace(/[()[\].,;:]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-  const planWordSet = new Set(planWords);
-  const coveredByPlan = (token: string): boolean => {
-    if (planNorm.includes(token)) return true;
-    if (token.length < 5) return false;
-    const head = token.slice(0, 5);
-    return planWords.some(
-      (word) => word.length >= 5 && (word.startsWith(head) || token.startsWith(word.slice(0, 5))),
-    );
-  };
-  for (const item of dxItems) {
-    const significant = stripAccents(item)
-      .replace(/[()[\].,;:]/g, " ")
-      .split(/\s+/)
-      .filter((word) => word.length > 2 && !CHECK_STOPWORDS.has(word));
-    if (!significant.length) continue;
-    const tokens = significant.slice(0, 2);
-    const acronym = significant.map((word) => word[0]).join("");
-    const coveredByTokens = tokens.every(coveredByPlan);
-    const coveredByAcronym = acronym.length >= 3 && planWordSet.has(acronym);
-    if (!coveredByTokens && !coveredByAcronym) {
-      const label = item.length > 64 ? `${item.slice(0, 61).trimEnd()}…` : item;
-      warnings.push(tf("Diagnóstico sin ítem en el PLAN: {label}.", { label }));
-    }
-  }
-
   const planItems = plan
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.startsWith("- "));
+  const labeledPlanItems = planItems.some((line) => /^-\s+[^:]{2,}:\s*\S/.test(line));
+  if (labeledPlanItems) {
+    const planNorm = stripAccents(plan);
+    const planWords = planNorm
+      .replace(/[()[\].,;:]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean);
+    const planWordSet = new Set(planWords);
+    const coveredByPlan = (token: string): boolean => {
+      if (planNorm.includes(token)) return true;
+      if (token.length < 5) return false;
+      const head = token.slice(0, 5);
+      return planWords.some(
+        (word) => word.length >= 5 && (word.startsWith(head) || token.startsWith(word.slice(0, 5))),
+      );
+    };
+    for (const item of dxItems) {
+      const significant = stripAccents(item)
+        .replace(/[()[\].,;:]/g, " ")
+        .split(/\s+/)
+        .filter((word) => word.length > 2 && !CHECK_STOPWORDS.has(word));
+      if (!significant.length) continue;
+      const tokens = significant.slice(0, 2);
+      const acronym = significant.map((word) => word[0]).join("");
+      const coveredByTokens = tokens.every(coveredByPlan);
+      const coveredByAcronym = acronym.length >= 3 && planWordSet.has(acronym);
+      if (!coveredByTokens && !coveredByAcronym) {
+        const label = item.length > 64 ? `${item.slice(0, 61).trimEnd()}…` : item;
+        warnings.push(tf("Diagnóstico sin ítem en el PLAN: {label}.", { label }));
+      }
+    }
+  }
 
   if (!dxItems.length || dx.includes("SIN DIAGNÓSTICOS REGISTRADOS")) {
     warnings.push(tr("DIAGNÓSTICO vacío o sin diagnósticos registrados."));
@@ -376,8 +390,9 @@ export function bedStatus(
   if (hasColumns) {
     const over = COLUMN_KEYS.some((key) => {
       const spec = specs.find((item) => item.key === key) ?? DEFAULT_COLUMNS[COLUMN_KEYS.indexOf(key)];
-      if (!spec.limit || spec.limit <= 0) return false;
-      return limitStatus(bed.columns[key] ?? "", spec.limit, spec.unit).over > 0;
+      const limit = effectiveLimit(spec);
+      if (limit <= 0) return false;
+      return limitStatus(bed.columns[key] ?? "", limit, spec.unit).over > 0;
     });
     return over ? "over" : "done";
   }

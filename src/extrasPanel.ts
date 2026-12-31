@@ -42,6 +42,7 @@ export function removePendingFromBed(bed: BedRecord, id: string): boolean {
  * stale and never call the AI. Extracted from EvolucionView to keep the view smaller.
  */
 export class ExtrasPanel {
+  readonly wrapEl: HTMLElement;
   readonly recorridaEl: HTMLTextAreaElement;
   private readonly pendingInputEl: HTMLInputElement;
   private readonly pendingListEl: HTMLElement;
@@ -55,6 +56,7 @@ export class ExtrasPanel {
     parent: HTMLElement,
   ) {
     const wrap = parent.createDiv({ cls: "evolucion-extra" });
+    this.wrapEl = wrap;
 
     const rec = wrap.createEl("section", {
       cls: "evolucion-pane evolucion-recorrida-pane",

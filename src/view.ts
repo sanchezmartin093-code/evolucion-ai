@@ -3,6 +3,7 @@ import type EvolucionPlugin from "./main";
 import type { ColumnKey, ColumnSpec, Columns } from "./core";
 import {
   COLUMN_KEYS,
+  DEFAULT_COLUMNS,
   OutputError,
   bedChipLabel,
   bedStatus,
@@ -10,6 +11,7 @@ import {
   buildNextDayInput,
   checkCompleteness,
   countUnits,
+  effectiveLimit,
   formatDayLabel,
   isBedPending,
   limitStatus,
@@ -62,6 +64,7 @@ import {
   ConfirmModal,
   ExportAllModal,
   ImagePreviewModal,
+  PlainTextModal,
 } from "./viewModals";
 import { tr, tf } from "./i18n";
 import { ExtrasPanel } from "./extrasPanel";
@@ -110,6 +113,8 @@ export class EvolucionView extends ItemView {
   private plainTextEl!: HTMLTextAreaElement;
   private plainCopyBtn!: HTMLButtonElement;
   private plainShareBtn!: HTMLButtonElement;
+  private plainExpandBtn!: HTMLButtonElement;
+  private plainNoteLink!: HTMLAnchorElement;
   private patientEl!: HTMLInputElement;
   private checklistEl!: HTMLElement;
   private reviewModeBtn!: HTMLButtonElement;
@@ -376,6 +381,21 @@ export class EvolucionView extends ItemView {
       this.registerDomEvent(box.copyBtn, "click", () => {
         void this.copyColumn(key);
       });
+      this.registerDomEvent(box.limitToggleEl, "click", () => {
+        const spec = this.spec(key);
+        const nextEnabled = spec.limitEnabled === false;
+        if (nextEnabled && spec.limit <= 0) {
+          const fallback = DEFAULT_COLUMNS.find((item) => item.key === key);
+          if (fallback) {
+            spec.limit = fallback.limit;
+            spec.unit = fallback.unit;
+          }
+        }
+        spec.limitEnabled = nextEnabled;
+        this.updateCounter(key);
+        this.limitsPanel.syncFromSettings();
+        void this.plugin.saveSettings();
+      });
       this.registerDomEvent(box.textEl, "input", () => {
         this.markCopied(key, false);
         this.updateCounter(key);
@@ -421,6 +441,8 @@ export class EvolucionView extends ItemView {
     });
     this.plainCopyBtn = out.plainCopyBtn;
     this.plainShareBtn = out.plainShareBtn;
+    this.plainExpandBtn = out.plainExpandBtn;
+    this.plainNoteLink = out.plainNoteLink;
     this.waBtn = out.waBtn;
     this.mailBtn = out.mailBtn;
     this.plainTextEl = out.plainTextEl;
@@ -434,8 +456,9 @@ export class EvolucionView extends ItemView {
           this.scheduleDraftSave();
         },
       },
-      shell,
+      out.outputEl,
     );
+    out.outputEl.insertBefore(this.extrasPanel.wrapEl, out.plainEl);
 
     this.registerDomEvent(this.patientEl, "input", () => {
       this.plain.updatePlainText();
@@ -452,6 +475,32 @@ export class EvolucionView extends ItemView {
     });
     this.registerDomEvent(this.plainShareBtn, "click", () => {
       void this.plain.sharePlain();
+    });
+    this.registerDomEvent(this.plainExpandBtn, "click", () => {
+      new PlainTextModal(
+        this.app,
+        this.plainTextEl.value,
+        (value) => {
+          this.plainTextEl.value = value;
+          this.autosizeField(this.plainTextEl);
+          this.plain.scheduleSync();
+        },
+        () => {
+          this.plain.cancelScheduledSync();
+          this.plain.syncToColumns();
+          this.plain.updatePlainText();
+        },
+      ).open();
+    });
+    this.registerDomEvent(this.plainNoteLink, "click", (event) => {
+      event.preventDefault();
+      const path = this.plainNoteLink.dataset.path ?? "";
+      const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
+      if (file instanceof TFile) {
+        void this.app.workspace.getLeaf(true).openFile(file);
+      } else {
+        new Notice(tr("La nota ya no está en el vault."), 3000);
+      }
     });
     this.registerDomEvent(this.plainTextEl, "input", () => {
       this.autosizeField(this.plainTextEl);
@@ -1202,6 +1251,7 @@ export class EvolucionView extends ItemView {
       this.updateCounter(key);
     }
     this.savedEl.empty();
+    this.setPlainNoteLink(bed.note?.path ?? null);
     this.setStatus("");
     this.showRaw(null);
     const images = await loadBedImages(bedId);
@@ -1376,6 +1426,7 @@ export class EvolucionView extends ItemView {
       this.updateCounter(key);
     }
     this.savedEl.empty();
+    this.setPlainNoteLink(null);
     this.setStatus("");
     this.showRaw(null);
     bed.note = undefined;
@@ -1428,6 +1479,7 @@ export class EvolucionView extends ItemView {
     void clearBedImages(bed.id);
     this.inputEl.value = base;
     this.savedEl.empty();
+    this.setPlainNoteLink(null);
     this.setStatus("");
     this.showRaw(null);
     bed.note = undefined;
@@ -1662,13 +1714,16 @@ export class EvolucionView extends ItemView {
     const box = this.boxes.get(key);
     if (!box) return;
     const spec = this.spec(key);
+    const limit = effectiveLimit(spec);
+    box.limitToggleEl.setAttribute("aria-checked", spec.limitEnabled === false ? "false" : "true");
+    box.limitToggleEl.classList.toggle("is-off", spec.limitEnabled === false);
     const unitLabel = spec.unit === "words" ? tr("palabras") : tr("caracteres");
-    const status = limitStatus(box.textEl.value, spec.limit, spec.unit);
+    const status = limitStatus(box.textEl.value, limit, spec.unit);
     const counter = box.counterEl;
     counter.removeClass("is-ok", "is-warn", "is-over");
     let tabStatus: ShareState = "ok";
 
-    if (!spec.limit || spec.limit <= 0) {
+    if (limit <= 0) {
       counter.setText(
         tf("{count} {unit} · sin límite", { count: status.count, unit: unitLabel }),
       );
@@ -1677,7 +1732,7 @@ export class EvolucionView extends ItemView {
       counter.setText(
         tf("{count} / {limit} {unit} · SOBRAN {over}", {
           count: status.count,
-          limit: spec.limit,
+          limit,
           unit: unitLabel,
           over: status.over,
         }),
@@ -1688,12 +1743,12 @@ export class EvolucionView extends ItemView {
       counter.setText(
         tf("{count} / {limit} {unit} · FALTAN {remaining}", {
           count: status.count,
-          limit: spec.limit,
+          limit,
           unit: unitLabel,
           remaining: status.remaining,
         }),
       );
-      const warnThreshold = Math.max(1, Math.ceil(spec.limit * 0.1));
+      const warnThreshold = Math.max(1, Math.ceil(limit * 0.1));
       const warn = status.remaining <= warnThreshold;
       counter.addClass(warn ? "is-warn" : "is-ok");
       tabStatus = warn ? "warn" : "ok";
@@ -2047,16 +2102,23 @@ export class EvolucionView extends ItemView {
     this.scheduleAutosize();
   }
 
+  private setPlainNoteLink(path: string | null): void {
+    if (!path) {
+      this.plainNoteLink.empty();
+      this.plainNoteLink.removeAttribute("data-path");
+      this.plainNoteLink.addClass("evolucion-hidden");
+      return;
+    }
+    const target = path.replace(/\.md$/i, "");
+    this.plainNoteLink.setText(`[[${target}]]`);
+    this.plainNoteLink.setAttr("data-path", path);
+    this.plainNoteLink.setAttr("title", tr("Abrir nota en el vault"));
+    this.plainNoteLink.removeClass("evolucion-hidden");
+  }
+
   private showSaved(file: TFile): void {
     this.savedEl.empty();
-    const link = this.savedEl.createEl("a", {
-      text: tf("Nota guardada: {path}", { path: file.path }),
-      href: "#",
-    });
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      void this.app.workspace.getLeaf(true).openFile(file);
-    });
+    this.setPlainNoteLink(file.path);
   }
 
   private renderThumbs(): void {
@@ -2171,6 +2233,7 @@ export class EvolucionView extends ItemView {
     this.setStatus("");
     this.showRaw(null);
     this.savedEl.empty();
+    this.setPlainNoteLink(null);
     const model = this.plugin.settings.model;
     this.setStatus(
       this.images.length
@@ -2267,6 +2330,7 @@ export class EvolucionView extends ItemView {
     this.stopRequested = false;
     this.showRaw(null);
     this.savedEl.empty();
+    this.setPlainNoteLink(null);
     const errors: string[] = [];
     const guardianNotes: string[] = [];
     let processed = 0;
@@ -2331,8 +2395,9 @@ export class EvolucionView extends ItemView {
     const keys = COLUMN_KEYS.filter((key) => {
       const spec = this.spec(key);
       const box = this.boxes.get(key);
-      if (!box || !spec.limit || spec.limit <= 0) return false;
-      return limitStatus(box.textEl.value, spec.limit, spec.unit).over > 0;
+      const limit = effectiveLimit(spec);
+      if (!box || limit <= 0) return false;
+      return limitStatus(box.textEl.value, limit, spec.unit).over > 0;
     });
     if (!keys.length) {
       new Notice(tr("Ninguna columna supera su límite."));

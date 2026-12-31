@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.26.0 — 2026-12-31
+
+### Added
+- **PLAN guardian + concise format**: deterministic `plan-past` guardian strips already-done/past findings from PLAN, condenses diagnosis labels into short future-action bullets, and the prompt/column instruction now asks for concise future indications (e.g. `- SOLICITAR TOMOGRAFÍA`, `- PEDIR INTERCONSULTA`). Reprocessing the demo now visibly refreshes PLAN (360 → 150 → concise bullets).
+- **Expand plain text**: full-screen editable plain-text modal wired to a new expand button; changes sync back to columns.
+- **Vault wikilink**: saved note is shown as `[[Evoluciones/...]]` in the plain-text header and opens the note on click.
+- **Per-column limit toggles**: checkbox in each column header (Diagnóstico/Evolución/Plan) enables/disables its limit without losing the configured value; master checkbox in the limits panel toggles all; settings also expose an enable toggle.
+- **Adaptive typography in mockup**: fonts follow `--font-interface/--font-text/--font-monospace` variables with system fallbacks instead of hardcoded font stacks.
+
+### Changed
+- **Panel order**: Recorrida and Pendientes now sit above the consolidated plain-text box (and mobile stage rules keep them working in their tabs).
+- Limit disabled state shows `sin límite` and ignores limits in auto-shorten, bed status and prompts.
+
+### Fixed
+- Mockup reprocessing now applies guardians/condensation instead of repeating the static demo plan.
+- PLAN completeness no longer requires diagnosis labels for concise action bullets.
+
 ## 1.25.11 — 2026-12-31
 
 ### Fixed
