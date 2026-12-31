@@ -13,10 +13,7 @@ import {
   formatDayLabel,
   isBedPending,
   limitStatus,
-  parsePlainText,
   providerIdFor,
-  shortPatientName,
-  whatsAppDashes,
 } from "./core";
 import {
   AIError,
@@ -50,9 +47,7 @@ import {
 } from "./draft";
 import { groundingViolations, guardianWarnings, type GuardianViolation } from "./guardians";
 import {
-  WHATSAPP_TEXT_LIMIT,
   copyText,
-  longTextNotice,
 } from "./uiUtils";
 import {
   BedNameModal,
@@ -64,12 +59,15 @@ import { tr, tf } from "./i18n";
 import { ExtrasPanel } from "./extrasPanel";
 import { fillMainMenu, fillTemplateMenu, type MainMenuHost } from "./viewMenus";
 import { LimitsPanel } from "./limitsPanel";
+import { PlainTextController } from "./plainText";
 import {
+  buildBedsNavSection,
   buildFeedbackSection,
   buildMobileBarSection,
   buildOutputSection,
   buildPrevInputSection,
   type ColumnBox,
+  type NavKey,
 } from "./viewSections";
 import {
   isProcessedStale,
@@ -81,7 +79,7 @@ export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
 type Stage = "cargar" | "resultado" | "recorrida" | "pendientes";
 type ResultTab = ColumnKey | "todo";
-type NavTab = "entrada" | "recorrida" | "pendientes" | ColumnKey | "todo";
+type NavTab = NavKey;
 type ShareState = "" | "ok" | "warn" | "over";
 
 export class EvolucionView extends ItemView {
@@ -137,9 +135,8 @@ export class EvolucionView extends ItemView {
   private reviewChipTextEl!: HTMLElement;
   private reviewBodyEl!: HTMLElement;
   private reviewOpen = false;
-  private plainEditTimer: number | null = null;
   private extrasPanel!: ExtrasPanel;
-  private skipPlainSync = false;
+  private plain!: PlainTextController;
   private barHandoffBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
   private barProcessBtn!: HTMLButtonElement;
@@ -193,8 +190,15 @@ export class EvolucionView extends ItemView {
 
     this.buildKeyBanner(shell);
     const topbar = shell.createDiv({ cls: "evolucion-topbar" });
-    this.buildBedsBar(topbar);
-    this.buildNav(topbar);
+    const top = buildBedsNavSection(topbar);
+    this.bedsEl = top.bedsEl;
+    this.bedsTabsEl = top.bedsTabsEl;
+    this.menuBtn = top.menuBtn;
+    this.navBtns = top.navBtns;
+    this.registerDomEvent(this.menuBtn, "click", (event) => this.openMainMenu(event));
+    for (const [id, btn] of this.navBtns) {
+      this.registerDomEvent(btn, "click", () => this.onNavClick(id));
+    }
     const feedback = buildFeedbackSection(shell);
     this.statusEl = feedback.statusEl;
     this.progressEl = feedback.progressEl;
@@ -275,6 +279,35 @@ export class EvolucionView extends ItemView {
     this.tokenChipEl = inputWrap.createDiv({ cls: "evolucion-token-chip" });
 
     const out = buildOutputSection(shell, this.plugin.settings.columns);
+    this.plain = new PlainTextController({
+      columns: () => this.plugin.settings.columns,
+      columnText: (key) => this.boxes.get(key)?.textEl.value ?? "",
+      setColumnText: (key, value) => {
+        const box = this.boxes.get(key);
+        if (!box) return;
+        if (box.textEl.value !== value) {
+          box.textEl.value = value;
+          this.markCopied(key, false);
+        }
+        this.updateCounter(key);
+      },
+      patient: () => this.patientEl?.value ?? "",
+      setPatient: (value) => {
+        if (this.patientEl) this.patientEl.value = value;
+      },
+      activeBed: () => this.activeBed(),
+      plainTextEl: () => this.plainTextEl,
+      plainCopyBtn: () => this.plainCopyBtn,
+      plainShareBtn: () => this.plainShareBtn,
+      barCopyBtn: () => this.barCopyBtn,
+      confirmIfUngrounded: (action) => this.confirmIfUngrounded(action),
+      updateChecklist: () => this.updateChecklist(),
+      updateActiveChipLabel: () => this.updateActiveChipLabel(),
+      scheduleDraftSave: () => this.scheduleDraftSave(),
+      scheduleNoteSync: (bed) => this.scheduleNoteSync(bed),
+      flashCopied: (button, original) => this.flashCopied(button, original),
+    });
+
     const emptyProcess = out.emptyProcessBtn;
     const emptyData = out.emptyDataBtn;
     this.registerDomEvent(emptyProcess, "click", () => {
@@ -322,7 +355,7 @@ export class EvolucionView extends ItemView {
     this.buildMobileBar(shell);
 
     this.registerDomEvent(this.patientEl, "input", () => {
-      this.updatePlainText();
+      this.plain.updatePlainText();
       this.updateActiveChipLabel();
       this.scheduleDraftSave();
     });
@@ -332,28 +365,25 @@ export class EvolucionView extends ItemView {
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
-      void this.copyPlain();
+      void this.plain.copyPlain();
     });
     this.registerDomEvent(this.plainShareBtn, "click", () => {
-      void this.sharePlain();
+      void this.plain.sharePlain();
     });
     this.registerDomEvent(this.plainTextEl, "input", () => {
       this.autosizeField(this.plainTextEl);
-      this.schedulePlainSync();
+      this.plain.scheduleSync();
     });
     this.registerDomEvent(this.plainTextEl, "blur", () => {
-      if (this.plainEditTimer !== null) {
-        window.clearTimeout(this.plainEditTimer);
-        this.plainEditTimer = null;
-      }
-      this.syncPlainToColumns();
-      this.updatePlainText();
+      this.plain.cancelScheduledSync();
+      this.plain.syncToColumns();
+      this.plain.updatePlainText();
     });
     this.registerDomEvent(this.waBtn, "click", () => {
-      this.openWhatsApp();
+      this.plain.openWhatsApp();
     });
     this.registerDomEvent(this.mailBtn, "click", () => {
-      this.openMail();
+      this.plain.openMail();
     });
     this.registerDomEvent(this.processBtn, "click", () => {
       void this.process();
@@ -379,7 +409,7 @@ export class EvolucionView extends ItemView {
 
     this.setStage("cargar");
     this.setResultTab("evolucion");
-    this.applyShareVisibility();
+    this.plain.applyShareVisibility();
     this.updateTokenChip();
 
     // Collapse the sticky chrome while reading; it expands while typing (keyboard/focus) and
@@ -441,10 +471,7 @@ export class EvolucionView extends ItemView {
       window.clearTimeout(this.noteSyncTimer);
       this.noteSyncTimer = null;
     }
-    if (this.plainEditTimer !== null) {
-      window.clearTimeout(this.plainEditTimer);
-      this.plainEditTimer = null;
-    }
+    this.plain?.cancelScheduledSync();
     if (this.inputEl) this.persistDraft();
     this.plugin.removeViewInstance(this);
   }
@@ -535,54 +562,6 @@ export class EvolucionView extends ItemView {
     this.updateKeyBanner();
   }
 
-  private buildBedsBar(root: HTMLElement): void {
-    const bar = root.createDiv({ cls: "evolucion-beds" });
-    this.bedsEl = bar;
-    this.bedsTabsEl = bar.createDiv({
-      cls: "evolucion-beds-tabs",
-      attr: { role: "tablist", "aria-label": tr("Camas") },
-    });
-    const actions = bar.createDiv({ cls: "evolucion-beds-actions" });
-    this.menuBtn = actions.createEl("button", {
-      cls: "evolucion-icon-btn evolucion-menu-btn",
-      text: tr("Menú ▾"),
-      attr: {
-        type: "button",
-        title: tr("Menú: cama, ronda, procesar, exportar, ajustes y modo avanzado"),
-        "aria-label": tr("Menú principal"),
-      },
-    });
-    this.registerDomEvent(this.menuBtn, "click", (event) => this.openMainMenu(event));
-  }
-
-  private buildNav(parent: HTMLElement): void {
-    const nav = parent.createDiv({
-      cls: "evolucion-nav",
-      attr: { role: "tablist", "aria-label": tr("Navegación de Evolución AI") },
-    });
-    const items: Array<[NavTab, string, string]> = [
-      ["entrada", tr("Datos"), tr("Carga de datos: pegar notas y fotos")],
-      ["recorrida", tr("Recorrida"), tr("Decisiones de la recorrida médica para esta cama.")],
-      ["pendientes", tr("Pendientes"), tr("Agregá pendientes y marcá cada uno cuando esté hecho.")],
-      ["diagnostico", "DX", tr("Diagnóstico")],
-      ["evolucion", "EVO", tr("Evolución")],
-      ["plan", "PLAN", "Plan"],
-      ["todo", tr("Enviar"), tr("Para revisar y texto plano")],
-    ];
-    for (const [id, label, title] of items) {
-      const btn = nav.createEl("button", {
-        cls: "evolucion-nav-btn",
-        attr: { type: "button", role: "tab", title, "aria-label": title, "data-nav": id },
-      });
-      btn.createSpan({ cls: "evolucion-nav-label", text: label });
-      if (id !== "entrada" && id !== "recorrida" && id !== "pendientes") {
-        btn.createSpan({ cls: "evolucion-tab-dot" });
-      }
-      this.registerDomEvent(btn, "click", () => this.onNavClick(id));
-      this.navBtns.set(id, btn);
-    }
-  }
-
   private buildMobileBar(parent: HTMLElement): void {
     const bar = buildMobileBarSection(parent);
     this.barAttachBtn = bar.barAttachBtn;
@@ -607,11 +586,6 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.barShortenBtn, "click", () => {
       void this.shortenOverLimit();
     });
-  }
-
-  private applyShareVisibility(): void {
-    const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
-    this.plainShareBtn?.classList.toggle("evolucion-hidden", !canShare);
   }
 
   /* ---------- Menús ---------- */
@@ -1413,7 +1387,7 @@ export class EvolucionView extends ItemView {
     const hasText = box.textEl.value.trim().length > 0;
     box.colEl.classList.toggle("is-over", hasText && tabStatus === "over");
     this.setTabStatus(key, hasText ? tabStatus : "");
-    this.updatePlainText();
+    this.plain?.updatePlainText();
     this.updateChecklist();
     this.updateBarShorten();
     this.updateActiveChipLabel();
@@ -1430,70 +1404,6 @@ export class EvolucionView extends ItemView {
       return limitStatus(box.textEl.value, spec.limit, spec.unit).over > 0;
     });
     this.barShortenBtn.classList.toggle("evolucion-hidden", !over);
-  }
-
-  private buildPlainText(): string {
-    const parts: string[] = [];
-    for (const spec of this.plugin.settings.columns) {
-      const box = this.boxes.get(spec.key);
-      const text = box?.textEl.value.trim().toUpperCase() ?? "";
-      if (!text) continue;
-      parts.push(`${spec.title.toUpperCase()}\n${text}`);
-    }
-    if (!parts.length) return "";
-    const patient = this.patientEl?.value.trim().toUpperCase() ?? "";
-    const body = parts.join("\n\n");
-    return patient ? `PACIENTE: ${patient}\n\n${body}` : body;
-  }
-
-  private updatePlainText(): void {
-    if (!this.plainTextEl || this.skipPlainSync) return;
-    const text = this.buildPlainText();
-    if (this.plainTextEl.value !== text) this.plainTextEl.value = text;
-  }
-
-  private schedulePlainSync(): void {
-    if (this.plainEditTimer !== null) window.clearTimeout(this.plainEditTimer);
-    this.plainEditTimer = window.setTimeout(() => {
-      this.plainEditTimer = null;
-      this.syncPlainToColumns();
-    }, 200);
-  }
-
-  /** Applies edits made in the plain text back to the patient and the three columns. */
-  private syncPlainToColumns(): void {
-    if (!this.plainTextEl || !this.patientEl) return;
-    const parsed = parsePlainText(this.plainTextEl.value, this.plugin.settings.columns);
-    const keys = COLUMN_KEYS.filter((key) => parsed.columns[key] !== undefined);
-    if (!keys.length && parsed.patient === undefined) return;
-    if (parsed.patient !== undefined && this.patientEl.value !== parsed.patient) {
-      this.patientEl.value = parsed.patient;
-    }
-    if (!keys.length) {
-      this.updateActiveChipLabel();
-      this.scheduleDraftSave();
-      return;
-    }
-    this.skipPlainSync = true;
-    try {
-      for (const key of keys) {
-        const box = this.boxes.get(key);
-        if (!box) continue;
-        const value = parsed.columns[key] ?? "";
-        if (box.textEl.value !== value) {
-          box.textEl.value = value;
-          this.markCopied(key, false);
-        }
-        this.updateCounter(key);
-      }
-      this.updateChecklist();
-      this.updateActiveChipLabel();
-    } finally {
-      this.skipPlainSync = false;
-    }
-    this.scheduleDraftSave();
-    const bed = this.activeBed();
-    if (bed) this.scheduleNoteSync(bed);
   }
 
   private updateChecklist(): void {
@@ -1590,96 +1500,10 @@ export class EvolucionView extends ItemView {
 
   private async copyActiveColumnOrPlain(): Promise<void> {
     if (this.resultTab === "todo") {
-      await this.copyPlain();
+      await this.plain.copyPlain();
       return;
     }
     await this.copyColumn(this.resultTab);
-  }
-
-  private async copyPlain(): Promise<void> {
-    const text = this.buildPlainText();
-    if (!text.trim()) {
-      new Notice(tr("No hay texto para copiar todavía."));
-      return;
-    }
-    if (!(await this.confirmIfUngrounded("copiar el texto plano"))) return;
-    const ok = await copyText(text);
-    if (!ok) {
-      new Notice(
-        tr("No se pudo copiar automáticamente. Selecciona el texto y copialo a mano."),
-        5000,
-      );
-      return;
-    }
-    this.flashCopied(this.plainCopyBtn, tr("Copiar todo"));
-    this.flashCopied(this.barCopyBtn, tr("Copiar"));
-    new Notice(tr("Texto plano copiado."));
-  }
-
-  private shareTitle(): string {
-    const bed = this.activeBed();
-    const short = shortPatientName(this.patientEl?.value ?? "").toUpperCase();
-    return [bed?.name, short].filter(Boolean).join(" — ") || tr("Evolución");
-  }
-
-  private async tryShare(text: string, title: string): Promise<boolean> {
-    if (typeof navigator === "undefined" || typeof navigator.share !== "function") return false;
-    try {
-      await navigator.share({ title, text });
-      return true;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return true;
-      return false;
-    }
-  }
-
-  private async sharePlain(): Promise<void> {
-    const text = this.buildPlainText();
-    if (!text.trim()) {
-      new Notice(tr("No hay texto para compartir todavía."));
-      return;
-    }
-    if (!(await this.confirmIfUngrounded("compartir"))) return;
-    if (await this.tryShare(text, this.shareTitle())) return;
-    const ok = await copyText(text);
-    new Notice(
-      ok
-        ? tr("No se pudo abrir el menú de compartir; el texto quedó copiado.")
-        : tr("No se pudo abrir el menú de compartir."),
-      5000,
-    );
-  }
-
-  private openWhatsApp(): void {
-    void (async () => {
-      const raw = this.buildPlainText().trim();
-      if (!raw) {
-        new Notice(tr("No hay texto para enviar todavía."));
-        return;
-      }
-      if (!(await this.confirmIfUngrounded("enviar"))) return;
-      const text = whatsAppDashes(raw);
-      if (text.length > WHATSAPP_TEXT_LIMIT) {
-        if (await this.tryShare(text, this.shareTitle())) return;
-        const copied = await copyText(text);
-        new Notice(longTextNotice(copied), 7000);
-        return;
-      }
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-    })();
-  }
-
-  private openMail(): void {
-    void (async () => {
-      const text = this.buildPlainText().trim();
-      if (!text) {
-        new Notice(tr("No hay texto para enviar todavía."));
-        return;
-      }
-      if (!(await this.confirmIfUngrounded("enviar"))) return;
-      const url = `mailto:?subject=${encodeURIComponent(this.shareTitle())}&body=${encodeURIComponent(text)}`;
-      window.open(url, "_blank");
-    })();
   }
 
   private setBusy(busy: boolean): void {
@@ -2064,7 +1888,7 @@ export class EvolucionView extends ItemView {
       this.setStatus("");
       this.updateChecklist();
       this.updateEmptyState();
-      this.updatePlainText();
+      this.plain.updatePlainText();
       this.scheduleAutosize();
       this.persistDraft();
       const bed = this.activeBed();

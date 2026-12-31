@@ -338,3 +338,58 @@ export function buildMobileBarSection(parent: HTMLElement): MobileBarRefs {
   });
   return { barAttachBtn, barProcessBtn, barShortenBtn, barCopyBtn, barHandoffBtn, stopBtn };
 }
+
+export type NavKey = "entrada" | "recorrida" | "pendientes" | ColumnKey | "todo";
+
+export interface BedsNavRefs {
+  bedsEl: HTMLElement;
+  bedsTabsEl: HTMLElement;
+  menuBtn: HTMLButtonElement;
+  navBtns: Map<NavKey, HTMLButtonElement>;
+}
+
+/** Sticky top-bar content: bed chips container + consolidated menu button + 7 nav tabs. */
+export function buildBedsNavSection(topbar: HTMLElement): BedsNavRefs {
+  const bedsEl = topbar.createDiv({ cls: "evolucion-beds" });
+  const bedsTabsEl = bedsEl.createDiv({
+    cls: "evolucion-beds-tabs",
+    attr: { role: "tablist", "aria-label": tr("Camas") },
+  });
+  const actions = bedsEl.createDiv({ cls: "evolucion-beds-actions" });
+  const menuBtn = actions.createEl("button", {
+    cls: "evolucion-icon-btn evolucion-menu-btn",
+    text: tr("Menú ▾"),
+    attr: {
+      type: "button",
+      title: tr("Menú: cama, ronda, procesar, exportar, ajustes y modo avanzado"),
+      "aria-label": tr("Menú principal"),
+    },
+  });
+
+  const nav = topbar.createDiv({
+    cls: "evolucion-nav",
+    attr: { role: "tablist", "aria-label": tr("Navegación de Evolución AI") },
+  });
+  const items: Array<[NavKey, string, string]> = [
+    ["entrada", tr("Datos"), tr("Carga de datos: pegar notas y fotos")],
+    ["recorrida", tr("Recorrida"), tr("Decisiones de la recorrida médica para esta cama.")],
+    ["pendientes", tr("Pendientes"), tr("Agregá pendientes y marcá cada uno cuando esté hecho.")],
+    ["diagnostico", "DX", tr("Diagnóstico")],
+    ["evolucion", "EVO", tr("Evolución")],
+    ["plan", "PLAN", "Plan"],
+    ["todo", tr("Enviar"), tr("Para revisar y texto plano")],
+  ];
+  const navBtns = new Map<NavKey, HTMLButtonElement>();
+  for (const [id, label, title] of items) {
+    const btn = nav.createEl("button", {
+      cls: "evolucion-nav-btn",
+      attr: { type: "button", role: "tab", title, "aria-label": title, "data-nav": id },
+    });
+    btn.createSpan({ cls: "evolucion-nav-label", text: label });
+    if (id !== "entrada" && id !== "recorrida" && id !== "pendientes") {
+      btn.createSpan({ cls: "evolucion-tab-dot" });
+    }
+    navBtns.set(id, btn);
+  }
+  return { bedsEl, bedsTabsEl, menuBtn, navBtns };
+}

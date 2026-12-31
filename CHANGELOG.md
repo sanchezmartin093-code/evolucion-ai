@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.0 — 2026-12-31
+
+### Changed
+- **Plain-text controller extracted**: added `src/plainText.ts` (`PlainTextController` + `PlainTextHost`): complete plain-text composition (patient + DX/EVO/PLAN uppercase), debounced two-way sync back to columns/patient, copy plain, native share with copy fallback, WhatsApp (`–` bullets, long-text fallback), mailto and share-button visibility. `EvolucionView` delegates and only wires DOM events/refs; `plainEditTimer`/`skipPlainSync` live in the controller now. New unit tests (`tests/plainText.test.ts`) cover composition, sync callbacks and debounced scheduling.
+- **Sticky header builder extracted**: `buildBedsNavSection` in `src/viewSections.ts` builds the bed chips container + **Menú ▾** + 7 nav tabs; `onOpen` only wires the menu/nav listeners. Removed `buildBedsBar`/`buildNav` from `view.ts`, which is now ~1.934 lines (from ~2.750 in 1.13); `plainText.ts` 200.
+- **Fixed**: `PlainTextController` was initially constructed after the result columns called `updateCounter`, so opening the view failed with `Cannot read properties of undefined (reading 'updatePlainText')`; construction moved before column setup (caught by the real Obsidian smoke).
+- Real Obsidian smoke script improved: waits for `onLayoutReady`, gives initialization time, forces disable/enable after attaching page/console error listeners, and prints diagnostics on failure.
+- Docs updated (README source layout, DEVELOPMENT); versions bumped to 1.22.0.
+
 ## 1.21.0 — 2026-12-31
 
 ### Changed

@@ -80,22 +80,61 @@ try {
   const pages = browser.contexts().flatMap((context) => context.pages());
   const page = pages.find((p) => /index\.html/i.test(p.url())) ?? pages[0];
   if (!page) throw new Error("No Obsidian page found over CDP");
+  page.on("pageerror", (error) => console.error("PAGE ERROR:", String(error)));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("CONSOLE ERROR:", message.text());
+  });
 
-  await page.waitForFunction(() => Boolean(window.app?.plugins), null, { timeout: 30000 });
-  // Enable the community plugin explicitly (Restricted mode may start enabled in a fresh profile).
-  await page.evaluate(async (id) => {
+  await page.waitForFunction(() => Boolean(window.app?.plugins?.manifests), null, { timeout: 30000 });
+  // Give Obsidian time to finish workspace/plugin initialization in the fresh profile.
+  await page.evaluate(() => new Promise((resolveReady) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolveReady(); } };
+    try { app.workspace?.onLayoutReady?.(finish); } catch { finish(); }
+    setTimeout(finish, 6000);
+  }));
+  await sleep(1200);
+  // Enable the community plugin explicitly; disable + enable forces a real load now that
+  // console/pageerror listeners are attached (fresh profiles may have it listed but not loaded yet).
+  const enableError = await page.evaluate(async (id) => {
     try {
-      if (app.plugins?.isEnabled?.(id) === false) await app.plugins.enablePluginAndSave(id);
-      else if (app.plugins?.plugins?.[id] == null && app.plugins?.loadManifests) {
-        await app.plugins.loadManifests();
-        await app.plugins.enablePluginAndSave(id);
-      }
+      await app.plugins?.loadManifests?.();
+      await app.plugins?.disablePlugin?.(id);
+      await app.plugins?.enablePluginAndSave?.(id);
+      return null;
     } catch (error) {
-      console.warn("enable plugin:", String(error));
+      return error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
     }
   }, manifest.id);
+  if (enableError) console.error("ENABLE ERROR:", enableError);
 
-  await page.waitForFunction((id) => Boolean(window.app?.plugins?.plugins?.[id]), manifest.id, { timeout: 20000 });
+  try {
+    await page.waitForFunction((id) => Boolean(window.app?.plugins?.plugins?.[id]), manifest.id, { timeout: 20000 });
+  } catch (error) {
+    const diag = await page.evaluate(async (id) => {
+      let retryError = null;
+      try {
+        await app.plugins?.enablePluginAndSave?.(id);
+        await app.plugins?.loadPlugin?.(id);
+      } catch (error) {
+        retryError = error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
+      }
+      return {
+        enabled: app.plugins?.isEnabled?.(id) ?? null,
+        manifests: app.plugins?.manifests ? Object.keys(app.plugins.manifests) : null,
+        loaded: app.plugins?.plugins ? Object.keys(app.plugins.plugins) : null,
+        vault: app.vault?.getName?.() ?? null,
+        retryError,
+        hasEnable: typeof app.plugins?.enablePluginAndSave,
+        safeMode: app.plugins?.safeMode ?? null,
+        pluginMethods: Object.keys(app.plugins ?? {}).filter((key) => typeof app.plugins[key] === "function"),
+        enabledPlugins: app.plugins?.enabledPlugins ? Array.from(app.plugins.enabledPlugins) : null,
+        communityFile: app.vault?.configDir ?? null,
+      };
+    }, manifest.id).catch((e) => ({ evalError: String(e) }));
+    console.error("SMOKE DIAGNOSTIC:", JSON.stringify(diag));
+    throw error;
+  }
   const result = await page.evaluate(async (id) => {
     const loadedManifest = app.plugins.plugins[id].manifest;
     const commands = Object.values(app.commands.commands)
