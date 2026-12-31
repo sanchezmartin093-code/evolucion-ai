@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26.1 — 2026-12-31
+
+### Fixed
+- **Entrega de guardia enlazada al panel**: Diagnósticos y Planes ahora leen en vivo las columnas del panel (y al editarlos en la entrega se escriben de vuelta en la cama, con sincronización inmediata de las vistas abiertas); la primera línea de Datos de afiliación se mantiene sincronizada con el campo Paciente en ambos sentidos. El bloque de pendientes hechos se conserva/extrae al editar Planes. Tratamiento sigue siendo un campo propio de la entrega (IA/edición manual).
+
 ## 1.26.0 — 2026-12-31
 
 ### Added

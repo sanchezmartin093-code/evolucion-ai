@@ -13,6 +13,9 @@ export {
   concisePlanesFromPlan,
   ensureConciseHandoffPlanes,
   joinHandoffPlanes,
+  stripPendingBlockFromPlanes,
+  syncAfiliacionWithPatient,
+  syncPatientWithAfiliacion,
 } from "./handoff";
 export { columnsEqual, diffColumns, hasChanges, pushHistory } from "./history";
 export { estimateCostUsd, formatUsd } from "./pricing";

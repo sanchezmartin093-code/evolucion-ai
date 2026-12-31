@@ -1268,14 +1268,14 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     // Handoff Planes: concise actions only (no diagnosis/treatment repetition), plus done pendientes.
     await openHandoff(page);
     const planesCell = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
+    await expect(planesCell).toHaveValue(/ANTIAGREGACIÓN DUAL/);
+    await expect(planesCell).toHaveValue(/CEFALOSPORINA \+ MACRÓLIDO/);
     await expect(planesCell).toHaveValue(/PASA A SALA/);
     await expect(planesCell).not.toHaveValue(/TAC CONTROL 16\/12 CON MEJORÍA/);
     await expect(planesCell).toHaveValue(/PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA ABDOMINAL/);
     await expect(planesCell).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
     await expect(planesCell).not.toHaveValue(/RONDA: AGREGAR ENOXAPARINA/);
     await expect(planesCell).not.toHaveValue(/INFARTO AGUDO/);
-    await expect(planesCell).not.toHaveValue(/CEFALOSPORINA/);
-    await expect(planesCell).not.toHaveValue(/ANTIAGREGACIÓN/);
     // The toggle also hides done pendientes from the handoff Planes.
     await page.locator("#handoffMockBack").click();
     await openExtra("pendientes");
@@ -1284,6 +1284,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const hiddenPlanes = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
     await expect(hiddenPlanes).not.toHaveValue(/PENDIENTES REALIZADOS/);
     await expect(hiddenPlanes).not.toHaveValue(/SOLICITAR ECOGRAFÍA/);
+    await expect(hiddenPlanes).toHaveValue(/ANTIAGREGACIÓN DUAL/);
     await expect(hiddenPlanes).toHaveValue(/PASA A SALA/);
     await expect(hiddenPlanes).not.toHaveValue(/INFARTO AGUDO/);
   });

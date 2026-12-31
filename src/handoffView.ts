@@ -8,6 +8,9 @@ import {
   buildHandoffDocx,
   handoffSignature,
   hasUsableHandoff,
+  stripPendingBlockFromPlanes,
+  syncAfiliacionWithPatient,
+  syncPatientWithAfiliacion,
   type HandoffData,
   type HandoffRowText,
 } from "./handoff";
@@ -15,6 +18,7 @@ import {
   handoffHasContent as hasContent,
   handoffIsOutdated as isOutdated,
   handoffPendingBlockFor,
+  handoffRowData,
   syncHandoffPendingInBed,
   type HandoffCellKey,
 } from "./handoffTable";
@@ -550,17 +554,50 @@ export class HandoffView extends ItemView {
     const pendingBlock =
       previous?.pendingBlock ??
       (currentBlock && refs.cells.planes.value.endsWith(currentBlock) ? currentBlock : "");
+    const afiliacion = refs.cells.afiliacion.value;
+    const diagnosticos = refs.cells.diagnosticos.value;
+    const planBase = stripPendingBlockFromPlanes(
+      refs.cells.planes.value,
+      pendingBlock || currentBlock,
+    );
+    // Linked fields share the bed record: edits here update the main panel too.
+    const patient = syncPatientWithAfiliacion(bed.patient, afiliacion);
+    if (patient !== bed.patient) bed.patient = patient;
+    if (bed.columns.diagnostico !== diagnosticos) bed.columns.diagnostico = diagnosticos;
+    if (bed.columns.plan !== planBase) bed.columns.plan = planBase;
     const next: HandoffData = {
-      afiliacion: refs.cells.afiliacion.value,
-      diagnosticos: refs.cells.diagnosticos.value,
+      afiliacion: syncAfiliacionWithPatient(afiliacion, bed.patient),
+      diagnosticos,
       tratamiento: refs.cells.tratamiento.value,
       planes: refs.cells.planes.value,
       updatedAt: Date.now(),
-      sourceSig: previous?.sourceSig ?? handoffSignature(bed),
+      sourceSig: handoffSignature(bed),
       pendingBlock,
     };
     bed.handoff = next;
     this.queueSave(bed);
+    this.plugin.notifyMainViewsBed(bed);
+    this.updateSummary();
+  }
+
+  /** Applies a main-panel edit to this handoff row without stealing focus from an edited cell. */
+  applyExternalBed(bed: BedRecord): void {
+    const index = this.beds.findIndex((item) => item.id === bed.id);
+    if (index < 0) return;
+    this.beds[index] = bed;
+    const refs = this.rows.get(bed.id);
+    if (!refs) return;
+    const data = handoffRowData(bed);
+    const keys: HandoffCellKey[] = ["afiliacion", "diagnosticos", "tratamiento", "planes"];
+    for (const key of keys) {
+      const cell = refs.cells[key];
+      if (!cell || document.activeElement === cell) continue;
+      const next = data[key] ?? "";
+      if (cell.value !== next) {
+        cell.value = next;
+        resizeArea(cell);
+      }
+    }
     this.updateSummary();
   }
 
@@ -579,7 +616,10 @@ export class HandoffView extends ItemView {
       this.saveTimer = null;
       const target = this.pendingBed;
       this.pendingBed = null;
-      if (target) void saveBed(target);
+      if (target) {
+        void saveBed(target);
+        void this.plugin.syncBedNote(target);
+      }
     }, 400);
   }
 

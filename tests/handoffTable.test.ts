@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createBed } from "../src/draft";
-import { handoffSignature, type HandoffData } from "../src/handoff";
+import {
+  handoffSignature,
+  stripPendingBlockFromPlanes,
+  syncAfiliacionWithPatient,
+  syncPatientWithAfiliacion,
+  type HandoffData,
+} from "../src/handoff";
 import {
   handoffHasContent,
   handoffIsOutdated,
@@ -26,15 +32,15 @@ describe("handoffTable helpers", () => {
     expect(handoffHasContent(createBed("C2", 2))).toBe(false);
     expect(handoffHasContent(bed)).toBe(true);
     const row = handoffRowData(bed);
-    expect(row.planes).toBe("- SOLICITAR CULTIVO\n- PASA A SALA");
+    expect(row.planes).toBe("- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA");
     bed.pendientes = [{ id: "p1", text: "Solicitar eco", done: true }, { id: "p2", text: "No hecho", done: false }];
     expect(handoffPendingBlockFor(bed)).toBe("- PENDIENTES REALIZADOS\n- SOLICITAR ECO");
     expect(handoffRowData(bed).planes).toBe(
-      "- SOLICITAR CULTIVO\n- PASA A SALA\n- PENDIENTES REALIZADOS\n- SOLICITAR ECO",
+      "- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA\n- PENDIENTES REALIZADOS\n- SOLICITAR ECO",
     );
     bed.includePendientes = false;
     expect(handoffPendingBlockFor(bed)).toBe("");
-    expect(handoffRowData(bed).planes).toBe("- SOLICITAR CULTIVO\n- PASA A SALA");
+    expect(handoffRowData(bed).planes).toBe("- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA");
 
     const saved: HandoffData = {
       afiliacion: "PÉREZ, JUAN",
@@ -61,9 +67,40 @@ describe("handoffTable helpers", () => {
     };
     const row = handoffRowData(bed);
     expect(row.diagnosticos).toBe("- NAC");
-    expect(row.planes).toBe("- SOLICITAR CULTIVO\n- PASA A SALA");
+    expect(row.planes).toBe("- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA");
     bed.pendientes = [{ id: "p1", text: "Solicitar eco", done: true }];
     expect(syncHandoffPendingInBed(bed)).toBe(false);
+  });
+
+  it("keeps handoff fields linked to the live bed columns and patient", () => {
+    const bed = bedWithPlan();
+    bed.columns.diagnostico = "- SEPSSIS";
+    bed.columns.plan = "- PIPERACILINA-TAZOBACTAM\n- SOLICITAR HEMOGRAMA";
+    bed.patient = "GÓMEZ, ANA — CLÍNICA MÉDICA";
+    bed.handoff = {
+      afiliacion: "PÉREZ, JUAN (58 AÑOS)\nCI: 1",
+      diagnosticos: "- NAC",
+      tratamiento: "- CEFALOSPORINA",
+      planes: "- PASA A SALA",
+      updatedAt: 1,
+    };
+    const row = handoffRowData(bed);
+    expect(row.diagnosticos).toBe("- SEPSSIS");
+    expect(row.planes).toBe("- PIPERACILINA-TAZOBACTAM\n- SOLICITAR HEMOGRAMA");
+    expect(row.afiliacion).toBe("GÓMEZ, ANA (58 AÑOS)\nCI: 1");
+    expect(row.tratamiento).toBe("- CEFALOSPORINA");
+  });
+
+  it("syncs affiliation/patient names and strips the managed pending block", () => {
+    expect(syncAfiliacionWithPatient("PÉREZ, JUAN (72 AÑOS)\nCI: 1", "GÓMEZ, ANA — SALA")).toBe(
+      "GÓMEZ, ANA (72 AÑOS)\nCI: 1",
+    );
+    expect(syncPatientWithAfiliacion("PÉREZ, JUAN — CLÍNICA MÉDICA", "GÓMEZ, ANA (58 AÑOS)\nCI: 1")).toBe(
+      "GÓMEZ, ANA — CLÍNICA MÉDICA",
+    );
+    expect(
+      stripPendingBlockFromPlanes("- PLAN A\n- PLAN B\n- PENDIENTES REALIZADOS\n- ECO", "- PENDIENTES REALIZADOS\n- ECO"),
+    ).toBe("- PLAN A\n- PLAN B");
   });
 
   it("syncs existing handoff rows with done pendientes and respects toggles/manual edits", () => {

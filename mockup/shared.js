@@ -37,7 +37,10 @@ var EvolucionShared = (() => {
     joinHandoffPlanes: () => joinHandoffPlanes,
     planOrientationViolations: () => planOrientationViolations,
     processingSignature: () => processingSignature,
-    pushHistory: () => pushHistory
+    pushHistory: () => pushHistory,
+    stripPendingBlockFromPlanes: () => stripPendingBlockFromPlanes,
+    syncAfiliacionWithPatient: () => syncAfiliacionWithPatient,
+    syncPatientWithAfiliacion: () => syncPatientWithAfiliacion
   });
 
   // src/i18n.ts
@@ -657,6 +660,10 @@ var EvolucionShared = (() => {
   function stripAccents(value) {
     return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
+  function shortPatientName(patient) {
+    var _a;
+    return ((_a = patient.split(/\s*(?:—|–|\|)\s*|\s+-\s+/)[0]) != null ? _a : "").trim();
+  }
   function processingSignature(input, patient, images, extras = "") {
     const source = [
       input.trim(),
@@ -781,6 +788,40 @@ ${done.join("\n")}`;
     if (!cleanBlock) return hasBase ? cleanBase : SIN_DATOS;
     return hasBase ? `${cleanBase}
 ${cleanBlock}` : cleanBlock;
+  }
+  function syncAfiliacionWithPatient(afiliacion, patient) {
+    var _a, _b;
+    const short = shortPatientName(patient != null ? patient : "").toUpperCase();
+    if (!short) return afiliacion;
+    const lines = (afiliacion != null ? afiliacion : "").split(/\r?\n/);
+    if (!lines.length) return short;
+    const first = lines[0].trim();
+    if (!first || /^sin\s+datos$/i.test(first)) {
+      lines[0] = short;
+      return lines.join("\n");
+    }
+    const match = /^(.*?)(\s*\([^)]*\))?$/.exec(first);
+    const currentName = ((_a = match == null ? void 0 : match[1]) != null ? _a : first).trim();
+    if (currentName.toUpperCase() === short) return afiliacion;
+    const suffix = (_b = match == null ? void 0 : match[2]) != null ? _b : "";
+    lines[0] = `${short}${suffix}`;
+    return lines.join("\n");
+  }
+  function syncPatientWithAfiliacion(patient, afiliacion) {
+    var _a, _b, _c, _d;
+    const first = (_b = (_a = (afiliacion != null ? afiliacion : "").split(/\r?\n/)[0]) == null ? void 0 : _a.trim()) != null ? _b : "";
+    const name = first.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (!name || /^sin\s+datos$/i.test(name)) return patient;
+    if (shortPatientName(patient).toUpperCase() === name.toUpperCase()) return patient;
+    const suffix = (_d = (_c = /\s*(?:—|–|\|)\s*.+$/.exec(patient)) == null ? void 0 : _c[0]) != null ? _d : "";
+    return `${name}${suffix}`;
+  }
+  function stripPendingBlockFromPlanes(planes, block) {
+    const value = (planes != null ? planes : "").trimEnd();
+    const cleanBlock = (block != null ? block : "").trim();
+    if (!cleanBlock) return value.trim();
+    if (!value.endsWith(cleanBlock)) return value.trim();
+    return value.slice(0, value.length - cleanBlock.length).trimEnd();
   }
   var WORD_USABLE_WIDTH_MM = 297 - 16;
   var WORD_USABLE_HEIGHT_MM = 210 - 16;

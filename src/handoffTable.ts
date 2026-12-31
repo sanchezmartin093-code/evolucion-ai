@@ -1,10 +1,12 @@
 import type { BedRecord } from "./draft";
+import { SIN_DATOS } from "./handoff";
 import {
   buildDonePendingHandoffBlock,
   fallbackHandoff,
   handoffSignature,
   hasUsableHandoff,
   joinHandoffPlanes,
+  syncAfiliacionWithPatient,
   syncHandoffPendingBlock,
   type HandoffData,
 } from "./handoff";
@@ -39,13 +41,21 @@ export function handoffPendingBlockFor(bed: BedRecord): string {
 }
 
 export function handoffRowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | "sourceSig"> {
-  if (bed.handoff && hasUsableHandoff(bed.handoff)) return bed.handoff;
   const base = fallbackHandoff({
     box: bed.name,
     patient: bed.patient,
     columns: bed.columns,
   });
-  return { ...base, planes: joinHandoffPlanes(base.planes, handoffPendingBlockFor(bed)) };
+  const saved = bed.handoff && hasUsableHandoff(bed.handoff) ? bed.handoff : null;
+  const afiliacion = syncAfiliacionWithPatient(saved?.afiliacion ?? base.afiliacion, bed.patient);
+  const diagnosticos = bed.columns.diagnostico.trim() || SIN_DATOS;
+  const planes = joinHandoffPlanes(bed.columns.plan.trim(), handoffPendingBlockFor(bed));
+  return {
+    afiliacion,
+    diagnosticos,
+    tratamiento: saved?.tratamiento ?? base.tratamiento,
+    planes,
+  };
 }
 
 /**

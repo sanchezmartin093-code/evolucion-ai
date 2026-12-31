@@ -1018,6 +1018,31 @@ export class EvolucionView extends ItemView {
     return this.beds.find((bed) => bed.id === this.activeBedId);
   }
 
+  /** Applies an external change (e.g. from the handoff view) to this view's active bed. */
+  applyExternalBed(bed: BedRecord): void {
+    const index = this.beds.findIndex((item) => item.id === bed.id);
+    if (index < 0) return;
+    this.beds[index] = bed;
+    if (this.activeBedId !== bed.id || !this.inputEl) return;
+    this.patientEl.value = bed.patient;
+    for (const key of COLUMN_KEYS) {
+      const box = this.boxes.get(key);
+      if (!box) continue;
+      const next = bed.columns[key] ?? "";
+      if (box.textEl.value !== next) {
+        box.textEl.value = next;
+        this.markCopied(key, false);
+      }
+      this.updateCounter(key);
+    }
+    this.extrasPanel?.loadBed(bed);
+    this.plain?.updatePlainText();
+    this.updateActiveChipLabel();
+    this.updateEmptyState();
+    this.updateChecklist();
+    this.scheduleAutosize();
+  }
+
   async reloadBeds(): Promise<void> {
     if (this.busy) return;
     this.beds = [];
@@ -1667,6 +1692,7 @@ export class EvolucionView extends ItemView {
     if (!bed || !this.inputEl) return;
     this.readDomIntoBed(bed);
     void saveBed(bed);
+    this.plugin.notifyHandoffViewsBed(bed);
     this.markSaveState(false);
   }
 

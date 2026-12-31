@@ -2076,8 +2076,83 @@
     return createMockStoredZip(entries, new Date());
   }
 
+  function ensureBedHandoff(bed, index) {
+    if (!bed.handoff) {
+      var demo = HANDOFF_DEMO[index] || {};
+      var nombre = demo.nombre || shortPatient(bed.patient).toUpperCase() || "SIN DATOS";
+      bed.handoff = {
+        afiliacion: [nombre]
+          .concat(demo.afiliacion || ["CI: SIN DATOS", "FI: SIN DATOS", "VVP: SIN DATOS", "VVC: SIN DATOS", "SVD: SIN DATOS", "SNG: SIN DATOS"])
+          .join("\n"),
+        tratamiento: demo.tratamiento || "SIN DATOS"
+      };
+    }
+    return bed.handoff;
+  }
+
+  function computeHandoffCells(bed, index) {
+    var handoff = ensureBedHandoff(bed, index);
+    var result = bed.result || { diagnostico: "", evolucion: "", plan: "" };
+    handoff.afiliacion = window.EvolucionShared.syncAfiliacionWithPatient(handoff.afiliacion, bed.patient);
+    handoff.diagnosticos = (result.diagnostico || "").trim() || "SIN DATOS";
+    handoff.planes = window.EvolucionShared.joinHandoffPlanes(
+      (result.plan || "").trim(),
+      handoffPendingBlock(bed)
+    );
+    if (!handoff.tratamiento) handoff.tratamiento = "SIN DATOS";
+    return {
+      afiliacion: handoff.afiliacion,
+      diagnosticos: handoff.diagnosticos,
+      tratamiento: handoff.tratamiento,
+      planes: handoff.planes
+    };
+  }
+
+  function syncHandoffCellInput(bed, index, key, value) {
+    ensureBedHandoff(bed, index)[key] = value;
+    if (key === "diagnosticos") {
+      bed.result.diagnostico = value;
+      if (index === activeBed) {
+        areaOf("diagnostico").value = value;
+        markCopied("diagnostico", false);
+        updateCounter("diagnostico");
+        updatePlainText();
+        updateChecklist();
+        updateEmptyState();
+        updateActiveChip();
+        scheduleAutosize();
+      }
+    } else if (key === "planes") {
+      var base = window.EvolucionShared.stripPendingBlockFromPlanes(value, handoffPendingBlock(bed));
+      bed.handoff.planes = value;
+      bed.result.plan = base;
+      if (index === activeBed) {
+        areaOf("plan").value = base;
+        markCopied("plan", false);
+        updateCounter("plan");
+        updatePlainText();
+        updateChecklist();
+        updateEmptyState();
+        updateActiveChip();
+        scheduleAutosize();
+      }
+    } else if (key === "afiliacion") {
+      var nextPatient = window.EvolucionShared.syncPatientWithAfiliacion(bed.patient, value);
+      if (nextPatient !== bed.patient) {
+        bed.patient = nextPatient;
+        if (index === activeBed) {
+          patientEl.value = nextPatient;
+          renderBeds();
+          updateActiveChip();
+        }
+      }
+      bed.handoff.afiliacion = value;
+    }
+  }
+
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
+    snapshotActiveBed();
     var costEl = $("handoffMockCost");
     if (costEl) {
       var inputTokens = beds.reduce(function (sum, bed) {
@@ -2123,24 +2198,8 @@
     table.appendChild(tbody);
     handoffMockList.appendChild(table);
     beds.forEach(function (bed, index) {
-      var isActive = index === activeBed;
-      var result = isActive
-        ? {
-            diagnostico: areaOf("diagnostico").value,
-            evolucion: areaOf("evolucion").value,
-            plan: areaOf("plan").value
-          }
-        : bed.result;
-      var patient = isActive ? patientEl.value : bed.patient;
-      var demo = HANDOFF_DEMO[index] || {};
-      var cells = {
-        afiliacion: [demo.nombre || shortPatient(patient).toUpperCase() || "SIN DATOS"]
-          .concat(demo.afiliacion || ["CI: SIN DATOS", "FI: SIN DATOS", "VVP: SIN DATOS", "VVC: SIN DATOS", "SVD: SIN DATOS", "SNG: SIN DATOS"])
-          .join("\n"),
-        diagnosticos: (result.diagnostico || "").trim() || "SIN DATOS",
-        tratamiento: demo.tratamiento || "SIN DATOS",
-        planes: joinHandoffPlanes(concisePlanesFromPlan(result.plan), handoffPendingBlock(bed))
-      };
+      var cells = computeHandoffCells(bed, index);
+      var patient = bed.patient;
       var row = document.createElement("tr");
       row.className = "hm-row";
       row.setAttribute("data-search", bed.name + " " + patient);
@@ -2200,7 +2259,10 @@
         area.spellcheck = false;
         area.setAttribute("aria-label", TF("{title} de {bed}", { title: label.textContent, bed: bed.name }));
         area.value = cells[key];
-        area.addEventListener("input", function () { autoResizeHandoffCell(area); });
+        area.addEventListener("input", function () {
+          autoResizeHandoffCell(area);
+          syncHandoffCellInput(bed, index, key, area.value);
+        });
         field.appendChild(label);
         field.appendChild(area);
         row.appendChild(field);

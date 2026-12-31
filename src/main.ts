@@ -253,6 +253,16 @@ export default class EvolucionPlugin extends Plugin {
     for (const view of this.handoffViews) void view.reload();
   }
 
+  /** Pushes a saved bed change to the open handoff views (linked fields). */
+  notifyHandoffViewsBed(bed: BedRecord): void {
+    for (const view of this.handoffViews) view.applyExternalBed(bed);
+  }
+
+  /** Pushes a handoff edit back to the open main views (same data source). */
+  notifyMainViewsBed(bed: BedRecord): void {
+    for (const view of this.views) view.applyExternalBed(bed);
+  }
+
   async reloadViewBeds(): Promise<void> {
     await Promise.all(Array.from(this.views).map((view) => view.reloadBeds()));
   }

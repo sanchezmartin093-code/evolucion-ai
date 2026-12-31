@@ -488,6 +488,44 @@ export function syncHandoffPendingBlock(
   return { planes: joined, block: next, changed: joined !== planes || prev !== next };
 }
 
+/** Replaces the affiliation's first-line name with the current patient field, keeping the age suffix. */
+export function syncAfiliacionWithPatient(afiliacion: string, patient?: string): string {
+  const short = shortPatientName(patient ?? "").toUpperCase();
+  if (!short) return afiliacion;
+  const lines = (afiliacion ?? "").split(/\r?\n/);
+  if (!lines.length) return short;
+  const first = lines[0].trim();
+  if (!first || /^sin\s+datos$/i.test(first)) {
+    lines[0] = short;
+    return lines.join("\n");
+  }
+  const match = /^(.*?)(\s*\([^)]*\))?$/.exec(first);
+  const currentName = (match?.[1] ?? first).trim();
+  if (currentName.toUpperCase() === short) return afiliacion;
+  const suffix = match?.[2] ?? "";
+  lines[0] = `${short}${suffix}`;
+  return lines.join("\n");
+}
+
+/** Updates the patient field's name from the handoff affiliation first line, preserving bed/service suffix. */
+export function syncPatientWithAfiliacion(patient: string, afiliacion: string): string {
+  const first = (afiliacion ?? "").split(/\r?\n/)[0]?.trim() ?? "";
+  const name = first.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  if (!name || /^sin\s+datos$/i.test(name)) return patient;
+  if (shortPatientName(patient).toUpperCase() === name.toUpperCase()) return patient;
+  const suffix = /\s*(?:—|–|\|)\s*.+$/.exec(patient)?.[0] ?? "";
+  return `${name}${suffix}`;
+}
+
+/** Removes the managed done-pendientes block from an edited Planes cell value. */
+export function stripPendingBlockFromPlanes(planes: string, block: string): string {
+  const value = (planes ?? "").trimEnd();
+  const cleanBlock = (block ?? "").trim();
+  if (!cleanBlock) return value.trim();
+  if (!value.endsWith(cleanBlock)) return value.trim();
+  return value.slice(0, value.length - cleanBlock.length).trimEnd();
+}
+
 export function handoffSignature(source: {
   input: string;
   patient: string;
