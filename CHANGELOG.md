@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.18.0 — 2026-12-31
+
+### Changed
+- **DOM builders extracted from `onOpen`**: added `src/viewSections.ts` with `buildFeedbackSection` (status, progress, stop, saved note, stale banner + Actualizar con IA button, raw model response) and `buildPrevInputSection` (EVOLUCIONES PREVIAS heading/help, patient field, boxed previous-evolutions textarea + Pegar/Copiar/Cargar ejemplo). `onOpen` now just assigns refs and registers listeners; `view.ts` is ~2.257 lines (from ~2.750 in 1.13; ~2.339 in 1.16). Minor formatting cleanup around the plain-text toolbar.
+- Docs updated (README source layout, DEVELOPMENT); versions bumped to 1.18.0.
+
 ## 1.17.0 — 2026-12-31
 
 ### Changed

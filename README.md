@@ -105,6 +105,7 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
   - `src/bedState.ts` — derived processing state helpers (`markBedProcessed`, `resetBedProcessing`, `isProcessedStale`, `bedProcessingSignature`).
   - `src/viewMenus.ts` — consolidated **Menú ▾** builder (focus/advanced mode, callbacks via host interface).
   - `src/limitsPanel.ts` — per-column text-limit editor (advanced mode; inputs, reset, settings sync), extracted from the main view.
+  - `src/viewSections.ts` — DOM builders for the feedback/status block (progress, saved note, stale banner, raw response) and the **EVOLUCIONES PREVIAS** heading/patient/boxed input section.
   - `src/handoffTable.ts` — handoff table helpers (columns, content/outdated checks, fallback row, done-pendientes sync); used by the handoff view.
   - `src/handoffLayout.ts` — handoff fullscreen/rotate state machine (browser fullscreen fallback, orientation lock, auto-unrotate on landscape, restore on fullscreen exit), extracted from the handoff view.
   - `src/viewModals.ts` — confirm/image/bed-name/export modals and the remote-host consent modal.

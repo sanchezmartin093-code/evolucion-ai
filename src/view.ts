@@ -65,6 +65,7 @@ import { tr, tf } from "./i18n";
 import { ExtrasPanel } from "./extrasPanel";
 import { fillMainMenu, type MainMenuHost } from "./viewMenus";
 import { LimitsPanel } from "./limitsPanel";
+import { buildFeedbackSection, buildPrevInputSection } from "./viewSections";
 import {
   isProcessedStale,
   markBedProcessed,
@@ -198,119 +199,34 @@ export class EvolucionView extends ItemView {
     const topbar = shell.createDiv({ cls: "evolucion-topbar" });
     this.buildBedsBar(topbar);
     this.buildNav(topbar);
-    const feedback = shell.createDiv({ cls: "evolucion-feedback" });
-    this.statusEl = feedback.createDiv({
-      cls: "evolucion-status",
-      attr: { role: "status", "aria-live": "polite", "aria-atomic": "true" },
-    });
-    this.progressEl = feedback.createDiv({
-      cls: "evolucion-progress evolucion-hidden",
-      attr: {
-        role: "progressbar",
-        "aria-label": tr("Progreso"),
-        "aria-valuemin": "0",
-        "aria-valuemax": "100",
-        "aria-valuenow": "0",
-      },
-    });
-    this.progressBarEl = this.progressEl.createDiv({ cls: "evolucion-progress-bar" });
-    const stopInline = feedback.createEl("button", {
-      cls: "evolucion-stop-btn evolucion-hidden",
-      text: tr("Detener"),
-      attr: { type: "button", title: tr("Detener la cola al terminar la cama actual") },
-    });
-    this.stopBtns.push(stopInline);
-    this.registerDomEvent(stopInline, "click", () => this.requestStopAll());
-    this.savedEl = feedback.createDiv({ cls: "evolucion-saved" });
-    this.staleBannerEl = feedback.createDiv({
-      cls: "evolucion-stale evolucion-hidden",
-      attr: { role: "status", "aria-live": "polite", "aria-hidden": "true" },
-    });
-    this.staleBannerEl.createSpan({
-      cls: "evolucion-stale-text",
-      text: tr("Evolución desactualizada por cambios en recorrida o pendientes. No se envió nada a la IA."),
-    });
-    this.staleUpdateBtn = this.staleBannerEl.createEl("button", {
-      cls: "evolucion-stale-btn",
-      text: tr("Actualizar con IA"),
-      attr: {
-        type: "button",
-        title: tr("Enviar a la IA la recorrida, los pendientes hechos y los datos para actualizar la evolución"),
-      },
-    });
+    const feedback = buildFeedbackSection(shell);
+    this.statusEl = feedback.statusEl;
+    this.progressEl = feedback.progressEl;
+    this.progressBarEl = feedback.progressBarEl;
+    this.stopBtns.push(feedback.stopInline);
+    this.registerDomEvent(feedback.stopInline, "click", () => this.requestStopAll());
+    this.savedEl = feedback.savedEl;
+    this.staleBannerEl = feedback.staleBannerEl;
+    this.staleUpdateBtn = feedback.staleUpdateBtn;
     this.registerDomEvent(this.staleUpdateBtn, "click", () => {
       void this.process();
     });
-    this.rawDetailsEl = feedback.createEl("details", {
-      cls: "evolucion-raw evolucion-hidden",
-    });
-    this.rawDetailsEl.createEl("summary", {
-      text: "Respuesta original del modelo",
-    });
-    this.rawPreEl = this.rawDetailsEl.createEl("pre", { cls: "evolucion-raw-pre" });
+    this.rawDetailsEl = feedback.rawDetailsEl;
+    this.rawPreEl = feedback.rawPreEl;
 
     const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
 
-    const intro = inputWrap.createDiv({ cls: "evolucion-intro" });
-    intro.createDiv({ cls: "evolucion-heading", text: tr("EVOLUCIONES PREVIAS") });
-    intro.createDiv({
-      cls: "evolucion-sub",
-      text: tr("Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas."),
-    });
-
-    const patientRow = inputWrap.createDiv({ cls: "evolucion-patient" });
-    patientRow.createDiv({
-      cls: "evolucion-patient-label",
-      text: "PACIENTE / CAMA / SERVICIO",
-    });
-    this.patientEl = patientRow.createEl("input", {
-      cls: "evolucion-patient-input",
-      attr: {
-        type: "text",
-        placeholder: tr("Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA"),
-        "aria-label": tr("Paciente, cama o servicio"),
-        spellcheck: "false",
-      },
-    });
-
-    const prevBox = inputWrap.createDiv({ cls: "evolucion-prev-box" });
-    const prevActions = prevBox.createDiv({ cls: "evolucion-prev-actions" });
-    const pasteBtn = prevActions.createEl("button", {
-      cls: "evolucion-prev-btn",
-      text: tr("Pegar"),
-      attr: { type: "button", title: tr("Pegar del portapapeles") },
-    });
-    const copyBtn = prevActions.createEl("button", {
-      cls: "evolucion-prev-btn",
-      text: tr("Copiar"),
-      attr: { type: "button", title: tr("Copiar evoluciones previas") },
-    });
-    const introExample = prevActions.createEl("button", {
-      cls: "evolucion-prev-btn evolucion-intro-example",
-      text: tr("Cargar ejemplo"),
-      attr: {
-        type: "button",
-        title: tr("Cargar un caso de ejemplo con datos ficticios"),
-      },
-    });
-    this.registerDomEvent(introExample, "click", () => {
+    const prev = buildPrevInputSection(inputWrap);
+    this.patientEl = prev.patientEl;
+    this.inputEl = prev.inputEl;
+    this.registerDomEvent(prev.introExampleBtn, "click", () => {
       void this.loadExample();
     });
-
-    this.inputEl = prevBox.createEl("textarea", {
-      cls: "evolucion-input",
-      attr: {
-        placeholder: tr(
-          "Copiá y pegá acá los datos de las evoluciones previas o cargá los datos de las evoluciones previas.",
-        ),
-        spellcheck: "false",
-      },
-    });
-    this.registerDomEvent(pasteBtn, "click", () => {
+    this.registerDomEvent(prev.pasteBtn, "click", () => {
       void this.pasteInputFromClipboard();
     });
-    this.registerDomEvent(copyBtn, "click", () => {
-      void this.copyInputText(copyBtn);
+    this.registerDomEvent(prev.copyBtn, "click", () => {
+      void this.copyInputText(prev.copyBtn);
     });
 
     const toolbar = inputWrap.createDiv({ cls: "evolucion-toolbar" });
@@ -453,7 +369,8 @@ export class EvolucionView extends ItemView {
         "aria-label": tr("Compartir"),
       },
     });
-    setIcon(this.plainShareBtn, "share-2");    this.waBtn = plainActions.createEl("button", {
+    setIcon(this.plainShareBtn, "share-2");
+    this.waBtn = plainActions.createEl("button", {
       cls: "evolucion-copy evolucion-icon-action",
       attr: {
         type: "button",
@@ -521,7 +438,8 @@ export class EvolucionView extends ItemView {
       }
       this.syncPlainToColumns();
       this.updatePlainText();
-    });    this.registerDomEvent(this.waBtn, "click", () => {
+    });
+    this.registerDomEvent(this.waBtn, "click", () => {
       this.openWhatsApp();
     });
     this.registerDomEvent(this.mailBtn, "click", () => {
