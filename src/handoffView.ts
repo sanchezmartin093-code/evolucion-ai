@@ -66,6 +66,7 @@ export class HandoffView extends ItemView {
   private pendingBed: BedRecord | null = null;
   private busy = false;
   private layout!: HandoffLayoutController;
+  private baseVisibleHeight = 0;
   private ready: Promise<void> = Promise.resolve();
   private collapseController = new ScrollCollapseController({
     collapseAfter: 24,
@@ -194,13 +195,27 @@ export class HandoffView extends ItemView {
       this.applyCollapsed(collapsed);
     });
     this.registerDomEvent(this.scrollEl, "focusin", (event) => {
-      if (isEditableElement(event.target)) this.setCollapsed(false);
+      if (isEditableElement(event.target)) {
+        this.setCollapsed(false);
+        window.setTimeout(() => this.updateViewportLayout(), 60);
+      }
     });
+    this.registerDomEvent(this.scrollEl, "focusout", () => {
+      window.setTimeout(() => this.updateViewportLayout(), 120);
+    });
+    this.registerDomEvent(window, "resize", () => this.updateViewportLayout());
     const viewport = window.visualViewport;
     if (viewport) {
-      const onViewportResize = (): void => this.setCollapsed(false);
+      const onViewportResize = (): void => {
+        this.setCollapsed(false);
+        this.updateViewportLayout();
+      };
       viewport.addEventListener("resize", onViewportResize);
-      this.register(() => viewport.removeEventListener("resize", onViewportResize));
+      viewport.addEventListener("scroll", onViewportResize);
+      this.register(() => {
+        viewport.removeEventListener("resize", onViewportResize);
+        viewport.removeEventListener("scroll", onViewportResize);
+      });
     }
     this.registerDomEvent(this.fontSelect, "change", () => {
       const size = Number(this.fontSelect.value);
@@ -237,12 +252,18 @@ export class HandoffView extends ItemView {
       rotateBtn: this.rotateBtn,
       setCollapsed: (collapsed) => this.setCollapsed(collapsed),
       clearStatus: () => this.statusEl.empty(),
-      onLayoutChange: () => this.resizeAllCells(),
+      onLayoutChange: () => {
+        this.updateViewportLayout();
+        this.resizeAllCells();
+      },
     });
     this.registerDomEvent(this.fullscreenBtn, "click", () => this.layout.toggleFullscreen());
     this.registerDomEvent(this.rotateBtn, "click", () => this.layout.toggleRotate());
     this.registerDomEvent(window, "resize", () => this.layout.handleResize());
-    this.registerDomEvent(document, "fullscreenchange", () => this.layout.handleFullscreenChange());
+    this.registerDomEvent(document, "fullscreenchange", () => {
+      this.layout.handleFullscreenChange();
+      window.setTimeout(() => this.updateViewportLayout(), 80);
+    });
   }
 
   private applyFontSize(size: number): void {
@@ -362,6 +383,47 @@ export class HandoffView extends ItemView {
     }
   }
 
+  private isNarrowView(): boolean {
+    return (this.contentEl?.clientWidth ?? window.innerWidth) <= 760;
+  }
+
+  /**
+   * Mobile keyboard handling: when the visual viewport shrinks while typing in a cell,
+   * Obsidian hides its navbar and the view height collapses. We mark `.is-keyboard-open`
+   * (drops the bottom navbar reserve) and give the shell an explicit height based on the
+   * visible viewport so the table never disappears behind the keyboard.
+   */
+  private updateViewportLayout(): void {
+    if (!this.shellEl) return;
+    if (this.layout?.isFullscreen()) {
+      this.shellEl.classList.remove("is-keyboard-open");
+      this.shellEl.style.height = "";
+      this.shellEl.style.maxHeight = "";
+      return;
+    }
+    const narrow = this.isNarrowView();
+    const vv = window.visualViewport;
+    const visibleH = vv ? vv.height : window.innerHeight;
+    const active = document.activeElement;
+    const editing = isEditableElement(active) && Boolean(active && this.contentEl.contains(active as Node));
+    if (!editing) this.baseVisibleHeight = visibleH;
+    const keyboardOpen =
+      narrow && editing && this.baseVisibleHeight > 0 && visibleH < this.baseVisibleHeight - 100;
+    this.shellEl.classList.toggle("is-keyboard-open", keyboardOpen);
+    if (!narrow) {
+      this.shellEl.style.height = "";
+      this.shellEl.style.maxHeight = "";
+      return;
+    }
+    const visibleBottom = (vv?.offsetTop ?? 0) + visibleH;
+    const rect = this.shellEl.getBoundingClientRect();
+    const top = Math.max(0, rect.top);
+    const gap = keyboardOpen ? 4 : 8;
+    const available = Math.max(220, visibleBottom - top - gap);
+    this.shellEl.style.height = `${available}px`;
+    this.shellEl.style.maxHeight = `${available}px`;
+  }
+
   private resizeAllCells(): void {
     this.applyColumns(this.customCols && this.colWidths ? this.colWidths : null);
     for (const refs of this.rows.values()) {
@@ -385,6 +447,7 @@ export class HandoffView extends ItemView {
     }
     this.setCollapsed(false);
     this.renderRows();
+    window.requestAnimationFrame(() => this.updateViewportLayout());
     if (this.dateEl) this.dateEl.setText(tf("HOY {date}", { date: formatDayLabel(new Date()) }));
     this.applyFilter();
     this.layout?.updateRotateVisibility();

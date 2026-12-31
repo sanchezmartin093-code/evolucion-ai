@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.23.0 — 2026-12-31
+
+### Fixed
+- **Mobile bottom bar no longer hides under Obsidian's floating navbar/FAB**: the navbar reserve relied on `--navbar-height`/`--navbar-bottom-offset` and `body.is-mobile` classes that are missing in some real mobile setups, leaving the reserve at 0. Added a `@media (max-width: 760px)` fallback for `.evolucion-root` and `.evolucion-handoff-shell` (92px + safe area + 8px when the vars are absent), kept the `is-mobile`/`is-phone` rules, and raised the var fallbacks. The bottom bar (Fotos/Procesar/Entrega; Acortar/Copiar/Entrega) now clears the native pill + button.
+- **Handoff table no longer disappears behind the keyboard**: `HandoffView.updateViewportLayout()` detects the mobile keyboard (visualViewport shrink while editing), toggles `.is-keyboard-open` on the shell (CSS drops the bottom navbar reserve and guarantees min-height), and sets an explicit shell height from the visible viewport so the flex table keeps real height while typing. Called on focusin/focusout, window + visualViewport resize/scroll, reload and layout changes; cleared in fullscreen/wide layouts. CSS fallback under `@media (max-width:760px)` also reserves the navbar for the handoff shell when Obsidian classes are absent.
+- **Real Obsidian smoke expanded**: also opens **Entrega de guardia** and verifies table rows/cells/controls and a non-zero scroll area; docs/OBSIDIAN-SMOKE manual checklist now includes the mobile navbar/keyboard check.
+
 ## 1.22.0 — 2026-12-31
 
 ### Changed

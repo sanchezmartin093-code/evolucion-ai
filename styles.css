@@ -20,9 +20,20 @@ body.is-phone .evolucion-root,
 .is-mobile .evolucion-root,
 .is-phone .evolucion-root {
   --evolucion-navbar-reserve: calc(
-    var(--navbar-height, 64px) +
-      var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 12px))
+    var(--navbar-height, 92px) +
+      var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 8px))
   );
+}
+
+/* Fallback si Obsidian móvil no expone las variables o no marca body.is-mobile:
+   en pantallas táctiles angostas reservamos igual la navbar flotante. */
+@media (max-width: 760px) {
+  .evolucion-root {
+    --evolucion-navbar-reserve: calc(
+      var(--navbar-height, 92px) +
+        var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 8px))
+    );
+  }
 }
 
 /* Visible keyboard focus everywhere inside the plugin views. */
@@ -2770,10 +2781,20 @@ body.is-phone .evolucion-root,
   .is-mobile .evolucion-handoff-shell,
   .is-phone .evolucion-handoff-shell {
     --evolucion-handoff-navbar-reserve: calc(
-      var(--navbar-height, 64px) +
-        var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 12px))
+      var(--navbar-height, 92px) +
+        var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 8px))
     );
     padding-bottom: calc(var(--evolucion-handoff-navbar-reserve, 0px) + env(safe-area-inset-bottom, 0px) + 10px);
+  }
+
+  /* Teclado abierto: Obsidian oculta la navbar y reduce el viewport; no reservamos espacio
+     abajo para que la tabla siga visible mientras se escribe en una celda. */
+  .evolucion-handoff-shell.is-keyboard-open {
+    padding-bottom: 4px;
+  }
+
+  .evolucion-handoff-shell.is-keyboard-open .evolucion-handoff-scroll {
+    min-height: 72px;
   }
 
   .evolucion-handoff-head {
@@ -2977,5 +2998,21 @@ body.is-phone .evolucion-root,
 
   .evolucion-handoff-cell:hover {
     border-color: transparent;
+  }
+}
+
+/* Fallback para móviles donde Obsidian no marca body.is-mobile/is-phone:
+   reserva la navbar flotante también en la Entrega de guardia. */
+@media (max-width: 760px) {
+  .evolucion-handoff-shell {
+    --evolucion-handoff-navbar-reserve: calc(
+      var(--navbar-height, 92px) +
+        var(--navbar-bottom-offset, calc(env(safe-area-inset-bottom, 0px) + 8px))
+    );
+    padding-bottom: calc(var(--evolucion-handoff-navbar-reserve, 0px) + env(safe-area-inset-bottom, 0px) + 10px);
+  }
+
+  .evolucion-handoff-shell.is-keyboard-open {
+    padding-bottom: 4px;
   }
 }

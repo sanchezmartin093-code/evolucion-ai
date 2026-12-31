@@ -160,7 +160,19 @@ try {
       resultsColumns: el?.querySelectorAll(".evolucion-col").length ?? 0,
       navButtons: el?.querySelectorAll(".evolucion-nav-btn").length ?? 0,
     };
-    return probe;
+    await app.commands.executeCommandById(id + ":open-handoff");
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 1500));
+    const handoffLeaves = app.workspace.getLeavesOfType("evolucion-ai-entrega");
+    const handoffEl = handoffLeaves[0]?.view?.contentEl ?? null;
+    const handoffScroll = handoffEl?.querySelector(".evolucion-handoff-scroll");
+    const handoffProbe = {
+      leaves: handoffLeaves.length,
+      rows: handoffEl?.querySelectorAll(".evolucion-handoff-row").length ?? 0,
+      cells: handoffEl?.querySelectorAll(".evolucion-handoff-cell").length ?? 0,
+      controls: Boolean(handoffEl?.querySelector(".evolucion-handoff-btn")),
+      scrollHeight: handoffScroll ? Math.round(handoffScroll.getBoundingClientRect().height) : 0,
+    };
+    return { ...probe, handoff: handoffProbe };
   }, manifest.id);
 
   console.log(JSON.stringify(result, null, 2));
@@ -178,6 +190,11 @@ try {
     [result.staleBanner, "stale banner present"],
     [result.resultsColumns === 3, "three result columns rendered"],
     [result.navButtons === 7, "seven nav tabs rendered"],
+    [result.handoff.leaves >= 1, "handoff view opened"],
+    [result.handoff.rows >= 1, "handoff table row rendered"],
+    [result.handoff.cells >= 4, "handoff editable cells rendered"],
+    [result.handoff.controls, "handoff controls rendered"],
+    [result.handoff.scrollHeight > 80, "handoff table scroll area has height"],
   ];
   const failed = checks.filter(([ok]) => !ok);
   if (failed.length) throw new Error("Smoke checks failed: " + failed.map(([, label]) => label).join(", "));
