@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0 — 2026-12-31
+
+### Changed
+- **Handoff DOM extracted**: added `src/handoffDom.ts` with `buildHandoffDom` (header/titles/actions, ⋯ menu with Regenerar/Copiar/WhatsApp/Nota, font select with initial size validation, status, sticky ▾ restore button, table/colgroup/thead with resizer handles/tbody) plus `FONT_SIZES` / `FONT_SIZE_DEFAULT` / `HandoffDomRefs`. `HandoffView.build()` now only assigns refs, loads saved column widths, applies the initial font size and registers listeners; scroll listeners use `this.scrollEl`. Removed unused `setIcon`/`whatsappIconSvg`/`FONT_SIZES` imports from the view.
+- `handoffView.ts` is ~806 lines (from ~1.111 in 1.13; ~971 in 1.19); `view.ts` ~2.166; `handoffDom.ts` 249. Docs updated (README source layout, DEVELOPMENT); versions bumped to 1.20.0.
+
 ## 1.19.0 — 2026-12-31
 
 ### Changed

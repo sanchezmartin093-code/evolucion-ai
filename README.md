@@ -108,6 +108,7 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
   - `src/viewSections.ts` — DOM builders for the feedback/status block, the **EVOLUCIONES PREVIAS** heading/patient/boxed input section, and the output area (empty state, result columns, review checklist, plain-text block) — `buildFeedbackSection`, `buildPrevInputSection`, `buildOutputSection`.
   - `src/handoffTable.ts` — handoff table helpers (columns, content/outdated checks, fallback row, done-pendientes sync); used by the handoff view.
   - `src/handoffLayout.ts` — handoff fullscreen/rotate state machine (browser fullscreen fallback, orientation lock, auto-unrotate on landscape, restore on fullscreen exit), extracted from the handoff view.
+  - `src/handoffDom.ts` — handoff DOM builder (`buildHandoffDom`: header, actions, ⋯ menu, font select, status, sticky restore button, table/thead/colgroup/tbody shell) and button/font helpers.
   - `src/viewModals.ts` — confirm/image/bed-name/export modals and the remote-host consent modal.
   - `src/draft.ts` — IndexedDB bed drafts, now including per-bed `recorrida` notes and `pendientes` tags (checked/unchecked).
   - `src/mockupShared.ts` — pure helpers shared with the mockup; `npm run build` compiles them to `mockup/shared.js` (so the demo/E2E uses the same recorrida/pendientes/Planes logic as the plugin instead of a copy).
