@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.6 — 2026-12-31
+
+### Changed
+- **More Obsidian review cleanup**: removed remaining CSS warnings (`display: contents` replaced with flex, removed `clip-path` and `:has` by toggling a `.has-content` class via MutationObserver), use `createSpan` in the limits panel. Remaining review items are non-blocking (declarative settings API, `setWarning` deprecation, two behavior recommendations).
+
 ## 1.25.5 — 2026-12-31
 
 ### Fixed
