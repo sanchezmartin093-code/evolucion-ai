@@ -1,7 +1,7 @@
 {
   "name": "evolucion-ai",
-  "version": "1.25.8",
-  "description": "Obsidian plugin: turns pasted clinical progress notes and lab photos into three copy-ready columns.",
+  "version": "1.25.9",
+  "description": "Obsidian community plugin: clinical documentation AI for medical notes and lab photos, diagnosis/evolution/plan columns, ward handoff (.docx), review, templates and local Ollama/MedGemma.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
@@ -14,8 +14,26 @@
   },
   "keywords": [
     "obsidian",
+    "obsidian-plugin",
+    "clinical",
+    "clinical-notes",
+    "clinical-documentation",
     "medical",
-    "clinical"
+    "medical-ai",
+    "medical-notes",
+    "diagnosis",
+    "evolution",
+    "plan",
+    "ward-handoff",
+    "handoff",
+    "soap",
+    "templates",
+    "ollama",
+    "medgemma",
+    "gemini",
+    "openai",
+    "openrouter",
+    "spanish"
   ],
   "author": "Martin Sanchez",
   "license": "MIT",

@@ -7,7 +7,7 @@
 ![License MIT](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)
 ![Latest release](https://img.shields.io/github/v/release/sanchezmartin093-code/evolucion-ai?style=flat-square)
 
-**Turn pasted clinical progress notes and lab photos into copy-ready Diagnosis, Evolution, and Plan columns, then build a ward-handoff table you can export to Word.**
+**Evolucion AI** is a free, open-source Obsidian community plugin that turns pasted clinical progress notes and lab photos into copy-ready **Diagnosis**, **Evolution** and **Plan** columns, then builds a ward-handoff table you can export to Word.
 
 ![Evolucion AI workflow: paste a clinical note and lab photo, process, review the three columns and copy](https://raw.githubusercontent.com/sanchezmartin093-code/evolucion-ai/main/docs/assets/01-hero-workflow.gif)
 
@@ -128,6 +128,29 @@ Requires **Obsidian 1.11.4 or newer** (desktop and mobile) because API keys are 
 - **Clipboard:** reading happens only through the command **Procesar texto del portapapeles**; writing happens when you tap **Copiar** / **Copiar todo**. **WhatsApp** and **Email** open `wa.me` / `mailto:` links.
 - **Sensitive data:** do not send identifiable patient data to third-party AI services unless your institution allows it. Use local Ollama or an approved endpoint for sensitive data; never include patient data or API keys in bug reports.
 - Full details: [PRIVACY.md](https://github.com/sanchezmartin093-code/evolucion-ai/blob/main/PRIVACY.md) · [SECURITY.md](https://github.com/sanchezmartin093-code/evolucion-ai/blob/main/SECURITY.md) · [Data and privacy guide](https://github.com/sanchezmartin093-code/evolucion-ai/blob/main/docs/DATA-AND-PRIVACY.md).
+
+## FAQ
+
+**What is Evolucion AI?**
+Evolucion AI is an open-source clinical documentation plugin for Obsidian. It consolidates pasted medical progress notes and lab photos into three structured columns — Diagnosis, Evolution and Plan — and builds a ward-handoff table you can export to Word `.docx` or Markdown.
+
+**Who is it for?**
+Physicians, residents, hospitalists and clinical teams who document ward rounds in Obsidian. It is especially useful for Spanish-speaking clinical workflows: built-in templates produce uppercase Spanish clinical notes, and the interface can be switched between Spanish and English.
+
+**Can I use it offline or with a local AI model?**
+Yes. Choose **Ollama local** (for example MedGemma) for a local or LAN-only workflow with no API key. Cloud providers are optional: Google Gemini, OpenAI, OpenRouter or any OpenAI-compatible HTTPS endpoint.
+
+**Does it work in Spanish?**
+Yes. The interface supports Spanish, English or automatic language, and the built-in clinical templates generate Spanish medical notes such as **Clínica Médica — Formato Martín**, Clínica Clásica, UTI, Cirugía and Guardia SOAP.
+
+**Does it replace clinical judgment or a medical record?**
+No. The output is a draft and the plugin is not a medical device. Always review the source and verify numbers, dates, drugs and doses before copying it into the medical record; the inline review mode and deterministic guardians help with that check.
+
+**How is patient data handled?**
+There is no telemetry or plugin-owned server. Notes and exports stay in your vault, pending drafts in IndexedDB, and API keys in Obsidian SecretStorage. When you use a cloud provider, text and images are sent to the provider you configured; local/LAN endpoints stay on your device or network.
+
+**Which providers and models are supported?**
+Google Gemini, OpenAI, OpenRouter, local Ollama (such as MedGemma) and custom OpenAI-compatible endpoints. You can keep a separate URL, model and API key per provider.
 
 ## Guides
 

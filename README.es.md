@@ -7,7 +7,7 @@
 ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-22c55e?style=flat-square)
 ![Última versión](https://img.shields.io/github/v/release/sanchezmartin093-code/evolucion-ai?style=flat-square)
 
-**Convertí notas clínicas y fotos de laboratorio en columnas listas para copiar — Diagnóstico, Evolución y Plan — y armá una tabla de entrega de guardia exportable a Word.**
+**Evolucion AI** es un plugin comunitario, gratuito y open source para Obsidian que convierte notas clínicas pegadas y fotos de laboratorio en columnas listas para copiar — **Diagnóstico**, **Evolución** y **Plan** — y arma una tabla de entrega de guardia exportable a Word.
 
 ![Flujo de Evolucion AI: pegar una nota clínica y una foto de laboratorio, procesar, revisar las tres columnas y copiar](https://raw.githubusercontent.com/sanchezmartin093-code/evolucion-ai/main/docs/assets/01-hero-workflow.gif)
 
@@ -128,6 +128,29 @@ Requiere **Obsidian 1.11.4 o superior** (escritorio y móvil) porque las API key
 - **Portapapeles:** la lectura ocurre solo con el comando **Procesar texto del portapapeles**; la escritura al tocar **Copiar** / **Copiar todo**. **WhatsApp** y **Email** abren enlaces `wa.me` / `mailto:`.
 - **Datos sensibles:** no envíes datos identificables de pacientes a servicios de IA de terceros salvo que tu institución lo permita. Para datos sensibles usá Ollama local o un endpoint aprobado; nunca incluyas datos de pacientes ni API keys en reportes de bugs.
 - Detalle completo: [PRIVACY.md](https://github.com/sanchezmartin093-code/evolucion-ai/blob/main/PRIVACY.md) · [SECURITY.md](https://github.com/sanchezmartin093-code/evolucion-ai/blob/main/SECURITY.md) · [Guía de datos y privacidad](https://github.com/sanchezmartin093-code/evolucion-ai/blob/main/docs/DATA-AND-PRIVACY.md).
+
+## Preguntas frecuentes
+
+**¿Qué es Evolucion AI?**
+Evolucion AI es un plugin open source de documentación clínica para Obsidian. Consolida notas médicas pegadas y fotos de laboratorio en tres columnas estructuradas — Diagnóstico, Evolución y Plan — y arma una tabla de entrega de guardia exportable a Word `.docx` o Markdown.
+
+**¿Para quién es?**
+Médicos, residentes, hospitalistas y equipos clínicos que documentan la recorrida en Obsidian. Es especialmente útil para flujos en español: las plantillas incluidas generan notas clínicas en mayúsculas y la interfaz se puede cambiar entre español e inglés.
+
+**¿Se puede usar offline o con un modelo de IA local?**
+Sí. Elegí **Ollama local** (por ejemplo MedGemma) para trabajar solo en tu equipo o en tu red, sin API key. Los proveedores en la nube son opcionales: Google Gemini, OpenAI, OpenRouter o cualquier endpoint HTTPS compatible con OpenAI.
+
+**¿Funciona en español?**
+Sí. La interfaz admite español, inglés o idioma automático, y las plantillas incluidas generan notas médicas en español como **Clínica Médica — Formato Martín**, Clínica Clásica, UTI, Cirugía y Guardia SOAP.
+
+**¿Reemplaza el juicio clínico o la historia clínica?**
+No. El resultado es un borrador y el plugin no es un dispositivo médico. Revisá siempre la fuente y verificá números, fechas, fármacos y dosis antes de copiar a la historia clínica; el modo revisión inline y los guardianes deterministas ayudan en esa verificación.
+
+**¿Cómo se manejan los datos de pacientes?**
+No hay telemetría ni servidor propio del plugin. Las notas y exportaciones quedan en tu vault, los borradores pendientes en IndexedDB y las API keys en SecretStorage de Obsidian. Si usás un proveedor en la nube, el texto y las imágenes se envían al proveedor configurado; los endpoints locales/LAN quedan en tu dispositivo o red.
+
+**¿Qué proveedores y modelos son compatibles?**
+Google Gemini, OpenAI, OpenRouter, Ollama local (como MedGemma) y endpoints personalizados compatibles con OpenAI. Cada proveedor guarda su propia URL, modelo y API key.
 
 ## Guías
 
