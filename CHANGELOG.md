@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0 — 2026-12-31
+
+### Changed
+- **Smaller views / clearer modules**: extracted the Recorrida + Pendientes panes and pure helpers into `src/extrasPanel.ts` (`ExtrasPanel`, `isExtrasStale`, pending mutations) and handoff table helpers into `src/handoffTable.ts` (`HANDOFF_COLUMNS`, `handoffRowData`, `handoffIsOutdated`, `syncHandoffPendingInBed`, `handoffPendingBlockFor`); `view.ts` and `handoffView.ts` now delegate to them (view.ts ~2.750 → ~2.540 lines, handoffView.ts ~1.110 → ~1.070 lines). Behavior unchanged.
+- **Plugin lifecycle smoke test**: added `tests/pluginLifecycle.test.ts` and expanded `tests/stubs/obsidian.ts` (Plugin/ItemView/Modal/Menu/WorkspaceLeaf/setIcon/getLanguage, registration recording, data persistence, SecretStorage). It boots `EvolucionPlugin.onload()` and asserts views/commands/ribbon icons/settings tab registration, settings defaults, legacy API-key migration to SecretStorage without keys in `data.json`, local/remembered remote-consent paths and `onunload`. Added `docs/OBSIDIAN-SMOKE.md` manual checklist for the real app (CI has no Obsidian binary).
+- Unit tests for `extrasPanel`/`handoffTable` pure helpers; docs updated (README, DEVELOPMENT, OBSIDIAN-SMOKE); versions bumped to 1.14.0.
+
 ## 1.13.0 — 2026-12-31
 
 ### Added

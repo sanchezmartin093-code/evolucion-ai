@@ -3,17 +3,22 @@ import type EvolucionPlugin from "./main";
 import type { BedRecord } from "./draft";
 import { listBeds, saveBed } from "./draft";
 import {
-  buildDonePendingHandoffBlock,
   buildHandoffMarkdown,
   buildHandoffPlainText,
   buildHandoffDocx,
-  fallbackHandoff,
   handoffSignature,
-  joinHandoffPlanes,
-  syncHandoffPendingBlock,
   type HandoffData,
   type HandoffRowText,
 } from "./handoff";
+import {
+  HANDOFF_COLUMNS as COLUMNS,
+  handoffHasContent as hasContent,
+  handoffIsOutdated as isOutdated,
+  handoffPendingBlockFor,
+  handoffRowData as rowData,
+  syncHandoffPendingInBed,
+  type HandoffCellKey,
+} from "./handoffTable";
 import { formatDayLabel, stripAccents, whatsAppDashes } from "./core";
 import { saveHandoffNote, saveHandoffWord } from "./notes";
 import { ScrollCollapseController, isEditableElement } from "./interaction";
@@ -28,48 +33,12 @@ import { tr, tf } from "./i18n";
 
 export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 
-type HandoffCellKey = "afiliacion" | "diagnosticos" | "tratamiento" | "planes";
-
 const FONT_SIZES = [7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24];
 const FONT_SIZE_DEFAULT = 12;
-
-const COLUMNS: Array<{ key: HandoffCellKey; label: string; title: string }> = [
-  { key: "afiliacion", label: "Datos de afiliación", title: "Datos de afiliación" },
-  { key: "diagnosticos", label: "Diagnósticos", title: "Diagnósticos" },
-  { key: "tratamiento", label: "Tratamiento", title: "Tratamiento" },
-  { key: "planes", label: "Planes", title: "Planes" },
-];
 
 interface RowRefs {
   rowEl: HTMLElement;
   cells: Record<HandoffCellKey, HTMLTextAreaElement>;
-}
-
-function hasContent(bed: BedRecord): boolean {
-  return Boolean(
-    bed.input.trim() ||
-      bed.columns.diagnostico.trim() ||
-      bed.columns.evolucion.trim() ||
-      bed.columns.plan.trim(),
-  );
-}
-
-function isOutdated(bed: BedRecord): boolean {
-  return Boolean(
-    bed.handoff?.sourceSig && bed.handoff.sourceSig !== handoffSignature(bed),
-  );
-}
-
-function rowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | "sourceSig"> {
-  if (bed.handoff) return bed.handoff;
-  const base = fallbackHandoff({
-    box: bed.name,
-    patient: bed.patient,
-    columns: bed.columns,
-  });
-  const block =
-    bed.includePendientes === false ? "" : buildDonePendingHandoffBlock(bed.pendientes);
-  return { ...base, planes: joinHandoffPlanes(base.planes, block) };
 }
 
 function resizeArea(area: HTMLTextAreaElement): void {
@@ -685,17 +654,7 @@ export class HandoffView extends ItemView {
     this.beds = await listBeds();
     // Mantiene los pendientes hechos sincronizados en la columna Planes de la entrega.
     for (const bed of this.beds) {
-      if (!bed.handoff) continue;
-      const block =
-        bed.includePendientes === false ? "" : buildDonePendingHandoffBlock(bed.pendientes);
-      const synced = syncHandoffPendingBlock(
-        bed.handoff.planes,
-        bed.handoff.pendingBlock ?? "",
-        block,
-      );
-      if (!synced.changed) continue;
-      bed.handoff = { ...bed.handoff, planes: synced.planes, pendingBlock: synced.block };
-      await saveBed(bed);
+      if (syncHandoffPendingInBed(bed)) await saveBed(bed);
     }
     this.setCollapsed(false);
     this.renderRows();
@@ -843,8 +802,7 @@ export class HandoffView extends ItemView {
     const refs = this.rows.get(bed.id);
     if (!refs) return;
     const previous = bed.handoff;
-    const currentBlock =
-      bed.includePendientes === false ? "" : buildDonePendingHandoffBlock(bed.pendientes);
+    const currentBlock = handoffPendingBlockFor(bed);
     const pendingBlock =
       previous?.pendingBlock ??
       (currentBlock && refs.cells.planes.value.endsWith(currentBlock) ? currentBlock : "");

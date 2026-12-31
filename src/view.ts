@@ -50,7 +50,6 @@ import {
   saveDraftImage,
   type BedRecord,
   type DraftImage,
-  type PendingItem,
 } from "./draft";
 import { groundingViolations, guardianWarnings, type GuardianViolation } from "./guardians";
 import {
@@ -66,6 +65,7 @@ import {
   ImagePreviewModal,
 } from "./viewModals";
 import { tr, tf } from "./i18n";
+import { ExtrasPanel, isExtrasStale } from "./extrasPanel";
 
 export const VIEW_TYPE_EVOLUCION = "evolucion-ai-view";
 
@@ -142,13 +142,7 @@ export class EvolucionView extends ItemView {
   private reviewBodyEl!: HTMLElement;
   private reviewOpen = false;
   private plainEditTimer: number | null = null;
-  private recorridaEl!: HTMLTextAreaElement;
-  private pendingListEl!: HTMLElement;
-  private pendingInputEl!: HTMLInputElement;
-  private pendingEmptyEl!: HTMLElement;
-  private pendingCountEl!: HTMLElement;
-  private recorridaToggleBtn!: HTMLButtonElement;
-  private pendientesToggleBtn!: HTMLButtonElement;
+  private extrasPanel!: ExtrasPanel;
   private skipPlainSync = false;
   private barHandoffBtn!: HTMLButtonElement;
   private barAttachBtn!: HTMLButtonElement;
@@ -478,7 +472,17 @@ export class EvolucionView extends ItemView {
       },
     });
 
-    this.buildExtras(shell);
+    this.extrasPanel = new ExtrasPanel(
+      {
+        activeBed: () => this.activeBed(),
+        extrasChanged: () => {
+          this.updateActiveChipLabel();
+          this.updateStaleBanner();
+          this.scheduleDraftSave();
+        },
+      },
+      shell,
+    );
     this.buildMobileBar(shell);
 
     this.registerDomEvent(this.patientEl, "input", () => {
@@ -489,43 +493,6 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.inputEl, "input", () => {
       this.updateActiveChipLabel();
       this.updateTokenChip();
-      this.scheduleDraftSave();
-    });
-    this.registerDomEvent(this.recorridaEl, "input", () => {
-      const bed = this.activeBed();
-      if (bed) bed.recorrida = this.recorridaEl.value;
-      this.updateActiveChipLabel();
-      this.updateStaleBanner();
-      this.scheduleDraftSave();
-    });
-    this.registerDomEvent(this.pendingListEl, "click", (event) => {
-      const target = event.target as HTMLElement | null;
-      const tag = target?.closest<HTMLElement>(".evolucion-pending-tag");
-      const id = tag?.dataset.pendingId;
-      if (!id) return;
-      if (target?.closest(".evolucion-pending-check")) this.togglePending(id);
-      else if (target?.closest(".evolucion-pending-remove")) this.removePending(id);
-    });
-    this.registerDomEvent(this.pendingInputEl.closest("form")!, "submit", (event) => {
-      event.preventDefault();
-      this.addPending();
-    });
-    this.registerDomEvent(this.recorridaToggleBtn, "click", () => {
-      const bed = this.activeBed();
-      if (!bed) return;
-      bed.includeRecorrida = bed.includeRecorrida === false;
-      this.updateExtrasToggles();
-      this.updateActiveChipLabel();
-      this.updateStaleBanner();
-      this.scheduleDraftSave();
-    });
-    this.registerDomEvent(this.pendientesToggleBtn, "click", () => {
-      const bed = this.activeBed();
-      if (!bed) return;
-      bed.includePendientes = bed.includePendientes === false;
-      this.updateExtrasToggles();
-      this.updateActiveChipLabel();
-      this.updateStaleBanner();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
@@ -1358,7 +1325,6 @@ export class EvolucionView extends ItemView {
     if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
     this.inputEl.value = bed.input;
     this.patientEl.value = bed.patient;
-    this.recorridaEl.value = bed.recorrida;
     for (const key of COLUMN_KEYS) {
       const box = this.boxes.get(key);
       if (!box) continue;
@@ -1383,8 +1349,7 @@ export class EvolucionView extends ItemView {
     this.updateActiveChipLabel();
     this.updateTokenChip();
     this.updateChecklist();
-    this.renderPending();
-    this.updateExtrasToggles();
+    this.extrasPanel.loadBed(bed);
     this.updateStaleBanner();
     this.scheduleAutosize();
   }
@@ -1393,7 +1358,6 @@ export class EvolucionView extends ItemView {
     bed.input = this.inputEl?.value ?? "";
     bed.patient = this.patientEl?.value ?? "";
     bed.columns = this.currentColumns();
-    if (this.recorridaEl) bed.recorrida = this.recorridaEl.value;
     if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
     bed.updatedAt = Date.now();
   }
@@ -1517,7 +1481,6 @@ export class EvolucionView extends ItemView {
     }
     this.inputEl.value = "";
     this.patientEl.value = "";
-    this.recorridaEl.value = "";
     bed.recorrida = "";
     bed.pendientes = [];
     bed.includeRecorrida = true;
@@ -1546,8 +1509,7 @@ export class EvolucionView extends ItemView {
     this.updateTokenChip();
     this.updateChecklist();
     this.updateEmptyState();
-    this.renderPending();
-    this.updateExtrasToggles();
+    this.extrasPanel.loadBed(bed);
     this.updateStaleBanner();
     new Notice(tf("Cama limpia: {name}.", { name: bed.name }), 3500);
   }
@@ -1626,70 +1588,6 @@ export class EvolucionView extends ItemView {
     new ExportAllModal(this.app, text).open();
   }
 
-  private buildExtras(parent: HTMLElement): void {
-    const wrap = parent.createDiv({ cls: "evolucion-extra" });
-    const rec = wrap.createEl("section", {
-      cls: "evolucion-pane evolucion-recorrida-pane",
-      attr: { "aria-label": tr("Recorrida") },
-    });
-    const recHead = rec.createDiv({ cls: "evolucion-pane-head" });
-    const recTop = recHead.createDiv({ cls: "evolucion-pane-top" });
-    recTop.createDiv({ cls: "evolucion-pane-title", text: tr("RECORRIDA") });
-    this.recorridaToggleBtn = recTop.createEl("button", {
-      cls: "evolucion-pane-toggle",
-      attr: { type: "button" },
-    });
-    recHead.createDiv({
-      cls: "evolucion-pane-hint",
-      text: tr("Decisiones de la recorrida médica para esta cama."),
-    });
-    this.recorridaEl = rec.createEl("textarea", {
-      cls: "evolucion-recorrida",
-      attr: {
-        placeholder: tr("Anotá lo que se decide en la recorrida: nuevos medicamentos, interconsultas, estudios solicitados…"),
-        "aria-label": tr("Recorrida médica"),
-        spellcheck: "false",
-      },
-    });
-
-    const pend = wrap.createEl("section", {
-      cls: "evolucion-pane evolucion-pendientes-pane",
-      attr: { "aria-label": tr("Pendientes") },
-    });
-    const pendHead = pend.createDiv({ cls: "evolucion-pane-head" });
-    const pendTop = pendHead.createDiv({ cls: "evolucion-pane-top" });
-    pendTop.createDiv({ cls: "evolucion-pane-title", text: tr("Pendientes") });
-    this.pendientesToggleBtn = pendTop.createEl("button", {
-      cls: "evolucion-pane-toggle",
-      attr: { type: "button" },
-    });
-    pendHead.createDiv({
-      cls: "evolucion-pane-hint",
-      text: tr("Agregá pendientes y marcá cada uno cuando esté hecho."),
-    });
-    const form = pend.createEl("form", { cls: "evolucion-pending-form" });
-    this.pendingInputEl = form.createEl("input", {
-      cls: "evolucion-pending-input",
-      attr: {
-        type: "text",
-        placeholder: tr("Nuevo pendiente: ej. solicitar ecografía…"),
-        "aria-label": tr("Nuevo pendiente"),
-        spellcheck: "false",
-      },
-    });
-    form.createEl("button", {
-      cls: "evolucion-pending-add",
-      text: tr("Agregar"),
-      attr: { type: "submit" },
-    });
-    this.pendingListEl = pend.createEl("ul", {
-      cls: "evolucion-pending-list",
-      attr: { "aria-live": "polite" },
-    });
-    this.pendingEmptyEl = pend.createDiv({ cls: "evolucion-pending-empty", text: tr("Sin pendientes.") });
-    this.pendingCountEl = pend.createDiv({ cls: "evolucion-pending-count" });
-  }
-
   private async pasteInputFromClipboard(): Promise<void> {
     let text = "";
     try {
@@ -1736,120 +1634,13 @@ export class EvolucionView extends ItemView {
     this.flashCopied(button, tr("Copiar"));
   }
 
-  private addPending(): void {
-    const text = this.pendingInputEl.value.trim();
-    if (!text) {
-      new Notice(tr("Escribí un pendiente para agregarlo."));
-      return;
-    }
-    const bed = this.activeBed();
-    if (!bed) return;
-    if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
-    const item: PendingItem = {
-      id: `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      text,
-      done: false,
-    };
-    bed.pendientes.push(item);
-    this.pendingInputEl.value = "";
-    this.renderPending();
-    this.updateActiveChipLabel();
-    this.updateStaleBanner();
-    this.scheduleDraftSave();
-  }
-
-  private togglePending(id: string): void {
-    const bed = this.activeBed();
-    const item = bed?.pendientes?.find((entry) => entry.id === id);
-    if (!item) return;
-    item.done = !item.done;
-    this.renderPending();
-    this.updateActiveChipLabel();
-    this.updateStaleBanner();
-    this.scheduleDraftSave();
-  }
-
-  private removePending(id: string): void {
-    const bed = this.activeBed();
-    if (!bed || !Array.isArray(bed.pendientes)) return;
-    bed.pendientes = bed.pendientes.filter((entry) => entry.id !== id);
-    this.renderPending();
-    this.updateActiveChipLabel();
-    this.updateStaleBanner();
-    this.scheduleDraftSave();
-  }
-
-  private renderPending(): void {
-    if (!this.pendingListEl || !this.pendingEmptyEl || !this.pendingCountEl) return;
-    const bed = this.activeBed();
-    const items = bed?.pendientes ?? [];
-    this.pendingListEl.empty();
-    for (const item of items) {
-      const tag = this.pendingListEl.createEl("li", {
-        cls: `evolucion-pending-tag${item.done ? " is-done" : ""}`,
-        attr: { "data-pending-id": item.id },
-      });
-      tag.createEl("button", {
-        cls: "evolucion-pending-check",
-        attr: {
-          type: "button",
-          role: "checkbox",
-          "aria-checked": item.done ? "true" : "false",
-          "aria-label": item.done
-            ? tf("Marcar como no hecho: {text}", { text: item.text })
-            : tf("Marcar como hecho: {text}", { text: item.text }),
-        },
-      });
-      tag.createSpan({ cls: "evolucion-pending-text", text: item.text });
-      tag.createEl("button", {
-        cls: "evolucion-pending-remove",
-        text: "×",
-        attr: {
-          type: "button",
-          "aria-label": tf("Quitar pendiente: {text}", { text: item.text }),
-        },
-      });
-    }
-    this.pendingEmptyEl.classList.toggle("evolucion-hidden", items.length > 0);
-    const done = items.filter((item) => item.done).length;
-    this.pendingCountEl.setText(
-      items.length ? tf("{done} de {total} hechos", { done, total: items.length }) : "",
-    );
-  }
-
-  private updateExtrasToggles(): void {
-    const bed = this.activeBed();
-    if (!bed) return;
-    const recOn = bed.includeRecorrida !== false;
-    const pendOn = bed.includePendientes !== false;
-    if (this.recorridaToggleBtn) {
-      this.recorridaToggleBtn.setText(recOn ? tr("Incluir en EVO ✓") : tr("Oculto en EVO"));
-      this.recorridaToggleBtn.setAttribute("aria-pressed", recOn ? "true" : "false");
-      this.recorridaToggleBtn.setAttribute(
-        "title",
-        tr("Incluir u ocultar la recorrida en la evolución"),
-      );
-    }
-    if (this.pendientesToggleBtn) {
-      this.pendientesToggleBtn.setText(pendOn ? tr("Incluir en EVO ✓") : tr("Oculto en EVO"));
-      this.pendientesToggleBtn.setAttribute("aria-pressed", pendOn ? "true" : "false");
-      this.pendientesToggleBtn.setAttribute(
-        "title",
-        tr("Incluir u ocultar los pendientes hechos en la evolución y en la entrega"),
-      );
-    }
-  }
-
   /** Shows a local-only notice when the processed columns no longer match the included extras. */
   private updateStaleBanner(): void {
     if (!this.staleBannerEl) return;
     const bed = this.activeBed();
     const columns = this.currentColumns();
     const hasColumns = COLUMN_KEYS.some((key) => (columns[key] ?? "").trim().length > 0);
-    const stale =
-      Boolean(bed) &&
-      hasColumns &&
-      (bed?.processedExtras ?? "") !== buildEvoExtrasBlock(bed ?? undefined);
+    const stale = isExtrasStale(bed, hasColumns);
     this.staleBannerEl.classList.toggle("evolucion-hidden", !stale);
     this.staleBannerEl.setAttribute("aria-hidden", stale ? "false" : "true");
   }
