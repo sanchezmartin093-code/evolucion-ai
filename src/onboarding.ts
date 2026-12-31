@@ -8,11 +8,24 @@ import { providerIdFor } from "./core";
 /** Guided 3-step onboarding: provider/connection → example → first note. */
 export class OnboardingModal extends Modal {
   private plugin: EvolucionPlugin;
-  private state = { connect: false, example: false, panel: false };
 
   constructor(app: App, plugin: EvolucionPlugin) {
     super(app);
     this.plugin = plugin;
+  }
+
+  private get state(): { connect: boolean; example: boolean; panel: boolean } {
+    const saved = this.plugin.settings.onboardingProgress;
+    return {
+      connect: Boolean(saved?.connect),
+      example: Boolean(saved?.example),
+      panel: Boolean(saved?.panel),
+    };
+  }
+
+  private mark(key: "connect" | "example" | "panel"): void {
+    this.plugin.settings.onboardingProgress = { ...this.state, [key]: true };
+    void this.plugin.saveSettings();
   }
 
   onOpen(): void {
@@ -26,10 +39,9 @@ export class OnboardingModal extends Modal {
   private render(): void {
     const { contentEl } = this;
     contentEl.empty();
+    contentEl.addClass("evolucion-onboarding");
     contentEl.createEl("h2", { text: tr("Primeros pasos") });
-    const done = ["connect", "example", "panel"].filter(
-      (key) => this.state[key as keyof typeof this.state],
-    ).length;
+    const done = ["connect", "example", "panel"].filter((key) => this.state[key as "connect"]).length;
     contentEl.createDiv({
       cls: "evolucion-onboarding-progress",
       text: tf("{done} de 3 pasos completados", { done }),
@@ -52,7 +64,7 @@ export class OnboardingModal extends Modal {
           apiKey: providerKeyFor(settings, provider),
           model: settings.model,
         });
-        this.state.connect = true;
+        this.mark("connect");
         new Notice(tr("Conexión OK."), 4000);
         this.render();
       },
@@ -69,7 +81,7 @@ export class OnboardingModal extends Modal {
       async () => {
         const view = await this.plugin.activateView();
         await view?.loadExample();
-        this.state.example = true;
+        this.mark("example");
         this.render();
       },
     );
@@ -84,7 +96,7 @@ export class OnboardingModal extends Modal {
       "Panel abierto.",
       async () => {
         await this.plugin.activateView();
-        this.state.panel = true;
+        this.mark("panel");
         this.render();
         this.close();
       },

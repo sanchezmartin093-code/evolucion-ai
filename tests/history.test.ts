@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Columns } from "../src/core";
 import { columnsEqual, diffColumns, diffLines, pushHistory } from "../src/history";
 import { estimateCostUsd, formatUsd, priceForModel } from "../src/pricing";
+import { parseBackupJson } from "../src/draft";
 
 const cols = (dx: string, evo: string, plan: string): Columns => ({
   diagnostico: dx,
@@ -56,5 +57,33 @@ describe("pricing", () => {
     expect(formatUsd(0)).toBe("US$ 0.00");
     expect(formatUsd(0.00123)).toBe("US$ 0.0012");
     expect(formatUsd(2.5)).toBe("US$ 2.50");
+  });
+});
+
+describe("history backup", () => {
+  it("preserves column history through JSON backup import", () => {
+    const history = pushHistory(undefined, cols("- DX", "- EVO", "- PLAN"), "ia", 20, 100);
+    const payload = {
+      app: "evolucion-ai",
+      version: 1,
+      exportedAt: "2026-01-01T00:00:00.000Z",
+      beds: [
+        {
+          id: "bed-1",
+          name: "C1",
+          order: 1,
+          input: "nota",
+          patient: "PÉREZ",
+          columns: cols("- DX", "- EVO", "- PLAN"),
+          updatedAt: 123,
+          history,
+        },
+      ],
+      images: [],
+    };
+    const parsed = parseBackupJson(JSON.stringify(payload));
+    expect(parsed.beds[0].history).toHaveLength(1);
+    expect(parsed.beds[0].history?.[0].origin).toBe("ia");
+    expect(parsed.beds[0].history?.[0].columns.evolucion).toBe("- EVO");
   });
 });

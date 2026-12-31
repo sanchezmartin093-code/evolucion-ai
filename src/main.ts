@@ -15,6 +15,7 @@ import { EvolucionView, VIEW_TYPE_EVOLUCION } from "./view";
 import { HandoffView, VIEW_TYPE_ENTREGA } from "./handoffView";
 import { chatWithMeta, remoteConsentHost, type ChatConfig, type ChatMeta } from "./ai";
 import { RemoteConsentModal } from "./viewModals";
+import { OnboardingModal } from "./onboarding";
 import { builtinTemplates, findTemplate, type ClinicalTemplate } from "./templates";
 import { listAllTemplates } from "./templateStore";
 import { saveEvolucionNote, updateEvolucionNote } from "./notes";
@@ -100,6 +101,13 @@ export default class EvolucionPlugin extends Plugin {
     });
 
     this.addSettingTab(new EvolucionSettingTab(this.app, this));
+
+    this.app.workspace.onLayoutReady?.(() => {
+      if (this.settings.onboardingSeen) return;
+      this.settings.onboardingSeen = true;
+      void this.saveSettings();
+      new OnboardingModal(this.app, this).open();
+    });
   }
 
   onunload(): void {

@@ -164,6 +164,10 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/panel.html");
     await expect(page).toHaveTitle(/Evolución AI/);
+    if (await page.locator("#onboardingMock").isVisible().catch(() => false)) {
+      await page.locator("#onbClose").click();
+      await expect(page.locator("#onboardingMock")).toBeHidden();
+    }
   });
 
   test.afterEach(async ({ page }) => {
@@ -1046,13 +1050,10 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await dx.fill(`${original}\n- TROPONINA 99.9`);
     await page.locator("#reviewModeBtn").click();
     await expect(page.locator("#reviewModeBtn")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator(`${DX_COL} .evolucion-col-review`)).toBeVisible();
-    await expect(
-      page.locator(`${DX_COL} .evolucion-review-token`).filter({ hasText: "99,9" }).or(
-        page.locator(`${DX_COL} .evolucion-review-token`).filter({ hasText: "99.9" }),
-      ).first(),
-    ).toBeVisible();
+    await expect(page.locator(`${DX_COL} .evolucion-col-mirror`)).toBeVisible();
+    await expect(page.locator(`${DX_COL} .evolucion-review-hit`).filter({ hasText: /99[.,]9/ }).first()).toBeVisible();
     await expect(page.locator(`${DX_COL}`)).toHaveClass(/has-ungrounded/);
+    await expect(page.locator(`${DX_COL}`)).toHaveClass(/is-reviewing/);
   });
 
   test("Primeros pasos: guía de 3 pasos y costo estimado antes de procesar", async ({ page }) => {
@@ -1068,6 +1069,49 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#onbOpen").click();
     await expect(page.locator("#onboardingMock")).toBeHidden();
     await expect(page.locator("#onbProgress")).toContainText("3 de 3 pasos");
+  });
+
+  test("Primeros pasos se abre solo la primera vez", async ({ page }) => {
+    await page.evaluate(() => localStorage.removeItem("evolucion-onboarding-v1"));
+    await page.goto("/panel.html");
+    await expect(page.locator("#onboardingMock")).toBeVisible();
+    await page.locator("#onbClose").click();
+    await expect(page.locator("#onboardingMock")).toBeHidden();
+    await page.reload();
+    await expect(page.locator("#onboardingMock")).toBeHidden();
+  });
+
+  test("atajos de escritorio, indicador de guardado y doble clic para renombrar", async ({ page }) => {
+    await page.locator("#input").fill("16/12: nota nueva para probar atajos y guardado.");
+    await expect(page.locator("#saveChip")).toContainText("Guardado", { timeout: 3_000 });
+    await page.locator("#bedsTabs .evolucion-bed").first().dblclick();
+    await expect(page.locator("#renameMock")).toBeVisible();
+    await page.locator("#renameCancel").click();
+    await expect(page.locator("#renameMock")).toBeHidden();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Alt+r");
+    await expect(page.locator("#reviewModeBtn")).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Control+Enter");
+    await expect(page.locator("#toast")).toContainText("Evolución lista.", { timeout: 8_000 });
+  });
+
+  test("Entrega: estimación de costo visible antes de generar", async ({ page }) => {
+    await openHandoff(page);
+    await expect(page.locator("#handoffMockCost")).toContainText("US$");
+  });
+
+  test("copiar con datos sin respaldo pide confirmación y activa Modo revisión", async ({ page }) => {
+    while ((await page.locator("#thumbs .evolucion-thumb-remove").count()) > 0) {
+      await page.locator("#thumbs .evolucion-thumb-remove").first().click();
+    }
+    await showTab(page, "diagnostico");
+    const dx = page.locator(`${DX_COL} textarea`);
+    await dx.fill(`${await dx.inputValue()}\n- TROPONINA 99.9`);
+    await page.locator(`${DX_COL} .evolucion-copy`).click();
+    await expect(page.locator("#confirmMock")).toBeVisible();
+    await expect(page.locator("#confirmMock")).toContainText("Datos sin respaldo en el texto");
+    await expect(page.locator("#reviewModeBtn")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#confirmCancel").click();
   });
 
   test("Recorrida y pendientes hechos se agregan a la EVO al reprocesar y al texto completo", async ({ page }) => {
@@ -1363,6 +1407,9 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       .evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration));
     expect(duration).toBeLessThan(0.01);
     await page.keyboard.press("Tab");
+    if ((await page.evaluate(() => document.activeElement?.tagName)) === "BODY") {
+      await page.keyboard.press("Tab");
+    }
     const outline = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el) return null;

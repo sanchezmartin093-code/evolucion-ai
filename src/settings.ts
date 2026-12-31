@@ -452,6 +452,50 @@ export class EvolucionSettingTab extends PluginSettingTab {
         });
       });
 
+    const currentPrice = settings.customPrices[settings.model];
+    new Setting(containerEl)
+      .setName(tr("Precio de entrada (US$ por 1M tokens)"))
+      .setDesc(tr("Opcional: sobrescribe el precio estimado para el modelo actual."))
+      .addText((text) => {
+        text.inputEl.type = "number";
+        text.inputEl.min = "0";
+        text.inputEl.step = "0.01";
+        text.inputEl.addClass("evolucion-setting-limit");
+        text.setPlaceholder("auto").setValue(
+          currentPrice ? String(currentPrice.input) : "",
+        ).onChange(async (value) => {
+          const parsed = Number.parseFloat(value);
+          const prev = settings.customPrices[settings.model] ?? { input: 0, output: 0 };
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            settings.customPrices[settings.model] = { ...prev, input: parsed };
+          } else {
+            delete settings.customPrices[settings.model];
+          }
+          await this.plugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName(tr("Precio de salida (US$ por 1M tokens)"))
+      .setDesc(tr("Opcional: sobrescribe el precio estimado para el modelo actual."))
+      .addText((text) => {
+        text.inputEl.type = "number";
+        text.inputEl.min = "0";
+        text.inputEl.step = "0.01";
+        text.inputEl.addClass("evolucion-setting-limit");
+        text.setPlaceholder("auto").setValue(
+          currentPrice ? String(currentPrice.output) : "",
+        ).onChange(async (value) => {
+          const parsed = Number.parseFloat(value);
+          const prev = settings.customPrices[settings.model] ?? { input: 0, output: 0 };
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            settings.customPrices[settings.model] = { ...prev, output: parsed };
+          } else {
+            delete settings.customPrices[settings.model];
+          }
+          await this.plugin.saveSettings();
+        });
+      });
+
     new Setting(containerEl)
       .setName(tr("Temperatura"))
       .setDesc(tr("Qué tan creativo es el modelo. Bajo = más fiel al texto original."))

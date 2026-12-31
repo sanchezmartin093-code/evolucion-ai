@@ -286,9 +286,12 @@ ${cleanBlock}` : cleanBlock;
     if (/:11434(?:\/|$)/i.test(baseUrl) || /localhost|127\.0\.0\.1/i.test(baseUrl)) return true;
     return LOCAL_MODEL_PATTERN.test(normalizeModelId(model));
   }
-  function estimateCostUsd(model, inputTokens, outputTokens, baseUrl = "") {
+  function estimateCostUsd(model, inputTokens, outputTokens, baseUrl = "", customPrices) {
+    var _a;
     if (isLocalModel(model, baseUrl)) return 0;
-    const price = priceForModel(model);
+    const normalized = normalizeModelId(model);
+    const custom = (_a = customPrices == null ? void 0 : customPrices[model]) != null ? _a : customPrices == null ? void 0 : customPrices[normalized];
+    const price = custom != null ? custom : priceForModel(model);
     if (!price) return null;
     const input = Math.max(0, inputTokens) * (price.input / 1e6);
     const output = Math.max(0, outputTokens) * (price.output / 1e6);

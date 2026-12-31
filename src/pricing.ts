@@ -48,9 +48,12 @@ export function estimateCostUsd(
   inputTokens: number,
   outputTokens: number,
   baseUrl = "",
+  customPrices?: Record<string, ModelPrice>,
 ): number | null {
   if (isLocalModel(model, baseUrl)) return 0;
-  const price = priceForModel(model);
+  const normalized = normalizeModelId(model);
+  const custom = customPrices?.[model] ?? customPrices?.[normalized];
+  const price = custom ?? priceForModel(model);
   if (!price) return null;
   const input = Math.max(0, inputTokens) * (price.input / 1_000_000);
   const output = Math.max(0, outputTokens) * (price.output / 1_000_000);

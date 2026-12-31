@@ -5,6 +5,7 @@ import { whatsappIconSvg } from "./uiUtils";
 
 export interface FeedbackSectionRefs {
   statusEl: HTMLElement;
+  saveChipEl: HTMLElement;
   progressEl: HTMLElement;
   progressBarEl: HTMLElement;
   stopInline: HTMLButtonElement;
@@ -39,6 +40,10 @@ export function buildFeedbackSection(shell: HTMLElement): FeedbackSectionRefs {
     attr: { type: "button", title: tr("Detener la cola al terminar la cama actual") },
   });
   const savedEl = feedback.createDiv({ cls: "evolucion-saved" });
+  const saveChipEl = feedback.createDiv({
+    cls: "evolucion-save-chip",
+    attr: { "aria-live": "polite" },
+  });
   const staleBannerEl = feedback.createDiv({
     cls: "evolucion-stale evolucion-hidden",
     attr: { role: "status", "aria-live": "polite", "aria-hidden": "true" },
@@ -62,6 +67,7 @@ export function buildFeedbackSection(shell: HTMLElement): FeedbackSectionRefs {
   const rawPreEl = rawDetailsEl.createEl("pre", { cls: "evolucion-raw-pre" });
   return {
     statusEl,
+    saveChipEl,
     progressEl,
     progressBarEl,
     stopInline,
@@ -143,6 +149,7 @@ export interface ColumnBox {
   titleEl: HTMLElement;
   counterEl: HTMLElement;
   textEl: HTMLTextAreaElement;
+  mirrorEl: HTMLElement;
   reviewEl: HTMLElement;
   copyBtn: HTMLButtonElement;
 }
@@ -206,16 +213,25 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
       cls: "evolucion-copy",
       text: tr("Copiar"),
     });
-    const textEl = col.createEl("textarea", {
+    const fieldEl = col.createDiv({ cls: "evolucion-col-field" });
+    const textEl = fieldEl.createEl("textarea", {
       cls: "evolucion-col-text",
       attr: {
         placeholder: tr("El resultado aparece acá…"),
         spellcheck: "false",
       },
     });
+    const mirrorEl = fieldEl.createDiv({
+      cls: "evolucion-col-mirror",
+      attr: { "aria-hidden": "true" },
+    });
+    mirrorEl.hidden = true;
     const reviewEl = col.createDiv({ cls: "evolucion-col-review" });
     reviewEl.hidden = true;
-    boxes.push({ key: spec.key, box: { colEl: col, titleEl, counterEl, textEl, reviewEl, copyBtn } });
+    boxes.push({
+      key: spec.key,
+      box: { colEl: col, titleEl, counterEl, textEl, mirrorEl, reviewEl, copyBtn },
+    });
   }
 
   const toolsEl = output.createDiv({ cls: "evolucion-output-tools" });

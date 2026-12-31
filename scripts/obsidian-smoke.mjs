@@ -146,6 +146,14 @@ try {
     throw error;
   }
   const result = await page.evaluate(async (id) => {
+    const wait = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+    const onboardingEl = document.querySelector(".evolucion-onboarding");
+    const onboardingSteps = onboardingEl?.querySelectorAll(".evolucion-onboarding-step").length ?? 0;
+    if (onboardingEl) {
+      const closeBtn = onboardingEl.closest(".modal")?.querySelector(".modal-close-button");
+      closeBtn?.click?.();
+      await wait(200);
+    }
     const loadedManifest = app.plugins.plugins[id].manifest;
     const commands = Object.values(app.commands.commands)
       .filter((command) => command.id.startsWith(id + ":"))
@@ -157,8 +165,32 @@ try {
     const leaves = app.workspace.getLeavesOfType("evolucion-ai-view");
     const view = leaves[0]?.view;
     const el = view?.contentEl;
+    // Real plugin E2E checks: history + inline review highlight.
+    const firstCol = el?.querySelector(".evolucion-col");
+    const firstArea = firstCol?.querySelector(".evolucion-col-text");
+    const sourceArea = el?.querySelector(".evolucion-prev-box .evolucion-input");
+    if (sourceArea && firstArea) {
+      sourceArea.value = "16/12: nota sintética de prueba";
+      sourceArea.dispatchEvent(new Event("input", { bubbles: true }));
+      firstArea.value = "- TROPONINA 99.9";
+      firstArea.dispatchEvent(new Event("input", { bubbles: true }));
+      firstArea.dispatchEvent(new Event("blur", { bubbles: true }));
+      const toggles = el?.querySelectorAll(".evolucion-tool-toggle");
+      toggles?.[0]?.click?.();
+      toggles?.[1]?.click?.();
+      await wait(120);
+    }
+    const reviewHits = el?.querySelectorAll(".evolucion-review-hit").length ?? 0;
+    const historyItems = el?.querySelectorAll(".evolucion-history-item").length ?? 0;
+    const toolToggles = el?.querySelectorAll(".evolucion-tool-toggle").length ?? 0;
+    const reviewMirrors = el?.querySelectorAll(".evolucion-col-mirror").length ?? 0;
     const probe = {
       loaded: true,
+      onboardingSteps,
+      toolToggles,
+      reviewMirrors,
+      reviewHits,
+      historyItems,
       version: loadedManifest.version,
       commands,
       hasSettingTab,
@@ -188,6 +220,11 @@ try {
   console.log(JSON.stringify(result, null, 2));
   const checks = [
     [result.loaded, "plugin loaded in real Obsidian"],
+    [result.onboardingSteps === 3, "onboarding modal has 3 steps"],
+    [result.toolToggles === 3, "history/review/undo controls rendered"],
+    [result.reviewMirrors === 3, "inline review mirrors rendered"],
+    [result.reviewHits > 0, "review mode highlights ungrounded data inline"],
+    [result.historyItems > 0, "history panel lists a version"],
     [result.version === manifest.version, `manifest version ${manifest.version}`],
     [result.commands.includes(`${manifest.id}:open`), "command open registered"],
     [result.commands.includes(`${manifest.id}:open-handoff`), "command open-handoff registered"],

@@ -770,6 +770,23 @@ body.is-phone .evolucion-root,
   height: 16px;
 }
 
+.evolucion-save-chip {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.evolucion-save-chip:empty {
+  display: none;
+}
+
+.evolucion-save-chip.is-dirty {
+  color: var(--text-warning);
+}
+
+.evolucion-save-chip.is-saved {
+  color: var(--color-green, #4caf7d);
+}
+
 /* ---------- Revisión, historial y onboarding ---------- */
 
 .evolucion-output-tools {
@@ -967,6 +984,48 @@ body.is-phone .evolucion-root,
 
 .evolucion-col.has-ungrounded {
   border-color: var(--text-warning);
+}
+
+.evolucion-col-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.evolucion-col-mirror {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow: hidden;
+  border: 1px solid transparent;
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+  padding: 8px 10px;
+}
+
+.evolucion-col-mirror[hidden] {
+  display: none;
+}
+
+.evolucion-col.is-reviewing .evolucion-col-text {
+  color: transparent;
+  caret-color: var(--text-normal);
+}
+
+.evolucion-review-hit {
+  background: color-mix(in srgb, var(--text-warning) 30%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+  box-shadow: inset 0 -1.5px 0 var(--text-warning);
 }
 
 .evolucion-onboarding-progress {
@@ -2126,6 +2185,13 @@ body.is-phone .evolucion-root,
   .evolucion-col-text:focus {
     border: none;
     outline: none;
+  }
+
+  .evolucion-col-mirror {
+    font-size: 16px;
+    line-height: 1.55;
+    padding: 0 0 8px;
+    border: none;
   }
 
   .evolucion-shell.is-result-empty .evolucion-results,

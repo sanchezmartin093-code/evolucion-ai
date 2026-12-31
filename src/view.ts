@@ -24,7 +24,6 @@ import {
 } from "./ai";
 import { formatTokenCount, providerKeyFor } from "./settings";
 import {
-  columnsEqual,
   diffColumns,
   hasChanges,
   pushHistory,
@@ -102,7 +101,11 @@ export class EvolucionView extends ItemView {
   private thumbsEl!: HTMLElement;
   private limitsPanel!: LimitsPanel;
   private statusEl!: HTMLElement;
+  private saveChipEl!: HTMLElement;
   private savedEl!: HTMLElement;
+  private saveChipTimer: number | null = null;
+  private lastBedTapId = "";
+  private lastBedTapAt = 0;
   private plainTextEl!: HTMLTextAreaElement;
   private plainCopyBtn!: HTMLButtonElement;
   private plainShareBtn!: HTMLButtonElement;
@@ -230,11 +233,13 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(document, "touchcancel", () => {
       if (this.bedDragState?.kind === "touch") this.finishBedDrag(false);
     });
+    this.registerDomEvent(document, "keydown", (event) => this.onGlobalKeydown(event));
     for (const [id, btn] of this.navBtns) {
       this.registerDomEvent(btn, "click", () => this.onNavClick(id));
     }
     const feedback = buildFeedbackSection(shell);
     this.statusEl = feedback.statusEl;
+    this.saveChipEl = feedback.saveChipEl;
     this.progressEl = feedback.progressEl;
     this.progressBarEl = feedback.progressBarEl;
     this.stopBtns.push(feedback.stopInline);
@@ -368,6 +373,9 @@ export class EvolucionView extends ItemView {
       this.registerDomEvent(box.textEl, "blur", () => {
         this.commitHistorySnapshot("manual");
       });
+      this.registerDomEvent(box.textEl, "scroll", () => {
+        if (!box.mirrorEl.hidden) box.mirrorEl.scrollTop = box.textEl.scrollTop;
+      });
       this.updateCounter(key);
     }
     this.reviewModeBtn = out.reviewModeBtn;
@@ -375,9 +383,7 @@ export class EvolucionView extends ItemView {
     this.undoBtn = out.undoBtn;
     this.historyEl = out.historyEl;
     this.registerDomEvent(this.reviewModeBtn, "click", () => {
-      this.reviewMode = !this.reviewMode;
-      this.reviewModeBtn.setAttribute("aria-pressed", this.reviewMode ? "true" : "false");
-      this.updateColumnReviews();
+      this.setReviewMode(!this.reviewMode);
     });
     this.registerDomEvent(this.historyBtn, "click", () => {
       this.historyOpen = !this.historyOpen;
@@ -776,6 +782,7 @@ export class EvolucionView extends ItemView {
       approx,
       1200,
       this.plugin.settings.baseUrl,
+      this.plugin.settings.customPrices,
     );
     const costText =
       costUsd === null
@@ -907,6 +914,22 @@ export class EvolucionView extends ItemView {
       chip.addEventListener("click", () => {
         if (this.suppressBedClick) return;
         void this.selectBed(bed.id);
+      });
+      chip.addEventListener("dblclick", () => {
+        if (this.busy) return;
+        this.openRenameBed();
+      });
+      chip.addEventListener("touchend", () => {
+        if (this.busy || this.bedDragState) return;
+        const now = Date.now();
+        if (this.lastBedTapId === bed.id && now - this.lastBedTapAt < 350) {
+          this.lastBedTapId = "";
+          this.lastBedTapAt = 0;
+          this.openRenameBed();
+        } else {
+          this.lastBedTapId = bed.id;
+          this.lastBedTapAt = now;
+        }
       });
       chip.addEventListener("pointerdown", (event) => {
         if (event.pointerType && event.pointerType !== "mouse") return;
@@ -1193,6 +1216,7 @@ export class EvolucionView extends ItemView {
     }
     this.updateChecklist();
     this.renderHistoryTools();
+    this.showSavedChip();
     this.extrasPanel.loadBed(bed);
     this.updateStaleBanner();
     this.scheduleAutosize();
@@ -1493,14 +1517,89 @@ export class EvolucionView extends ItemView {
     this.staleBannerEl.setAttribute("aria-hidden", stale ? "false" : "true");
   }
 
+  private warnDailyBudget(): void {
+    const budget = this.plugin.settings.dailyTokenBudget;
+    if (!budget || budget <= 0) return;
+    const provider = this.providerId();
+    const usage = this.plugin.settings.usage[provider];
+    const today = new Date().toISOString().slice(0, 10);
+    const used = usage && usage.date === today ? usage.promptTokens + usage.completionTokens : 0;
+    const approx = estimateRequestTokens(this.inputEl?.value ?? "", this.images.length) + 1200;
+    if (used + approx > budget) {
+      new Notice(
+        tf(
+          "Aviso: este pedido superaría el presupuesto diario de tokens ({used} usados + ~{approx} de este pedido > {budget}).",
+          {
+            used: formatTokenCount(used),
+            approx: formatTokenCount(approx),
+            budget: formatTokenCount(budget),
+          },
+        ),
+        8000,
+      );
+    }
+  }
+
+  private showSavedChip(): void {
+    if (!this.saveChipEl) return;
+    this.saveChipEl.setText(tr("Guardado ✓"));
+    this.saveChipEl.removeClass("is-dirty");
+    this.saveChipEl.addClass("is-saved");
+  }
+
+  private markSaveState(dirty: boolean): void {
+    if (!this.saveChipEl) return;
+    if (this.saveChipTimer !== null) window.clearTimeout(this.saveChipTimer);
+    if (dirty) {
+      this.saveChipEl.setText(tr("Guardando…"));
+      this.saveChipEl.addClass("is-dirty");
+      this.saveChipEl.removeClass("is-saved");
+      this.saveChipTimer = window.setTimeout(() => {
+        this.saveChipTimer = null;
+        this.showSavedChip();
+      }, 450);
+    } else {
+      this.showSavedChip();
+    }
+  }
+
+  private onGlobalKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (mod && event.key === "Enter") {
+      event.preventDefault();
+      void this.process();
+      return;
+    }
+    if (!event.altKey || mod) return;
+    const target = event.target as HTMLElement | null;
+    if (target && isEditableElement(target)) return;
+    const key = (event.key || "").toLowerCase();
+    if (key === "n") {
+      event.preventDefault();
+      this.startNewDay();
+    } else if (key === "e") {
+      event.preventDefault();
+      void this.plugin.activateHandoffView();
+    } else if (key === "r") {
+      event.preventDefault();
+      this.setReviewMode(!this.reviewMode);
+    } else if (key === "z") {
+      event.preventDefault();
+      this.undoHistory();
+    }
+  }
+
   private persistDraft(): void {
     const bed = this.activeBed();
     if (!bed || !this.inputEl) return;
     this.readDomIntoBed(bed);
     void saveBed(bed);
+    this.markSaveState(false);
   }
 
   private scheduleDraftSave(): void {
+    this.markSaveState(true);
     if (this.draftTimer !== null) window.clearTimeout(this.draftTimer);
     this.draftTimer = window.setTimeout(() => {
       this.draftTimer = null;
@@ -1739,12 +1838,8 @@ export class EvolucionView extends ItemView {
     if (!bed || !bed.history) return;
     const target = bed.history[index];
     if (!target) return;
-    const current = this.currentColumns();
-    if (COLUMN_KEYS.some((key) => current[key].trim())) {
-      bed.history = pushHistory(bed.history, current, "manual");
-    }
+    bed.history = bed.history.slice(0, index + 1);
     this.applyHistoryVersion(target.columns);
-    bed.history = pushHistory(bed.history, target.columns, "restore");
     void saveBed(bed);
     this.renderHistoryTools();
     new Notice(tr("Versión restaurada."), 2500);
@@ -1756,18 +1851,48 @@ export class EvolucionView extends ItemView {
       new Notice(tr("No hay versiones para deshacer."), 2500);
       return;
     }
-    const current = this.currentColumns();
-    const latest = bed.history[bed.history.length - 1];
-    if (!columnsEqual(current, latest.columns)) {
-      bed.history = pushHistory(bed.history, current, "manual");
-    }
     const previous = bed.history[bed.history.length - 2];
     if (!previous) return;
+    bed.history = bed.history.slice(0, bed.history.length - 1);
     this.applyHistoryVersion(previous.columns);
-    bed.history = pushHistory(bed.history, previous.columns, "restore");
     void saveBed(bed);
     this.renderHistoryTools();
     new Notice(tr("Versión restaurada."), 2500);
+  }
+
+  private escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  private fillReviewMirror(mirrorEl: HTMLElement, text: string, violations: GuardianViolation[]): void {
+    mirrorEl.empty();
+    const tokens: string[] = [];
+    for (const violation of violations) {
+      if (violation.token && !tokens.includes(violation.token)) tokens.push(violation.token);
+    }
+    tokens.sort((a, b) => b.length - a.length);
+    if (!tokens.length) {
+      mirrorEl.setText(text);
+      return;
+    }
+    const matcher = new RegExp("(" + tokens.map((token) => this.escapeRegExp(token)).join("|") + ")", "gi");
+    const lookup = new Set(tokens.map((token) => token.toUpperCase()));
+    const parts = text.split(matcher);
+    for (const part of parts) {
+      if (!part) continue;
+      if (lookup.has(part.toUpperCase())) {
+        mirrorEl.createEl("mark", { cls: "evolucion-review-hit", text: part });
+      } else {
+        mirrorEl.appendChild(document.createTextNode(part));
+      }
+    }
+    if (text.endsWith("\n")) mirrorEl.appendChild(document.createTextNode(" "));
+  }
+
+  private setReviewMode(enabled: boolean): void {
+    this.reviewMode = enabled;
+    this.reviewModeBtn?.setAttribute("aria-pressed", enabled ? "true" : "false");
+    this.updateColumnReviews();
   }
 
   private updateColumnReviews(violations?: GuardianViolation[]): void {
@@ -1776,34 +1901,19 @@ export class EvolucionView extends ItemView {
       const box = this.boxes.get(key);
       if (!box) continue;
       const mine = list.filter((v) => v.column === key);
-      box.colEl.classList.toggle("has-ungrounded", this.reviewMode && mine.length > 0);
+      const active = this.reviewMode && mine.length > 0;
+      box.colEl.classList.toggle("has-ungrounded", active);
+      box.colEl.classList.toggle("is-reviewing", active);
       box.reviewEl.empty();
-      if (!this.reviewMode || !mine.length) {
-        box.reviewEl.hidden = true;
+      box.reviewEl.hidden = true;
+      if (!active) {
+        box.mirrorEl.hidden = true;
+        box.mirrorEl.empty();
         continue;
       }
-      box.reviewEl.hidden = false;
-      for (const violation of mine) {
-        const row = box.reviewEl.createDiv({ cls: "evolucion-review-row" });
-        const mark = row.createEl("mark", {
-          cls: "evolucion-review-token",
-          text: violation.token,
-          attr: { title: tr("Dato sin respaldo en el texto") },
-        });
-        mark.addEventListener("click", () => {
-          const value = box.textEl.value;
-          let idx = value.toUpperCase().indexOf(violation.token.toUpperCase());
-          if (idx < 0) idx = value.toUpperCase().indexOf(violation.token.split(",")[0].toUpperCase());
-          if (idx >= 0) {
-            box.textEl.focus();
-            box.textEl.setSelectionRange(idx, idx + violation.token.length);
-          }
-        });
-        if (violation.context) {
-          const ctx = violation.context.length > 90 ? violation.context.slice(0, 87) + "…" : violation.context;
-          row.createSpan({ cls: "evolucion-review-ctx", text: ctx });
-        }
-      }
+      box.mirrorEl.hidden = false;
+      this.fillReviewMirror(box.mirrorEl, box.textEl.value, mine);
+      box.mirrorEl.scrollTop = box.textEl.scrollTop;
     }
   }
 
@@ -1832,6 +1942,7 @@ export class EvolucionView extends ItemView {
   private confirmIfUngrounded(actionLabel: string): Promise<boolean> {
     const warnings = guardianWarnings(this.ungroundedNow());
     if (!warnings.length) return Promise.resolve(true);
+    this.setReviewMode(true);
     const shown = warnings.slice(0, 4).join(" ");
     const more = warnings.length > 4 ? tf(" (y {n} más)", { n: warnings.length - 4 }) : "";
     return new Promise((resolve) => {
@@ -2035,6 +2146,7 @@ export class EvolucionView extends ItemView {
     }
 
     if (!(await this.plugin.ensureRemoteConsent())) return;
+    this.warnDailyBudget();
     this.setBusy(true);
     this.setStatus("");
     this.showRaw(null);

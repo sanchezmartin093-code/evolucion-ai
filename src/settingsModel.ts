@@ -1,6 +1,7 @@
 import type { ColumnSpec } from "./core";
 import { DEFAULT_COLUMNS, PROVIDER_PRESETS, mergeColumnSpecs, providerIdFor } from "./core";
 import type { ModelInfo, RateLimits } from "./ai";
+import type { ModelPrice } from "./pricing";
 import { DEFAULT_TEMPLATE_ID, type TemplateSystem } from "./templates";
 import { DEFAULT_TEMPLATES_FOLDER } from "./templateStore";
 import { tr, type LanguageSetting } from "./i18n";
@@ -54,6 +55,12 @@ export interface EvolucionSettings {
   handoffColWidths: number[] | null;
   /** Remote provider host for which the user accepted sending clinical data. */
   remoteConsentHost: string;
+  /** Whether the guided first-run onboarding was already shown. */
+  onboardingSeen: boolean;
+  /** Saved progress of the 3-step guided onboarding. */
+  onboardingProgress: { connect: boolean; example: boolean; panel: boolean };
+  /** User-configured prices per model (USD per 1M tokens) overriding the curated table. */
+  customPrices: Record<string, ModelPrice>;
 }
 
 export const DEFAULT_SETTINGS: EvolucionSettings = {
@@ -81,6 +88,9 @@ export const DEFAULT_SETTINGS: EvolucionSettings = {
   handoffFontSize: 12,
   handoffColWidths: null,
   remoteConsentHost: "",
+  onboardingSeen: false,
+  onboardingProgress: { connect: false, example: false, panel: false },
+  customPrices: {},
 };
 
 function sanitizeProviderKeys(input: unknown): Record<string, string> {
@@ -137,6 +147,21 @@ function sanitizeModelCache(input: unknown): ModelsCache | null {
     fetchedAt: typeof record.fetchedAt === "string" ? record.fetchedAt : "",
     models,
   };
+}
+
+function sanitizeCustomPrices(input: unknown): Record<string, ModelPrice> {
+  const out: Record<string, ModelPrice> = {};
+  if (!input || typeof input !== "object") return out;
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const item = value as Record<string, unknown>;
+    const inputPrice = typeof item.input === "number" && Number.isFinite(item.input) && item.input >= 0 ? item.input : null;
+    const outputPrice = typeof item.output === "number" && Number.isFinite(item.output) && item.output >= 0 ? item.output : null;
+    if (inputPrice !== null && outputPrice !== null && key.trim()) {
+      out[key.trim()] = { input: inputPrice, output: outputPrice };
+    }
+  }
+  return out;
 }
 
 function sanitizeRateLimits(input: unknown): StoredRateLimits | null {
@@ -244,6 +269,16 @@ export function mergeSettings(
       typeof loaded.remoteConsentHost === "string"
         ? loaded.remoteConsentHost.trim().toLowerCase()
         : defaults.remoteConsentHost,
+    onboardingSeen:
+      typeof loaded.onboardingSeen === "boolean"
+        ? loaded.onboardingSeen
+        : defaults.onboardingSeen,
+    onboardingProgress: {
+      connect: Boolean(loaded.onboardingProgress?.connect),
+      example: Boolean(loaded.onboardingProgress?.example),
+      panel: Boolean(loaded.onboardingProgress?.panel),
+    },
+    customPrices: sanitizeCustomPrices(loaded.customPrices),
   };
 }
 

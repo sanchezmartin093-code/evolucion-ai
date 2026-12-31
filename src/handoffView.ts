@@ -31,6 +31,7 @@ import {
   shareTextNative,
 } from "./uiUtils";
 import { tr, tf } from "./i18n";
+import { estimateCostUsd, formatUsd } from "./pricing";
 
 export const VIEW_TYPE_ENTREGA = "evolucion-ai-entrega";
 
@@ -483,6 +484,21 @@ export class HandoffView extends ItemView {
       );
     }
     if (withContent.length && !pending && !outdated) chip(tr("AL DÍA"), "is-ok");
+    if (withContent.length) {
+      const inputTokens = withContent.reduce(
+        (sum, bed) => sum + Math.ceil((bed.input.length + (bed.patient?.length ?? 0)) / 4),
+        0,
+      );
+      const outputTokens = withContent.length * 600;
+      const cost = estimateCostUsd(
+        this.plugin.settings.model,
+        inputTokens,
+        outputTokens,
+        this.plugin.settings.baseUrl,
+        this.plugin.settings.customPrices,
+      );
+      if (cost !== null) chip(tf("Costo est. {cost}", { cost: formatUsd(cost) }));
+    }
   }
 
   private renderRows(): void {

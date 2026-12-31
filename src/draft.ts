@@ -1,7 +1,7 @@
 import type { Columns } from "./core";
 import { tr } from "./i18n";
 import type { HandoffData } from "./handoff";
-import type { HistoryVersion } from "./history";
+import type { HistoryOrigin, HistoryVersion } from "./history";
 
 export interface DraftImage {
   id: string;
@@ -443,6 +443,34 @@ export function parseBackupJson(text: string): BackupPayload {
             ? handoff.sourceSig
             : undefined,
       };
+    }
+    if (Array.isArray(bed.history)) {
+      const historyList: HistoryVersion[] = [];
+      for (const item of bed.history as unknown[]) {
+        if (!item || typeof item !== "object") continue;
+        const version = item as Record<string, unknown>;
+        const cols = (version.columns && typeof version.columns === "object"
+          ? (version.columns as Record<string, unknown>)
+          : {}) as Record<string, unknown>;
+        const origin: HistoryOrigin =
+          version.origin === "ia" ||
+          version.origin === "manual" ||
+          version.origin === "dia" ||
+          version.origin === "restore"
+            ? version.origin
+            : "manual";
+        historyList.push({
+          id: typeof version.id === "string" && version.id ? version.id : `v-${historyList.length}`,
+          at: typeof version.at === "number" && Number.isFinite(version.at) ? version.at : Date.now(),
+          origin,
+          columns: {
+            diagnostico: str(cols.diagnostico),
+            evolucion: str(cols.evolucion),
+            plan: str(cols.plan),
+          },
+        });
+      }
+      if (historyList.length) record.history = historyList;
     }
     if (bed.note && typeof bed.note === "object") {
       const note = bed.note as Record<string, unknown>;

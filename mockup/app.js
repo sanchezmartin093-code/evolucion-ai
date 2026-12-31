@@ -286,6 +286,10 @@
   var undoBtn = $("undoBtn");
   var historyPanel = $("historyPanel");
   var onboardingMock = $("onboardingMock");
+  var saveChip = $("saveChip");
+  var saveChipTimer = null;
+  var lastBedTapId = "";
+  var lastBedTapAt = 0;
   var reviewMode = false;
   var historyOpen = false;
   var statusEl = $("status");
@@ -734,23 +738,27 @@
   function copyColumn(key) {
     var text = areaOf(key).value.trim().toUpperCase();
     if (!text) { showToast(T("No hay texto para copiar todavía.")); return; }
-    copyViaClipboard(text, function () {
-      markCopied(key, true);
-      showToast(TITLES[key] + " copiado.");
+    confirmIfUngrounded("copiar", function () {
+      copyViaClipboard(text, function () {
+        markCopied(key, true);
+        showToast(TITLES[key] + " copiado.");
+      });
     });
   }
 
   function copyPlain() {
     var text = buildPlainText();
     if (!text.trim()) { showToast(T("No hay texto para copiar todavía.")); return; }
-    copyViaClipboard(text, function () {
-      copyPlainBtn.textContent = T("¡Copiado!");
-      copyPlainBtn.classList.add("is-copied");
-      showToast(T("Texto plano copiado."));
-      setTimeout(function () {
-        copyPlainBtn.textContent = T("Copiar todo");
-        copyPlainBtn.classList.remove("is-copied");
-      }, 1500);
+    confirmIfUngrounded("copiar el texto plano", function () {
+      copyViaClipboard(text, function () {
+        copyPlainBtn.textContent = T("¡Copiado!");
+        copyPlainBtn.classList.add("is-copied");
+        showToast(T("Texto plano copiado."));
+        setTimeout(() => {
+          copyPlainBtn.textContent = T("Copiar todo");
+          copyPlainBtn.classList.remove("is-copied");
+        }, 1500);
+      });
     });
   }
 
@@ -869,6 +877,22 @@
         if (suppressBedClick) return;
         selectBed(index);
       });
+      chip.addEventListener("dblclick", function () {
+        if (busy) return;
+        openRenameOverlay();
+      });
+      chip.addEventListener("touchend", function () {
+        if (busy || bedDrag) return;
+        var now = Date.now();
+        if (lastBedTapId === bed.name && now - lastBedTapAt < 350) {
+          lastBedTapId = "";
+          lastBedTapAt = 0;
+          openRenameOverlay();
+        } else {
+          lastBedTapId = bed.name;
+          lastBedTapAt = now;
+        }
+      });
       chip.addEventListener("pointerdown", function (event) {
         if (event.pointerType && event.pointerType !== "mouse") return;
         if (busy || event.button !== 0) return;
@@ -926,6 +950,7 @@
     statusEl.textContent = "";
     updateActiveChip();
     updateEmptyState();
+    showSavedChip();
     scheduleAutosize();
   }
 
@@ -2002,6 +2027,14 @@
 
   function openHandoffMock() {
     if (!handoffMockEl || !handoffMockList) return;
+    var costEl = $("handoffMockCost");
+    if (costEl) {
+      var inputTokens = beds.reduce(function (sum, bed) {
+        return sum + Math.ceil(((bed.input || "").length + (bed.patient || "").length) / 4);
+      }, 0);
+      var handoffCost = window.EvolucionShared.estimateCostUsd("gemini-2.5-flash", inputTokens, beds.length * 600);
+      costEl.textContent = handoffCost === null ? "" : TF("Costo est. {cost}", { cost: window.EvolucionShared.formatUsd(handoffCost) });
+    }
     handoffMockList.innerHTML = "";
     hmColEls = [];
     var table = document.createElement("table");
@@ -2577,6 +2610,7 @@
   document.querySelectorAll('[data-column] .evolucion-col-text').forEach(function (area) {
     var key = area.closest(".evolucion-col").getAttribute("data-column");
     area.addEventListener("input", function () {
+      markSaveState(true);
       markCopied(key, false);
       updateCounter(key);
       autosizeField(area);
@@ -2584,14 +2618,22 @@
     area.addEventListener("blur", function () {
       commitHistorySnapshot("manual");
     });
+    area.addEventListener("scroll", function () {
+      var mirror = area.closest(".evolucion-col").querySelector(".evolucion-col-mirror");
+      if (mirror && !mirror.hidden) mirror.scrollTop = area.scrollTop;
+    });
   });
 
   function onPatientInput() {
+    markSaveState(true);
     updatePlainText();
     updateActiveChip();
   }
   patientEl.addEventListener("input", onPatientInput);
-  inputEl.addEventListener("input", updateActiveChip);
+  inputEl.addEventListener("input", function () {
+    markSaveState(true);
+    updateActiveChip();
+  });
 
   plainEl.addEventListener("input", function () {
     autosizeField(plainEl);
@@ -2933,6 +2975,7 @@
   if (recorridaEl) recorridaEl.addEventListener("input", function () {
     var bed = beds[activeBed];
     if (bed) bed.recorrida = recorridaEl.value;
+    markSaveState(true);
     updateActiveChip();
     updateStaleBanner();
   });
@@ -2981,6 +3024,31 @@
     }
   });
 
+
+  /* ---------- Guardado, atajos y doble toque ---------- */
+
+  function showSavedChip() {
+    if (!saveChip) return;
+    saveChip.textContent = T("Guardado ✓");
+    saveChip.classList.remove("is-dirty");
+    saveChip.classList.add("is-saved");
+  }
+
+  function markSaveState(dirty) {
+    if (!saveChip) return;
+    if (saveChipTimer) clearTimeout(saveChipTimer);
+    if (dirty) {
+      saveChip.textContent = T("Guardando…");
+      saveChip.classList.add("is-dirty");
+      saveChip.classList.remove("is-saved");
+      saveChipTimer = setTimeout(function () {
+        saveChipTimer = null;
+        showSavedChip();
+      }, 450);
+    } else {
+      showSavedChip();
+    }
+  }
 
   /* ---------- Historial, modo revisión y onboarding ---------- */
 
@@ -3115,12 +3183,8 @@
     if (!bed || !Array.isArray(bed.history)) return;
     var target = bed.history[index];
     if (!target) return;
-    var current = currentColumnsFromDom();
-    if (KEYS.some(function (key) { return current[key].trim(); })) {
-      bed.history = window.EvolucionShared.pushHistory(bed.history, current, "manual");
-    }
     applyVersionColumns(target.columns);
-    bed.history = window.EvolucionShared.pushHistory(bed.history, target.columns, "restore");
+    bed.history = bed.history.slice(0, index + 1);
     renderHistoryTools();
     showToast(T("Versión restaurada."));
   }
@@ -3131,15 +3195,10 @@
       showToast(T("No hay versiones para deshacer."));
       return;
     }
-    var current = currentColumnsFromDom();
-    var latest = bed.history[bed.history.length - 1];
-    if (!window.EvolucionShared.columnsEqual(current, latest.columns)) {
-      bed.history = window.EvolucionShared.pushHistory(bed.history, current, "manual");
-    }
     var previous = bed.history[bed.history.length - 2];
     if (!previous) return;
     applyVersionColumns(previous.columns);
-    bed.history = window.EvolucionShared.pushHistory(bed.history, previous.columns, "restore");
+    bed.history = bed.history.slice(0, bed.history.length - 1);
     renderHistoryTools();
     showToast(T("Versión restaurada."));
   }
@@ -3150,54 +3209,90 @@
     return window.EvolucionShared.groundingViolations(currentColumnsFromDom(), source, hasImages);
   }
 
+  function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function buildReviewMirror(mirrorEl, text, violations) {
+    mirrorEl.innerHTML = "";
+    var tokens = [];
+    violations.forEach(function (v) {
+      if (v.token && tokens.indexOf(v.token) === -1) tokens.push(v.token);
+    });
+    tokens.sort(function (a, b) { return b.length - a.length; });
+    if (!tokens.length) {
+      mirrorEl.textContent = text;
+      return;
+    }
+    var matcher = new RegExp("(" + tokens.map(escapeRegExp).join("|") + ")", "gi");
+    var lookup = {};
+    tokens.forEach(function (token) { lookup[token.toUpperCase()] = true; });
+    var parts = text.split(matcher);
+    parts.forEach(function (part) {
+      if (!part) return;
+      if (lookup[part.toUpperCase()]) {
+        var mark = document.createElement("mark");
+        mark.className = "evolucion-review-hit";
+        mark.textContent = part;
+        mirrorEl.appendChild(mark);
+      } else {
+        mirrorEl.appendChild(document.createTextNode(part));
+      }
+    });
+    if (text.slice(-1) === "\n") mirrorEl.appendChild(document.createTextNode(" "));
+  }
+
+  function setReviewMode(enabled) {
+    reviewMode = Boolean(enabled);
+    if (reviewModeBtn) reviewModeBtn.setAttribute("aria-pressed", reviewMode ? "true" : "false");
+    updateColumnReviews();
+  }
+
   function updateColumnReviews() {
     var violations = reviewMode ? computeReviewViolations() : [];
     KEYS.forEach(function (key) {
       var colEl = col(key);
       var box = colEl.querySelector(".evolucion-col-review");
-      if (!box) return;
+      var mirror = colEl.querySelector(".evolucion-col-mirror");
+      var area = areaOf(key);
       var mine = violations.filter(function (v) { return v.column === key; });
       colEl.classList.toggle("has-ungrounded", reviewMode && mine.length > 0);
-      box.innerHTML = "";
-      if (!reviewMode || !mine.length) {
+      colEl.classList.toggle("is-reviewing", reviewMode && mine.length > 0);
+      if (box) {
+        box.innerHTML = "";
         box.hidden = true;
+      }
+      if (!mirror) return;
+      if (!reviewMode || !mine.length) {
+        mirror.hidden = true;
+        mirror.innerHTML = "";
         return;
       }
-      box.hidden = false;
-      mine.forEach(function (v) {
-        var row = document.createElement("div");
-        row.className = "evolucion-review-row";
-        var mark = document.createElement("mark");
-        mark.className = "evolucion-review-token";
-        mark.textContent = v.token;
-        mark.title = T("Dato sin respaldo en el texto");
-        mark.addEventListener("click", function () {
-          var area = areaOf(key);
-          if (!area) return;
-          var value = area.value;
-          var idx = value.toUpperCase().indexOf(v.token.toUpperCase());
-          if (idx < 0) idx = value.toUpperCase().indexOf(v.token.split(",")[0].toUpperCase());
-          if (idx >= 0) {
-            area.focus();
-            area.setSelectionRange(idx, idx + v.token.length);
-          }
-        });
-        row.appendChild(mark);
-        if (v.context) {
-          var ctx = document.createElement("span");
-          ctx.className = "evolucion-review-ctx";
-          ctx.textContent = v.context.length > 90 ? v.context.slice(0, 87) + "…" : v.context;
-          row.appendChild(ctx);
-        }
-        box.appendChild(row);
-      });
+      mirror.hidden = false;
+      buildReviewMirror(mirror, area ? area.value : "", mine);
+      mirror.scrollTop = area ? area.scrollTop : 0;
     });
   }
 
+  function confirmIfUngrounded(actionLabel, proceed) {
+    var violations = computeReviewViolations();
+    if (!violations.length) {
+      proceed();
+      return;
+    }
+    setReviewMode(true);
+    var shown = violations.slice(0, 4).map(function (v) { return v.token; }).join(", ");
+    var more = violations.length > 4 ? " (+" + (violations.length - 4) + ")" : "";
+    openConfirm(
+      T("Datos sin respaldo en el texto"),
+      TF("{shown} ¿Querés {action} igual?", { shown: shown + more, action: T(actionLabel) }),
+      T("Sí, continuar"),
+      proceed
+    );
+  }
+
   if (reviewModeBtn) reviewModeBtn.addEventListener("click", function () {
-    reviewMode = !reviewMode;
-    reviewModeBtn.setAttribute("aria-pressed", reviewMode ? "true" : "false");
-    updateColumnReviews();
+    setReviewMode(!reviewMode);
   });
   if (historyBtn) historyBtn.addEventListener("click", function () {
     historyOpen = !historyOpen;
@@ -3221,7 +3316,7 @@
       var parsed = raw ? JSON.parse(raw) : null;
       if (parsed && typeof parsed === "object") return parsed;
     } catch (e) { /* ignore */ }
-    return { connect: false, example: false, panel: false };
+    return { connect: false, example: false, panel: false, seen: false };
   }
   function saveOnboarding(state) {
     try { localStorage.setItem(ONB_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -3243,11 +3338,19 @@
   }
   function openOnboarding() {
     if (!onboardingMock) return;
+    var state = onboardingState();
+    if (!state.seen) {
+      state.seen = true;
+      saveOnboarding(state);
+    }
     onboardingMock.hidden = false;
     updateOnboardingUI();
   }
   function closeOnboarding() {
-    if (onboardingMock) onboardingMock.hidden = true;
+    if (!onboardingMock) return;
+    var active = document.activeElement;
+    onboardingMock.hidden = true;
+    if (active && onboardingMock.contains(active) && typeof active.blur === "function") active.blur();
   }
   if (onboardingMock) {
     onboardingMock.querySelectorAll("[data-close-onboarding]").forEach(function (el) {
@@ -3292,5 +3395,22 @@
   renderHistoryTools();
   updateColumnReviews();
   scheduleAutosize();
-  if (/[?&]onboarding=1/.test(location.search)) openOnboarding();
+  document.addEventListener("keydown", function (event) {
+    if (event.defaultPrevented) return;
+    if (onboardingMock && !onboardingMock.hidden) return;
+    var mod = event.metaKey || event.ctrlKey;
+    if (mod && event.key === "Enter") {
+      event.preventDefault();
+      processActive();
+      return;
+    }
+    if (!event.altKey || mod) return;
+    if (isEditableElement(document.activeElement)) return;
+    var key = (event.key || "").toLowerCase();
+    if (key === "n") { event.preventDefault(); startNewDay(); }
+    else if (key === "e") { event.preventDefault(); openHandoffMock(); }
+    else if (key === "r") { event.preventDefault(); setReviewMode(!reviewMode); }
+    else if (key === "z") { event.preventDefault(); undoHistory(); }
+  });
+  if (/[?&]onboarding=1/.test(location.search) || !onboardingState().seen) openOnboarding();
 })();
