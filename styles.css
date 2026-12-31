@@ -25,6 +25,19 @@ body.is-phone .evolucion-root,
   );
 }
 
+/* La navbar flotante de Obsidian se oculta mientras se lee (cabecera colapsada). */
+body.evolucion-mobile-scroll .mobile-navbar,
+body.evolucion-mobile-scroll .mobile-navbar-container {
+  transform: translateY(150%) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.mobile-navbar {
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
 /* Fallback si Obsidian móvil no expone las variables o no marca body.is-mobile:
    en pantallas táctiles angostas reservamos igual la navbar flotante. */
 @media (max-width: 760px) {
@@ -347,6 +360,21 @@ body.is-phone .evolucion-root,
 .evolucion-icon-btn:hover {
   color: var(--text-normal);
   background: var(--background-modifier-hover);
+}
+
+.evolucion-top-process {
+  white-space: nowrap;
+}
+
+.evolucion-handoff-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.evolucion-handoff-top svg {
+  width: 15px;
+  height: 15px;
 }
 
 .evolucion-tab-dot {
@@ -1923,16 +1951,16 @@ body.is-phone .evolucion-root,
     box-sizing: border-box;
   }
 
-  /* --- Bloque superior fijo único: camas + pestañas (sin dos sticky peleando) --- */
+  /* --- Cabecera ultraligera: una sola sticky (camas + acciones + pestañas) --- */
   .evolucion-topbar {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
     position: sticky;
     top: 0;
     z-index: 12;
     margin: -8px -8px 0;
-    padding: 8px 8px 6px;
+    padding: 6px 8px 2px;
     background: var(--background-primary);
     border-bottom: 1px solid var(--background-modifier-border);
     box-shadow: 0 4px 12px color-mix(in srgb, var(--background-primary) 55%, transparent);
@@ -1941,49 +1969,20 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-chrome {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    position: sticky;
-    top: 0;
-    z-index: 12;
-    margin: -8px -8px 0;
-    padding: 0 8px 6px;
-    background: var(--background-primary);
-    border-bottom: 1px solid var(--background-modifier-border);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--background-primary) 55%, transparent);
-    transition: transform 0.18s ease, opacity 0.18s ease;
-    will-change: transform;
+    display: contents;
   }
 
-  .evolucion-chrome > .evolucion-topbar {
-    margin: 0;
-    padding: 8px 0 0;
-    position: static;
-    z-index: auto;
-    background: transparent;
-    border-bottom: 0;
-    box-shadow: none;
-    transition: none;
-  }
-
-  .evolucion-shell.is-topbar-collapsed .evolucion-topbar,
-  .evolucion-shell.is-topbar-collapsed .evolucion-chrome {
+  .evolucion-shell.is-topbar-collapsed .evolucion-topbar {
     transform: translateY(calc(-100% - 12px));
     opacity: 0;
     pointer-events: none;
   }
 
-  .evolucion-shell.is-topbar-collapsed .evolucion-chrome > .evolucion-topbar {
-    transform: none;
-    opacity: 1;
-  }
-
-  /* --- Cabecera: solo camas + menús --- */
+  /* --- Cabecera: camas + acciones compactas --- */
   .evolucion-beds {
     flex-wrap: nowrap;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
 
   .evolucion-beds-tabs {
@@ -1991,6 +1990,10 @@ body.is-phone .evolucion-root,
     padding-bottom: 2px;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .evolucion-beds-actions {
+    gap: 4px;
   }
 
   .evolucion-bed {
@@ -2013,6 +2016,31 @@ body.is-phone .evolucion-root,
     font-size: 13px;
   }
 
+  .evolucion-icon-btn.evolucion-menu-btn {
+    padding: 0;
+    min-width: 44px;
+  }
+
+  .evolucion-top-process {
+    height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .evolucion-handoff-top {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .evolucion-handoff-top .evolucion-handoff-label {
+    display: none;
+  }
+
   .evolucion-round-btn {
     padding: 0 10px;
   }
@@ -2031,9 +2059,9 @@ body.is-phone .evolucion-root,
   /* --- Barra de pestañas: Entrada · Recorrida · Pendientes · DX · EVO · PLAN · Enviar --- */
   .evolucion-nav {
     display: flex;
-    gap: 4px;
+    gap: 2px;
     position: static;
-    padding: 0;
+    padding: 0 2px;
     background: transparent;
     overflow-x: auto;
     scrollbar-width: none;
@@ -2052,23 +2080,25 @@ body.is-phone .evolucion-root,
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding: 0 9px;
-    font-size: 11.5px;
+    padding: 0 11px;
+    font-size: 12.5px;
     font-weight: var(--font-semibold);
     color: var(--text-muted);
-    background: var(--background-secondary);
-    border: 1px solid var(--background-modifier-border);
-    border-radius: var(--radius-s);
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
     cursor: pointer;
     box-shadow: none;
     white-space: nowrap;
   }
 
   .evolucion-nav-btn.is-active {
-    color: var(--text-on-accent);
-    background: var(--interactive-accent);
-    border-color: var(--interactive-accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-on-accent) 24%, transparent);
+    color: var(--text-normal);
+    background: transparent;
+    border-color: transparent;
+    border-bottom-color: var(--interactive-accent);
+    box-shadow: none;
   }
 
   .evolucion-nav-btn[data-status="ok"] .evolucion-tab-dot {
@@ -2084,7 +2114,11 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-nav-btn.is-active .evolucion-tab-dot {
-    box-shadow: 0 0 0 1px var(--text-on-accent);
+    box-shadow: none;
+  }
+
+  .evolucion-save-chip {
+    display: none;
   }
 
   .evolucion-feedback.has-content {
@@ -2096,21 +2130,22 @@ body.is-phone .evolucion-root,
 
   .evolucion-toolbar {
     display: flex;
-    flex-wrap: nowrap;
-    gap: 5px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
-  .evolucion-toolbar::-webkit-scrollbar {
+  .evolucion-shell:not(.is-advanced):not(.has-over) .evolucion-toolbar {
+    display: none;
+  }
+
+  .evolucion-shell:not(.has-over) .evolucion-shorten-btn {
     display: none;
   }
 
   .evolucion-toolbar button {
     flex: 0 0 auto;
     height: 44px;
-    padding: 0 10px;
+    padding: 0 12px;
     font-size: 12.5px;
     white-space: nowrap;
   }
@@ -2134,49 +2169,75 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-prev-box {
-    padding: 8px;
+    padding: 0;
     gap: 6px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .evolucion-prev-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .evolucion-prev-actions::-webkit-scrollbar {
+    display: none;
   }
 
   .evolucion-prev-btn {
+    flex: 0 0 auto;
     height: 44px;
     padding: 0 14px;
     font-size: 12.5px;
   }
 
   .evolucion-patient {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
   }
 
   .evolucion-patient-label {
-    font-size: 11px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
   }
 
   .evolucion-patient-input {
     height: 44px;
     font-size: 16px;
-    padding: 0 10px;
+    padding: 0 2px;
+    border: none;
+    border-bottom: 1px solid var(--background-modifier-border);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .evolucion-patient-input:focus {
+    border-bottom-color: var(--interactive-accent);
+    outline: none;
   }
 
   .evolucion-prev-box .evolucion-input {
-    height: 150px;
-    min-height: 120px;
-    max-height: 190px;
-    overflow-y: auto;
+    height: auto;
+    min-height: 112px;
+    max-height: none;
+    overflow: hidden;
     resize: none;
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
-    background: var(--background-primary);
+    border: none;
+    border-radius: 0;
+    background: transparent;
     box-shadow: none;
-    padding: 8px 10px;
+    padding: 0;
     font-size: 16px;
-    line-height: 1.5;
+    line-height: 1.6;
   }
 
   .evolucion-prev-box .evolucion-input:focus {
-    border-color: var(--interactive-accent);
+    border: none;
     outline: none;
   }
 
@@ -2230,18 +2291,37 @@ body.is-phone .evolucion-root,
 
   .evolucion-extra {
     grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
-  .evolucion-pane {
-    padding: 8px 10px;
     gap: 6px;
   }
 
+  .evolucion-pane {
+    padding: 0;
+    gap: 6px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .evolucion-pane-hint {
+    display: none;
+  }
+
   .evolucion-recorrida {
-    min-height: 140px;
+    min-height: 104px;
     max-height: none;
+    overflow: hidden;
+    resize: none;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
     font-size: 16px;
+    line-height: 1.6;
+  }
+
+  .evolucion-recorrida:focus {
+    border: none;
+    outline: none;
   }
 
   .evolucion-pending-input {
@@ -2281,6 +2361,13 @@ body.is-phone .evolucion-root,
     height: 44px;
     padding: 0 12px;
     font-size: 12px;
+    background: transparent;
+    border-color: var(--background-modifier-border);
+  }
+
+  .evolucion-pane-toggle[aria-pressed="true"] {
+    color: var(--text-muted);
+    border-color: var(--background-modifier-border);
   }
 
   /* --- Pestañas de resultado --- */
@@ -2367,13 +2454,22 @@ body.is-phone .evolucion-root,
     font-size: 13px;
   }
 
-  .evolucion-limit-toggle {
+  .evolucion-col-head .evolucion-col-menu {
+    width: 44px;
     min-width: 44px;
-    min-height: 44px;
+    padding: 0;
+  }
+
+  .evolucion-limit-toggle {
+    display: none;
   }
 
   .evolucion-col-actions {
     gap: 4px;
+  }
+
+  .evolucion-output-tools {
+    display: none;
   }
 
   /* En móvil, solo se ve la columna/elemento de la pestaña activa */
@@ -2413,6 +2509,15 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-checklist {
+    padding: 2px 10px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 12px;
+    background: var(--background-secondary);
+  }
+
+  .evolucion-checklist.is-ok {
+    border-color: transparent;
+    background: transparent;
     padding: 0;
   }
 
@@ -2627,7 +2732,7 @@ body.is-phone .evolucion-root,
   body.is-phone .evolucion-shell,
   .is-mobile .evolucion-shell,
   .is-phone .evolucion-shell {
-    padding-bottom: calc(var(--evolucion-navbar-reserve, 0px) + env(safe-area-inset-bottom, 0px) + 16px);
+    padding-bottom: calc(var(--evolucion-navbar-reserve, 0px) + env(safe-area-inset-bottom, 0px) + 96px);
   }
 
   .evolucion-shell[data-stage="cargar"] .evolucion-bar-cargar {

@@ -15,6 +15,22 @@ describe("ScrollCollapseController", () => {
     expect(c.isCollapsed).toBe(true);
   });
 
+  it("collapses on a slow continuous drag (2–4px per frame) by accumulating direction", () => {
+    const c = new ScrollCollapseController({
+      collapseAfter: 12,
+      expandAt: 4,
+      hysteresis: 12,
+      expandHysteresis: 24,
+      minScrollable: 24,
+    });
+    let collapsed = false;
+    for (let top = 2; top <= 30; top += 2) {
+      collapsed = c.handle(top, 1000, 400, top * 10);
+    }
+    expect(collapsed).toBe(true);
+    expect(c.isCollapsed).toBe(true);
+  });
+
   it("does not collapse when there is little content to scroll", () => {
     const c = new ScrollCollapseController({ minScrollable: 100 });
     expect(c.handle(80, 550, 500, 0)).toBe(false); // scrollable 50 < 100

@@ -3,8 +3,10 @@ export interface ScrollCollapseOptions {
   collapseAfter?: number;
   /** At or below this scrollTop the chrome is always expanded. */
   expandAt?: number;
-  /** Minimum scroll delta (px) required to change state. */
+  /** Minimum accumulated scroll delta (px) required to collapse. */
   hysteresis?: number;
+  /** Minimum accumulated upward delta (px) required to expand again. */
+  expandHysteresis?: number;
   /** Ignore further changes for this long after a transition (also swallows layout clamp events). */
   cooldownMs?: number;
   /** Do not collapse unless the container is scrollable by at least this many pixels. */
@@ -20,16 +22,20 @@ export class ScrollCollapseController {
   private readonly collapseAfter: number;
   private readonly expandAt: number;
   private readonly hysteresis: number;
+  private readonly expandHysteresis: number;
   private readonly cooldownMs: number;
   private readonly minScrollable: number;
   private collapsed = false;
   private lastTop = 0;
+  /** Scroll position where the current directional gesture started. */
+  private anchorTop = 0;
   private cooldownUntil = 0;
 
   constructor(options: ScrollCollapseOptions = {}) {
     this.collapseAfter = options.collapseAfter ?? 32;
     this.expandAt = options.expandAt ?? 16;
     this.hysteresis = options.hysteresis ?? 8;
+    this.expandHysteresis = options.expandHysteresis ?? this.hysteresis;
     this.cooldownMs = options.cooldownMs ?? 160;
     this.minScrollable = options.minScrollable ?? 40;
   }
@@ -42,12 +48,16 @@ export class ScrollCollapseController {
   reset(): void {
     this.collapsed = false;
     this.lastTop = 0;
+    this.anchorTop = 0;
     this.cooldownUntil = 0;
   }
 
   /**
    * Feed a scroll sample. Returns the resulting collapsed state.
    * `blocked` should be true while an editable field is focused (keyboard open).
+   *
+   * Distance is accumulated from the start of the current scroll direction so a slow
+   * drag (2–4px per frame) collapses reliably instead of being reset every frame.
    */
   handle(
     top: number,
@@ -59,6 +69,7 @@ export class ScrollCollapseController {
     const safeTop = Math.max(0, top);
     if (blocked) {
       this.lastTop = safeTop;
+      this.anchorTop = safeTop;
       if (this.collapsed) {
         this.collapsed = false;
         this.cooldownUntil = now + this.cooldownMs;
@@ -67,22 +78,38 @@ export class ScrollCollapseController {
     }
     if (now < this.cooldownUntil) {
       this.lastTop = safeTop;
+      this.anchorTop = safeTop;
       return this.collapsed;
     }
     const scrollable = scrollHeight - clientHeight;
     const delta = safeTop - this.lastTop;
     if (!this.collapsed) {
+      if (delta < 0) {
+        this.anchorTop = safeTop;
+      } else if (delta > 0 && this.lastTop < this.anchorTop) {
+        this.anchorTop = this.lastTop;
+      } else if (delta <= 0 && this.anchorTop === this.lastTop) {
+        this.anchorTop = safeTop;
+      }
+      const travelled = safeTop - this.anchorTop;
       if (
         scrollable >= this.minScrollable &&
         safeTop > this.collapseAfter &&
-        delta > this.hysteresis
+        travelled >= this.hysteresis
       ) {
         this.collapsed = true;
+        this.anchorTop = safeTop;
         this.cooldownUntil = now + this.cooldownMs;
       }
-    } else if (delta < -this.hysteresis || safeTop <= this.expandAt) {
-      this.collapsed = false;
-      this.cooldownUntil = now + this.cooldownMs;
+    } else {
+      if (delta > 0) {
+        this.anchorTop = safeTop;
+      }
+      const travelledUp = this.anchorTop - safeTop;
+      if (travelledUp >= this.expandHysteresis || safeTop <= this.expandAt) {
+        this.collapsed = false;
+        this.cooldownUntil = now + this.cooldownMs;
+      }
     }
     this.lastTop = safeTop;
     return this.collapsed;

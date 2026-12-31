@@ -154,6 +154,7 @@ export interface ColumnBox {
   mirrorEl: HTMLElement;
   reviewEl: HTMLElement;
   copyBtn: HTMLButtonElement;
+  menuBtn: HTMLButtonElement;
   limitToggleEl: HTMLButtonElement;
 }
 
@@ -231,6 +232,15 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
       cls: "evolucion-copy",
       text: tr("Copiar"),
     });
+    const menuBtn = headActions.createEl("button", {
+      cls: "evolucion-copy evolucion-icon-action evolucion-col-menu",
+      attr: {
+        type: "button",
+        title: tr("Opciones de la sección"),
+        "aria-label": tr("Opciones de la sección"),
+      },
+    });
+    setIcon(menuBtn, "more-horizontal");
     const fieldEl = col.createDiv({ cls: "evolucion-col-field" });
     const textEl = fieldEl.createEl("textarea", {
       cls: "evolucion-col-text",
@@ -248,7 +258,7 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
     reviewEl.hidden = true;
     boxes.push({
       key: spec.key,
-      box: { colEl: col, titleEl, counterEl, textEl, mirrorEl, reviewEl, copyBtn, limitToggleEl },
+      box: { colEl: col, titleEl, counterEl, textEl, mirrorEl, reviewEl, copyBtn, menuBtn, limitToggleEl },
     });
   }
 
@@ -373,34 +383,25 @@ export type NavKey = "entrada" | "recorrida" | "pendientes" | ColumnKey | "todo"
 export interface BedsNavRefs {
   bedsEl: HTMLElement;
   bedsTabsEl: HTMLElement;
-  newDayBtn: HTMLButtonElement;
+  actionsEl: HTMLElement;
   menuBtn: HTMLButtonElement;
   navBtns: Map<NavKey, HTMLButtonElement>;
 }
 
-/** Sticky top-bar content: bed chips container + consolidated menu button + 7 nav tabs. */
+/** Sticky top-bar content: bed chips container + action buttons + 7 nav tabs. */
 export function buildBedsNavSection(topbar: HTMLElement): BedsNavRefs {
   const bedsEl = topbar.createDiv({ cls: "evolucion-beds" });
   const bedsTabsEl = bedsEl.createDiv({
     cls: "evolucion-beds-tabs",
     attr: { role: "tablist", "aria-label": tr("Camas") },
   });
-  const actions = bedsEl.createDiv({ cls: "evolucion-beds-actions" });
-  const newDayBtn = actions.createEl("button", {
-    cls: "evolucion-icon-btn evolucion-newday-btn",
-    text: tr("Nuevo día"),
-    attr: {
-      type: "button",
-      title: tr("Nuevo día: pasar la evolución actual como base y empezar una nueva"),
-      "aria-label": tr("Nuevo día"),
-    },
-  });
-  const menuBtn = actions.createEl("button", {
+  const actionsEl = bedsEl.createDiv({ cls: "evolucion-beds-actions" });
+  const menuBtn = actionsEl.createEl("button", {
     cls: "evolucion-icon-btn evolucion-menu-btn",
-    text: tr("Menú ▾"),
+    text: "⋯",
     attr: {
       type: "button",
-      title: tr("Menú: cama, ronda, procesar, exportar, ajustes y modo avanzado"),
+      title: tr("Menú: cama, nuevo día, procesar, exportar, ajustes y modo avanzado"),
       "aria-label": tr("Menú principal"),
     },
   });
@@ -430,5 +431,5 @@ export function buildBedsNavSection(topbar: HTMLElement): BedsNavRefs {
     }
     navBtns.set(id, btn);
   }
-  return { bedsEl, bedsTabsEl, newDayBtn, menuBtn, navBtns };
+  return { bedsEl, bedsTabsEl, actionsEl, menuBtn, navBtns };
 }

@@ -65,6 +65,11 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       await expect(page.locator("#topbar")).toHaveCSS("opacity", "0");
       await page.locator("#shell").evaluate((el) => el.classList.remove("is-topbar-collapsed"));
       await expect(page.locator("#topbar")).toHaveCSS("opacity", "1");
+      // Reading mode hides Obsidian's floating navbar while the header is collapsed.
+      await page.evaluate(() => document.body.classList.add("evolucion-mobile-scroll"));
+      await expect(page.locator("#navbar")).toHaveCSS("opacity", "0");
+      await page.evaluate(() => document.body.classList.remove("evolucion-mobile-scroll"));
+      await expect(page.locator("#navbar")).toHaveCSS("opacity", "1");
       await page.locator("#view").evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await page.waitForTimeout(80);
       const topbar = (await page.locator("#topbar").boundingBox())!;
@@ -98,7 +103,7 @@ test.describe("styles.css real (fixture sin mockup)", () => {
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,
       );
       expect(pendingOverflow, `sin scroll horizontal en Pendientes (${theme})`).toBe(true);
-      // Datos: the previous-evolutions input is a small boxed field that scrolls inside.
+      // Datos: immersive borderless input that grows with its content (no inner scroll box).
       await page.locator("#shell").evaluate((el) => ((el as HTMLElement).dataset.stage = "cargar"));
       await expect(page.locator("#prevBox")).toBeVisible();
       const prev = await page.locator("#input").evaluate((el) => {
@@ -108,15 +113,13 @@ test.describe("styles.css real (fixture sin mockup)", () => {
           height: ta.getBoundingClientRect().height,
           overflowY: cs.overflowY,
           border: cs.borderTopWidth,
-          scrollHeight: ta.scrollHeight,
-          clientHeight: ta.clientHeight,
+          maxHeight: cs.maxHeight,
         };
       });
-      expect(prev.border).toBe("1px");
-      expect(prev.overflowY).toBe("auto");
-      expect(prev.height).toBeGreaterThanOrEqual(120);
-      expect(prev.height).toBeLessThanOrEqual(191);
-      expect(prev.scrollHeight).toBeGreaterThan(prev.clientHeight);
+      expect(prev.border).toBe("0px");
+      expect(prev.overflowY).toBe("hidden");
+      expect(prev.maxHeight).toBe("none");
+      expect(prev.height).toBeGreaterThanOrEqual(112);
       for (const sel of ["#inputPasteBtn", "#inputCopyBtn", "#introExampleBtn"]) {
         const h = (await page.locator(sel).boundingBox())!.height;
         expect(h, `${sel} táctil (${theme})`).toBeGreaterThanOrEqual(43.5);

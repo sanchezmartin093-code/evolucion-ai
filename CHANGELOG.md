@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.28.0 — 2026-12-31
+
+### Added
+- **Rediseño móvil (UI/UX)**: cabecera de dos filas con camas, `Procesar` compacto siempre visible, `Entrega de guardia` como icono y menú `⋯`; `Nuevo día` ahora vive en el menú.
+- Pestañas planas con indicador activo, auto-centrado al tocar y sin recuadros.
+- **Lectura inmersiva**: `Datos` y `Recorrida` sin bordes ni scroll interno, con auto-crecimiento real del texto; `Pendientes` mantiene su flujo.
+- Menú `⋯` por sección en DX/EVO/PLAN para modo revisión, historial, deshacer, límites y `Acortar con IA` (este último solo aparece si una columna excede el límite).
+- Colchón inferior ampliado para que la navbar flotante de Obsidian no tape contenido.
+
+### Fixed
+- **Colapso de cabecera al scrollear**: el controlador acumula distancia en la dirección del gesto (funciona con scroll lento de 2–4 px/frame) y oculta la navbar flotante de Obsidian mientras se lee.
+- Al cambiar de pestaña o cama se restablece el scroll y la cabecera vuelve a su estado expandido.
+- El chip permanente `Guardado ✓` ya no ocupa una fila fija en móvil.
+- `Acortar` solo se muestra cuando hay columnas excedidas.
+
 ## 1.27.1 — 2026-12-31
 
 ### Fixed

@@ -30,6 +30,13 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
   heading(tr("Cama"));
   menu.addItem((item) =>
     item
+      .setTitle(tr("Nuevo día"))
+      .setIcon("calendar-plus")
+      .setDisabled(host.busy)
+      .onClick(() => host.startNewDay()),
+  );
+  menu.addItem((item) =>
+    item
       .setTitle(tr("Renombrar cama"))
       .setIcon("pencil")
       .setDisabled(host.busy)

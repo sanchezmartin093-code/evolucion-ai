@@ -63,6 +63,7 @@ describe("viewMenus consolidated menu", () => {
     const titles = items.map((item) => item.title);
     expect(titles).toEqual([
       "Cama",
+      "Nuevo día",
       "Renombrar cama",
       "Procesar y exportar",
       "Procesar pendientes",
@@ -72,9 +73,11 @@ describe("viewMenus consolidated menu", () => {
     ]);
     expect(titles).not.toContain("Borrar cama");
     expect(titles).not.toContain("Configurar API key");
-    (items[3].click as () => void)();
+    (items[1].click as () => void)();
+    expect(h.startNewDay).toHaveBeenCalledOnce();
+    (items[4].click as () => void)();
     expect(h.processPending).toHaveBeenCalledOnce();
-    (items[6].click as () => void)();
+    (items[7].click as () => void)();
     expect(h.toggleAdvancedMode).toHaveBeenCalledOnce();
   });
 

@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, TFile, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import type EvolucionPlugin from "./main";
 import type { ColumnKey, ColumnSpec, Columns } from "./core";
 import {
@@ -135,7 +135,6 @@ export class EvolucionView extends ItemView {
   private activeBedId = "";
   private bedsTabsEl!: HTMLElement;
   private bedsEl!: HTMLElement;
-  private newDayBtn!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
   private bedDragState: {
     chip: HTMLButtonElement;
@@ -147,11 +146,12 @@ export class EvolucionView extends ItemView {
   private suppressBedClick = false;
   private advancedMode = false;
   private topbarCollapse = new ScrollCollapseController({
-    collapseAfter: 32,
-    expandAt: 16,
-    hysteresis: 8,
-    cooldownMs: 160,
-    minScrollable: 40,
+    collapseAfter: 12,
+    expandAt: 4,
+    hysteresis: 12,
+    expandHysteresis: 24,
+    cooldownMs: 140,
+    minScrollable: 24,
   });
   private exportAllBtn!: HTMLButtonElement;
   private handoffToolbarBtn!: HTMLButtonElement;
@@ -222,10 +222,8 @@ export class EvolucionView extends ItemView {
     const top = buildBedsNavSection(topbar);
     this.bedsEl = top.bedsEl;
     this.bedsTabsEl = top.bedsTabsEl;
-    this.newDayBtn = top.newDayBtn;
     this.menuBtn = top.menuBtn;
     this.navBtns = top.navBtns;
-    this.registerDomEvent(this.newDayBtn, "click", () => this.startNewDay());
     this.registerDomEvent(this.menuBtn, "click", (event) => this.openMainMenu(event));
     this.registerDomEvent(document, "pointermove", (event) => this.onBedDragPointerMove(event));
     this.registerDomEvent(document, "pointerup", () => {
@@ -272,12 +270,32 @@ export class EvolucionView extends ItemView {
     this.rawDetailsEl = feedback.rawDetailsEl;
     this.rawPreEl = feedback.rawPreEl;
 
-    const toolbar = chrome.createDiv({ cls: "evolucion-toolbar" });
-    this.processBtn = toolbar.createEl("button", {
-      cls: "mod-cta",
+    this.processBtn = top.actionsEl.createEl("button", {
+      cls: "mod-cta evolucion-top-process",
       text: tr("Procesar"),
+      attr: { type: "button", title: tr("Procesar la cama actual") },
     });
-    this.shortenBtn = toolbar.createEl("button", { text: tr("Acortar") });
+    top.actionsEl.insertBefore(this.processBtn, top.menuBtn);
+    this.handoffToolbarBtn = top.actionsEl.createEl("button", {
+      cls: "evolucion-icon-btn evolucion-handoff-top",
+      attr: {
+        type: "button",
+        title: tr("Abrir la entrega de guardia (resumen de todas las camas)"),
+        "aria-label": tr("Entrega de guardia"),
+      },
+    });
+    setIcon(this.handoffToolbarBtn, "clipboard-list");
+    this.handoffToolbarBtn.createSpan({
+      cls: "evolucion-handoff-label",
+      text: tr("Entrega de guardia"),
+    });
+    top.actionsEl.insertBefore(this.handoffToolbarBtn, top.menuBtn);
+
+    const toolbar = chrome.createDiv({ cls: "evolucion-toolbar" });
+    this.shortenBtn = toolbar.createEl("button", {
+      cls: "evolucion-shorten-btn",
+      text: tr("Acortar"),
+    });
     this.processAllBtn = toolbar.createEl("button", {
       text: tr("Procesar todas"),
       cls: "evolucion-advanced-only",
@@ -288,11 +306,6 @@ export class EvolucionView extends ItemView {
       cls: "evolucion-advanced-only",
     });
     this.exportAllBtn.setAttribute("title", tr("Ver, copiar o guardar como .md todas las camas"));
-    this.handoffToolbarBtn = toolbar.createEl("button", { text: tr("Entrega de guardia") });
-    this.handoffToolbarBtn.setAttribute(
-      "title",
-      tr("Abrir la entrega de guardia (resumen de todas las camas)"),
-    );
     const limitsToggleBtn = toolbar.createEl("button", {
       text: tr("Límites de texto"),
       cls: "evolucion-advanced-only",
@@ -383,20 +396,11 @@ export class EvolucionView extends ItemView {
       this.registerDomEvent(box.copyBtn, "click", () => {
         void this.copyColumn(key);
       });
+      this.registerDomEvent(box.menuBtn, "click", (event) => {
+        this.openColumnMenu(event, key);
+      });
       this.registerDomEvent(box.limitToggleEl, "click", () => {
-        const spec = this.spec(key);
-        const nextEnabled = spec.limitEnabled === false;
-        if (nextEnabled && spec.limit <= 0) {
-          const fallback = DEFAULT_COLUMNS.find((item) => item.key === key);
-          if (fallback) {
-            spec.limit = fallback.limit;
-            spec.unit = fallback.unit;
-          }
-        }
-        spec.limitEnabled = nextEnabled;
-        this.updateCounter(key);
-        this.limitsPanel.syncFromSettings();
-        void this.plugin.saveSettings();
+        this.toggleColumnLimit(key);
       });
       this.registerDomEvent(box.textEl, "input", () => {
         this.markCopied(key, false);
@@ -419,12 +423,7 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.reviewModeBtn, "click", () => {
       this.setReviewMode(!this.reviewMode);
     });
-    this.registerDomEvent(this.historyBtn, "click", () => {
-      this.historyOpen = !this.historyOpen;
-      this.historyEl.classList.toggle("evolucion-hidden", !this.historyOpen);
-      this.historyBtn.setAttribute("aria-expanded", this.historyOpen ? "true" : "false");
-      if (this.historyOpen) this.renderHistoryPanel();
-    });
+    this.registerDomEvent(this.historyBtn, "click", () => this.toggleHistoryPanel());
     this.registerDomEvent(this.undoBtn, "click", () => this.undoHistory());
     this.registerDomEvent(this.historyEl, "click", (event) => {
       const target = event.target as HTMLElement | null;
@@ -456,6 +455,7 @@ export class EvolucionView extends ItemView {
           this.updateActiveChipLabel();
           this.updateStaleBanner();
           this.scheduleDraftSave();
+          this.scheduleAutosize();
         },
       },
       out.outputEl,
@@ -471,6 +471,7 @@ export class EvolucionView extends ItemView {
       this.updateActiveChipLabel();
       this.updateTokenChip();
       this.scheduleDraftSave();
+      this.scheduleAutosize();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
       void this.plain.copyPlain();
@@ -546,12 +547,8 @@ export class EvolucionView extends ItemView {
     this.plain.applyShareVisibility();
     this.updateTokenChip();
 
-    // Collapse the sticky chrome while reading; it expands while typing (keyboard/focus) and
-    // uses a tested hysteresis/cooldown controller to avoid flapping.
-    const expandBars = (): void => {
-      this.topbarCollapse.reset();
-      this.shellEl?.classList.remove("is-topbar-collapsed");
-    };
+    // Collapse the sticky header while reading; it expands while typing (keyboard/focus) and
+    // uses a tested directional hysteresis/cooldown controller to avoid flapping.
     this.registerDomEvent(
       document,
       "scroll",
@@ -573,14 +570,14 @@ export class EvolucionView extends ItemView {
           Date.now(),
           blocked,
         );
-        this.shellEl.classList.toggle("is-topbar-collapsed", collapsed);
+        this.applyChromeCollapsed(collapsed && narrow);
       },
       { capture: true, passive: true },
     );
     this.registerDomEvent(this.shellEl, "focusin", (event) => {
       if (!isEditableElement(event.target)) return;
       if (isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) return;
-      expandBars();
+      this.expandChrome();
     });
     this.registerDomEvent(this.shellEl, "focusout", () => {
       if (isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) return;
@@ -589,14 +586,15 @@ export class EvolucionView extends ItemView {
     const viewport = window.visualViewport;
     if (viewport) {
       const onViewportResize = (): void => {
-        if (!isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) expandBars();
+        if (!isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) this.expandChrome();
       };
       viewport.addEventListener("resize", onViewportResize);
       this.register(() => viewport.removeEventListener("resize", onViewportResize));
     }
     this.registerDomEvent(window, "resize", () => {
-      if (!isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) expandBars();
+      if (!isNarrowPanelWidth(this.shellEl?.clientWidth ?? 0)) this.expandChrome();
     });
+    this.register(() => document.body.classList.remove("evolucion-mobile-scroll"));
 
     this.ready = this.initBeds();
     await this.ready;
@@ -605,6 +603,7 @@ export class EvolucionView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    document.body.classList.remove("evolucion-mobile-scroll");
     if (this.draftTimer !== null) {
       window.clearTimeout(this.draftTimer);
       this.draftTimer = null;
@@ -704,7 +703,110 @@ export class EvolucionView extends ItemView {
     this.updateKeyBanner();
   }
 
+  /* ---------- Cabecera colapsable y scroll ---------- */
+
+  private applyChromeCollapsed(collapsed: boolean): void {
+    this.shellEl?.classList.toggle("is-topbar-collapsed", collapsed);
+    document.body.classList.toggle("evolucion-mobile-scroll", collapsed);
+  }
+
+  private expandChrome(): void {
+    this.topbarCollapse.reset();
+    this.applyChromeCollapsed(false);
+  }
+
+  private topScrollHost(): HTMLElement {
+    const host = this.contentEl?.closest<HTMLElement>(".view-content");
+    if (host) return host;
+    return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+  }
+
+  private resetScrollAndChrome(): void {
+    this.expandChrome();
+    const host = this.topScrollHost();
+    if (host && host.scrollTop > 0) host.scrollTop = 0;
+    if (typeof window.scrollY === "number" && window.scrollY > 0) window.scrollTo(0, 0);
+  }
+
+  private centerActiveNav(): void {
+    const active = Array.from(this.navBtns.values()).find((btn) => btn.classList.contains("is-active"));
+    const nav = active?.parentElement;
+    if (!active || !nav) return;
+    const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }
+
   /* ---------- Menús ---------- */
+
+  private toggleColumnLimit(key: ColumnKey): void {
+    const spec = this.spec(key);
+    const nextEnabled = spec.limitEnabled === false;
+    if (nextEnabled && spec.limit <= 0) {
+      const fallback = DEFAULT_COLUMNS.find((item) => item.key === key);
+      if (fallback) {
+        spec.limit = fallback.limit;
+        spec.unit = fallback.unit;
+      }
+    }
+    spec.limitEnabled = nextEnabled;
+    this.updateCounter(key);
+    this.limitsPanel.syncFromSettings();
+    void this.plugin.saveSettings();
+  }
+
+  private toggleHistoryPanel(force?: boolean): void {
+    this.historyOpen = force ?? !this.historyOpen;
+    this.historyEl.classList.toggle("evolucion-hidden", !this.historyOpen);
+    this.historyBtn.setAttribute("aria-expanded", this.historyOpen ? "true" : "false");
+    if (this.historyOpen) this.renderHistoryPanel();
+  }
+
+  private openColumnMenu(event: MouseEvent, key: ColumnKey): void {
+    const spec = this.spec(key);
+    const box = this.boxes.get(key);
+    const over = box ? limitStatus(box.textEl.value, effectiveLimit(spec), spec.unit).over > 0 : false;
+    this.showMenu(event, (menu) => {
+      menu.addItem((item) =>
+        item
+          .setTitle(tr("Modo revisión"))
+          .setIcon("scan-eye")
+          .setChecked(this.reviewMode)
+          .onClick(() => this.setReviewMode(!this.reviewMode)),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle(tr("Historial de cambios"))
+          .setIcon("history")
+          .onClick(() => this.toggleHistoryPanel()),
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle(tr("Deshacer último cambio"))
+          .setIcon("undo-2")
+          .setDisabled(this.undoBtn.disabled)
+          .onClick(() => this.undoHistory()),
+      );
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle(tf("Límite de {title}", { title: spec.title }))
+          .setIcon("ruler")
+          .setChecked(spec.limitEnabled !== false)
+          .onClick(() => this.toggleColumnLimit(key)),
+      );
+      if (over) {
+        menu.addItem((item) =>
+          item
+            .setTitle(tr("Acortar con IA"))
+            .setIcon("scissors")
+            .setDisabled(this.busy)
+            .onClick(() => {
+              void this.shortenOverLimit();
+            }),
+        );
+      }
+    });
+  }
 
   private showMenu(event: MouseEvent, build: (menu: Menu) => void): void {
     const menu = new Menu();
@@ -801,14 +903,18 @@ export class EvolucionView extends ItemView {
     }
     if (el.getClientRects().length === 0) return;
     el.setCssStyles({ height: "auto" });
+    const isRecorrida = el === this.extrasPanel?.recorridaEl;
     const height = autoGrowHeight(el.scrollHeight, {
       isMainInput: el === this.inputEl,
       isEmpty: !el.value.trim(),
+      minHeight: isRecorrida ? 104 : 24,
     });
     el.setCssStyles({ height: `${height}px`, overflowY: "hidden" });
   }
 
   private autosizeFields(): void {
+    this.autosizeField(this.inputEl);
+    this.autosizeField(this.extrasPanel?.recorridaEl);
     this.autosizeField(this.plainTextEl);
     for (const box of this.boxes.values()) this.autosizeField(box.textEl);
   }
@@ -931,14 +1037,14 @@ export class EvolucionView extends ItemView {
   private onNavClick(tab: NavTab): void {
     if (tab === "entrada") {
       this.setStage("cargar");
-      return;
-    }
-    if (tab === "recorrida" || tab === "pendientes") {
+    } else if (tab === "recorrida" || tab === "pendientes") {
       this.setStage(tab);
-      return;
+    } else {
+      this.setResultTab(tab);
+      this.setStage("resultado");
     }
-    this.setResultTab(tab);
-    this.setStage("resultado");
+    this.centerActiveNav();
+    this.resetScrollAndChrome();
   }
 
   private setTabStatus(tab: ResultTab, status: ShareState): void {
@@ -1352,6 +1458,7 @@ export class EvolucionView extends ItemView {
         : false;
       if (!hasColumns) this.setStage("cargar");
     }
+    this.resetScrollAndChrome();
   }
 
   private addBed(): void {
@@ -1476,6 +1583,7 @@ export class EvolucionView extends ItemView {
     this.updateEmptyState();
     this.extrasPanel.loadBed(bed);
     this.updateStaleBanner();
+    this.scheduleAutosize();
     new Notice(tf("Cama limpia: {name}.", { name: bed.name }), 3500);
   }
 
@@ -1533,6 +1641,7 @@ export class EvolucionView extends ItemView {
     }
     this.inputEl.scrollTop = this.inputEl.scrollHeight;
     this.updateTokenChip();
+    this.scheduleAutosize();
     new Notice(
       tr("Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy."),
       6000,
@@ -1641,6 +1750,7 @@ export class EvolucionView extends ItemView {
     if (!this.feedbackEl) return;
     const hasContent = Array.from(this.feedbackEl.children).some((child) => {
       if (child.classList.contains("evolucion-hidden")) return false;
+      if (child.classList.contains("evolucion-save-chip")) return false;
       if (child.classList.contains("evolucion-progress")) return true;
       return Boolean(child.textContent?.trim()) || Boolean(child.querySelector("a, button, ul, pre"));
     });
@@ -1792,6 +1902,8 @@ export class EvolucionView extends ItemView {
     const hasText = box.textEl.value.trim().length > 0;
     box.colEl.classList.toggle("is-over", hasText && tabStatus === "over");
     this.setTabStatus(key, hasText ? tabStatus : "");
+    const anyOver = Array.from(this.boxes.values()).some((item) => item.colEl.classList.contains("is-over"));
+    this.shellEl?.classList.toggle("has-over", anyOver);
     this.plain?.updatePlainText();
     this.updateChecklist();
     this.updateActiveChipLabel();
@@ -2084,7 +2196,6 @@ export class EvolucionView extends ItemView {
     this.shortenBtn.disabled = busy;
     this.galleryBtn.disabled = busy;
     this.exportAllBtn.disabled = busy;
-    this.newDayBtn.disabled = busy;
     this.handoffToolbarBtn.disabled = busy;
     if (this.staleUpdateBtn) this.staleUpdateBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);
