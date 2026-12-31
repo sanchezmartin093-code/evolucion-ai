@@ -19,7 +19,7 @@ async function clickVisible(page: Page, selectors: string[]): Promise<void> {
 }
 
 async function processActive(page: Page): Promise<void> {
-  await clickVisible(page, ["#barProcess", "#processBtn"]);
+  await clickVisible(page, ["#processBtn"]);
   await expect(page.locator("#toast")).toContainText("Evolución lista.", { timeout: 8_000 });
 }
 
@@ -47,7 +47,7 @@ async function pickMenu(page: Page, label: string): Promise<void> {
 }
 
 async function openHandoff(page: Page): Promise<void> {
-  await clickVisible(page, ["#barHandoff", "#handoffBtn"]);
+  await clickVisible(page, ["#handoffBtn"]);
   await expect(page.locator("#handoffMock")).toBeVisible();
   await expect(page.locator(".hm-row").first()).toBeVisible();
 }
@@ -181,19 +181,15 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
 
     if (isMobile(page)) {
       const viewport = page.viewportSize()!;
-      const bar = page.locator("#mobileBar");
-      await expect(bar).toBeVisible();
-      const barBox = (await bar.boundingBox())!;
-      const nav = (await page.locator(".mock-mobile-navbar").boundingBox())!;
-      expect(barBox.y + barBox.height).toBeLessThanOrEqual(nav.y + 1);
-      expect(barBox.y).toBeGreaterThan(viewport.height * 0.6);
+      await expect(page.locator("#mobileBar")).toHaveCount(0);
       const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
       expect(topbar.y).toBeLessThanOrEqual(60);
       await expect(page.locator("#barPaste")).toHaveCount(0);
       await expect(page.locator("#pasteBtn")).toHaveCount(0);
-      const buttons = ["#barAttach", "#barProcess", "#barHandoff"];
+      const buttons = ["#processBtn", "#handoffBtn"];
       for (const id of buttons) {
         const btn = page.locator(id);
+        await btn.scrollIntoViewIfNeeded();
         await expect(btn).toBeVisible();
         const box = (await btn.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
@@ -209,7 +205,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
         );
         expect(hit, `${id} debe ser clicable (no tapado por la navbar de Obsidian)`).toBe(true);
       }
-      await expect(page.locator("#barAttach")).toHaveText("Fotos · 2");
+      await expect(page.locator("#barAttach")).toHaveCount(0);
       await expect(page.locator("#mobileModelBtn")).toHaveCount(0);
       await expect(page.locator("#quickModel")).toHaveCount(0);
       await expect(page.locator("#quickTemplate")).toHaveCount(0);
@@ -221,7 +217,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
       }
     } else {
       await expect(page.locator("#mobileModelBtn")).toHaveCount(0);
-      await expect(page.locator("#mobileBar")).toBeHidden();
+      await expect(page.locator("#mobileBar")).toHaveCount(0);
       await expect(page.locator("#processBtn")).toBeVisible();
       await expect(page.locator("#handoffBtn")).toBeVisible();
       await expect(page.locator("#menuBtn")).toBeVisible();
@@ -239,9 +235,9 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator('.evolucion-nav-btn[data-nav="entrada"]')).toContainText("Data");
     await expect(page.locator('.evolucion-nav-btn[data-nav="evolucion"]')).toContainText("EVO");
     await expect(page.locator('.evolucion-nav-btn[data-nav="todo"]')).toContainText("Send");
-    await expect(page.locator("#barAttach")).toHaveText("Photos · 2");
-    await expect(page.locator("#attachBtn")).toHaveText("Attach photos · 2");
-    await expect(page.locator("#barHandoff")).toHaveText("Handoff");
+    await expect(page.locator("#barAttach")).toHaveCount(0);
+    await expect(page.locator("#attachBtn")).toHaveCount(0);
+    await expect(page.locator("#mobileBar")).toHaveCount(0);
     await expect(page.locator("#handoffBtn")).toHaveText("Ward handoff");
     await expect(page.locator("#introExampleBtn")).toHaveText("Load example");
     await expect(page.locator("#inputPasteBtn")).toHaveText("Paste");
@@ -250,7 +246,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator('.evolucion-nav-btn[data-nav="pendientes"]')).toHaveText("Pending");
     await expect(page.locator(".evolucion-heading")).toHaveText("PREVIOUS EVOLUTIONS");
 
-    await clickVisible(page, ["#barProcess", "#processBtn"]);
+    await clickVisible(page, ["#processBtn"]);
     await expect(page.locator("#toast")).toContainText("Evolution ready.", { timeout: 8_000 });
     await expect(page.locator(`${DX_COL} .evolucion-col-title`)).toHaveText("Diagnosis");
     await expect(page.locator(`${EVO_COL} .evolucion-col-title`)).toHaveText("Evolution");
@@ -267,7 +263,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     }
     await page.keyboard.press("Escape");
 
-    await clickVisible(page, ["#barHandoff", "#handoffBtn"]);
+    await clickVisible(page, ["#handoffBtn"]);
     await expect(page.locator("#handoffMock")).toBeVisible();
     await expect(page.locator(".hm-head th")).toHaveText([
       "Bed",
@@ -328,17 +324,12 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
   test("copiar columna y copiar todo usan el portapapeles", async ({ page }) => {
     await processActive(page);
     await showTab(page, "diagnostico");
-    if (isMobile(page)) {
-      await expect(page.locator(`${DX_COL} .evolucion-copy`)).toBeHidden();
-      await page.locator("#barCopy").click();
-    } else {
-      await page.locator(`${DX_COL} .evolucion-copy`).click();
-    }
+    await page.locator(`${DX_COL} .evolucion-copy`).click();
     await expect(page.locator(`${DX_COL} .evolucion-copy`)).toHaveText("Copiado ✓");
     await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("INFARTO AGUDO DE MIOCARDIO");
 
     await showTab(page, "todo");
-    await clickVisible(page, ["#barCopy", "#copyPlain"]);
+    await clickVisible(page, ["#copyPlain"]);
     await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("EVOLUCIÓN");
   });
 
@@ -413,11 +404,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await processActive(page);
     await expect(page.locator(`${DX_COL} .evolucion-counter`)).toContainText("SOBRAN");
     await expect(page.locator(`${DX_COL}`)).toHaveClass(/is-over/);
-    if (isMobile(page)) {
-      await expect(page.locator("#barShorten")).toBeVisible();
-    } else {
-      await expect(page.locator("#shortenBtn")).toBeVisible();
-    }
+    await expect(page.locator("#shortenBtn")).toBeVisible();
   });
 
   test("Acortar reduce la evolución cuando excede el límite", async ({ page }) => {
@@ -425,7 +412,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const evo = page.locator(`${EVO_COL} textarea`);
     const longText = await evo.inputValue();
     await expect(page.locator(EVO_COL)).toHaveClass(/is-over/);
-    await clickVisible(page, ["#barShorten", "#shortenBtn"]);
+    await clickVisible(page, ["#shortenBtn"]);
     await expect(page.locator("#status")).toBeVisible();
     await expect(page.locator("#status")).toContainText("Acortando");
     await expect(page.locator("#toast")).toContainText("Acortado.", { timeout: 5_000 });
@@ -468,7 +455,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await openMenu(page);
     await pickMenu(page, "Procesar pendientes");
     await expect(page.locator("#status")).toContainText("Procesando");
-    await clickVisible(page, ["#barStop", "#stopInline"]);
+    await clickVisible(page, ["#stopInline"]);
     await expect(page.locator("#toast")).toContainText("Detenida por pedido.", { timeout: 8_000 });
     await expect(page.locator("#toast")).toContainText("Procesadas 1 de 2 camas.");
   });
@@ -777,20 +764,17 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await popup.close();
   });
 
-  test("móvil: bloque superior fijo, acciones al pie y sin solapamientos al hacer scroll", async ({ page }) => {
+  test("móvil: bloque superior fijo y sin solapamientos al hacer scroll", async ({ page }) => {
     test.skip(!isMobile(page), "solo aplica a móvil");
-    const viewport = page.viewportSize()!;
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForTimeout(260);
-    // Al scrollear hacia abajo el bloque superior se colapsa; la barra al pie sigue visible.
+    // Al scrollear hacia abajo el bloque superior se colapsa.
     await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
     const collapsedTopbar = (await page.locator(".evolucion-topbar").boundingBox())!;
     expect(collapsedTopbar.y + collapsedTopbar.height).toBeLessThanOrEqual(0);
-    // La barra al pie también se colapsa al bajar para leer a pantalla completa.
-    await expect(page.locator("#mobileBar")).toHaveCSS("opacity", "0");
-    await expect(page.locator("#mobileBar")).toHaveCSS("pointer-events", "none");
+    await expect(page.locator("#mobileBar")).toHaveCount(0);
 
-    // Al subir un poco, reaparecen el bloque superior y la barra al pie.
+    // Al subir un poco, reaparece el bloque superior.
     await page.evaluate(() => window.scrollBy(0, -40));
     await page.waitForTimeout(260);
     await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
@@ -800,22 +784,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const navBox = (await page.locator(".evolucion-nav").boundingBox())!;
     expect(navBox.y).toBeGreaterThan(topbar.y);
     expect(navBox.y + navBox.height).toBeLessThanOrEqual(topbar.y + topbar.height + 1);
-    const bar = (await page.locator("#mobileBar").boundingBox())!;
-    const navbar = (await page.locator(".mock-mobile-navbar").boundingBox())!;
-    expect(bar.y + bar.height).toBeLessThanOrEqual(navbar.y + 1);
-    expect(bar.y).toBeGreaterThanOrEqual(0);
-    for (const sel of ["#barHandoff", "#barProcess"]) {
-      const box = (await page.locator(sel).boundingBox())!;
-      const hit = await page.evaluate(
-        ([x, y, s]) => {
-          const el = document.elementFromPoint(x, y);
-          const target = document.querySelector(s);
-          return Boolean(el && target && (el === target || target.contains(el)));
-        },
-        [box.x + box.width / 2, box.y + box.height / 2, sel] as const,
-      );
-      expect(hit, `${sel} clicable tras scroll`).toBe(true);
-    }
     for (const tab of ["DX", "EVO", "PLAN", "Enviar"]) {
       const box = (await page.locator(`.evolucion-nav-btn[data-nav="${tab === "DX" ? "diagnostico" : tab === "EVO" ? "evolucion" : tab === "PLAN" ? "plan" : "todo"}"]`).boundingBox())!;
       const hit = await page.evaluate(
@@ -960,6 +928,153 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#inputPasteBtn").click();
     await expect(page.locator("#input")).toHaveValue("Nota única pegada.");
     await expect(page.locator("#prevBox .evolucion-input")).toBeVisible();
+  });
+
+  test("Galería / Google Fotos agrega y quita imágenes en la cama activa", async ({ page }) => {
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const thumbs = page.locator("#thumbs .evolucion-thumb");
+    await expect(thumbs).toHaveCount(2);
+    await expect(page.locator("#galleryBtn")).toHaveText("Cargar desde Google Fotos o galería");
+
+    const chooserPromise = page.waitForEvent("filechooser");
+    await page.locator("#galleryBtn").click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles({ name: "estudio.png", mimeType: "image/png", buffer: png });
+
+    await expect(thumbs).toHaveCount(3);
+    await expect(thumbs.last().locator(".evolucion-thumb-name")).toHaveText("estudio.png");
+    await expect(thumbs.last().locator("img")).toHaveAttribute("src", /^data:image\/png/);
+    await expect(page.locator("#attachBtn")).toHaveCount(0);
+
+    await thumbs.last().locator(".evolucion-thumb-remove").click();
+    await expect(thumbs).toHaveCount(2);
+    await expect(page.locator("#attachBtn")).toHaveCount(0);
+  });
+
+  test("Nuevo día visible en la barra superior pasa la evolución a la entrada", async ({ page }) => {
+    await clickVisible(page, ["#processBtn"]);
+    await expect(page.locator("#toast")).toContainText("Evolución lista.", { timeout: 8_000 });
+    await page.locator("#newDayBtn").click();
+    await expect(page.locator("#toast")).toContainText("Nuevo día");
+    await expect(page.locator("#input")).toHaveValue(/EVOLUCIÓN PREVIA/);
+  });
+
+  test("camas: apretar y arrastrar reordena las pestañas", async ({ page }) => {
+    const chips = page.locator("#bedsTabs .evolucion-bed:not(.evolucion-bed-add)");
+    const before = await chips.allTextContents();
+    expect(before.length).toBeGreaterThanOrEqual(2);
+    if (isMobile(page)) {
+      await page.evaluate(async () => {
+        const list = Array.from(
+          document.querySelectorAll<HTMLButtonElement>("#bedsTabs .evolucion-bed:not(.evolucion-bed-add)"),
+        );
+        const from = list[1];
+        const to = list[0];
+        const fromRect = from.getBoundingClientRect();
+        const toRect = to.getBoundingClientRect();
+        const y = fromRect.top + fromRect.height / 2;
+        const startX = fromRect.left + fromRect.width / 2;
+        const moveX = toRect.left + 4;
+        const touchAt = (x: number): Touch =>
+          new Touch({ identifier: 1, target: from, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y });
+        from.dispatchEvent(
+          new TouchEvent("touchstart", {
+            bubbles: true,
+            cancelable: true,
+            touches: [touchAt(startX)],
+            targetTouches: [touchAt(startX)],
+            changedTouches: [touchAt(startX)],
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        document.dispatchEvent(
+          new TouchEvent("touchmove", {
+            bubbles: true,
+            cancelable: true,
+            touches: [touchAt(moveX)],
+            targetTouches: [touchAt(moveX)],
+            changedTouches: [touchAt(moveX)],
+          }),
+        );
+        document.dispatchEvent(
+          new TouchEvent("touchend", {
+            bubbles: true,
+            cancelable: true,
+            touches: [],
+            targetTouches: [],
+            changedTouches: [touchAt(moveX)],
+          }),
+        );
+      });
+    } else {
+      const first = (await chips.nth(0).boundingBox())!;
+      const second = (await chips.nth(1).boundingBox())!;
+      const y = second.y + second.height / 2;
+      await page.mouse.move(second.x + second.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(first.x + 4, y, { steps: 10 });
+      await page.mouse.up();
+    }
+    const after = await chips.allTextContents();
+    expect(after[0]).toBe(before[1]);
+    expect(after[1]).toBe(before[0]);
+    await expect(page.locator("#toast")).toContainText("Movida:");
+  });
+
+  test("Historial: versiones por cama, diff marcado como IA y deshacer", async ({ page }) => {
+    await showTab(page, "diagnostico");
+    await expect(page.locator("#historyBtn")).toContainText("Historial (1)");
+    const dx = page.locator(`${DX_COL} textarea`);
+    const original = await dx.inputValue();
+    await dx.fill(`${original}\n- DX MANUAL`);
+    await dx.blur();
+    await expect(page.locator("#historyBtn")).toContainText("Historial (2)");
+    await clickVisible(page, ["#processBtn"]);
+    await expect(page.locator("#toast")).toContainText("Evolución lista.", { timeout: 8_000 });
+    await expect(page.locator("#historyBtn")).toContainText("Historial (3)");
+    await page.locator("#historyBtn").click();
+    await expect(page.locator("#historyPanel")).toBeVisible();
+    await expect(page.locator("#historyPanel .diff-line.is-add.is-ai").first()).toBeVisible();
+    await page.locator("#undoBtn").click();
+    await expect(page.locator("#toast")).toContainText("Versión restaurada.");
+    await expect(dx).toHaveValue(/DX MANUAL/);
+  });
+
+  test("Modo revisión resalta datos sin respaldo en DX, EVO y PLAN", async ({ page }) => {
+    while ((await page.locator("#thumbs .evolucion-thumb-remove").count()) > 0) {
+      await page.locator("#thumbs .evolucion-thumb-remove").first().click();
+    }
+    await showTab(page, "diagnostico");
+    const dx = page.locator(`${DX_COL} textarea`);
+    const original = await dx.inputValue();
+    await dx.fill(`${original}\n- TROPONINA 99.9`);
+    await page.locator("#reviewModeBtn").click();
+    await expect(page.locator("#reviewModeBtn")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(`${DX_COL} .evolucion-col-review`)).toBeVisible();
+    await expect(
+      page.locator(`${DX_COL} .evolucion-review-token`).filter({ hasText: "99,9" }).or(
+        page.locator(`${DX_COL} .evolucion-review-token`).filter({ hasText: "99.9" }),
+      ).first(),
+    ).toBeVisible();
+    await expect(page.locator(`${DX_COL}`)).toHaveClass(/has-ungrounded/);
+  });
+
+  test("Primeros pasos: guía de 3 pasos y costo estimado antes de procesar", async ({ page }) => {
+    await expect(page.locator("#tokenChip")).toContainText("costo est. ≈ US$");
+    await openMenu(page);
+    await pickMenu(page, "Primeros pasos");
+    await expect(page.locator("#onboardingMock")).toBeVisible();
+    await expect(page.locator("#onbProgress")).toContainText("0 de 3 pasos");
+    await page.locator("#onbConnect").click();
+    await expect(page.locator("#onbStep1Status")).toContainText("Conexión OK");
+    await page.locator("#onbExample").click();
+    await expect(page.locator("#onbStep2Status")).toContainText("Ejemplo cargado");
+    await page.locator("#onbOpen").click();
+    await expect(page.locator("#onboardingMock")).toBeHidden();
+    await expect(page.locator("#onbProgress")).toContainText("3 de 3 pasos");
   });
 
   test("Recorrida y pendientes hechos se agregan a la EVO al reprocesar y al texto completo", async ({ page }) => {
@@ -1216,7 +1331,6 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);
     const topbar = (await page.locator(".evolucion-topbar").boundingBox())!;
     expect(topbar.y).toBeGreaterThanOrEqual(-1);
-    await expect(page.locator("#mobileBar")).toHaveCSS("opacity", "1");
     await page.locator("#input").evaluate((el) => (el as HTMLTextAreaElement).blur());
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(80);
@@ -1274,7 +1388,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator('.evolucion-nav-btn[data-nav="evolucion"]').click();
     await expect(page.locator("#emptyState")).toBeVisible();
     await expect(page.locator(".evolucion-results")).toBeHidden();
-    await expect(page.locator("#barHandoff")).toBeVisible();
+    await expect(page.locator("#handoffBtn")).toBeVisible();
     await page.locator("#emptyData").click();
     await expect(page.locator("#input")).toBeVisible();
     await expect(page.locator("#emptyState")).toBeHidden();
@@ -1360,10 +1474,11 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await audit("Pendientes");
     await showTab(page, "entrada");
     await expect(page.locator("#input")).toBeVisible();
-    for (const id of ["#barAttach", "#barProcess", "#barHandoff"]) await hit(id);
+    await expect(page.locator("#barAttach")).toHaveCount(0);
+    for (const id of ["#processBtn", "#handoffBtn"]) await hit(id);
     await expect(page.locator("#barWa")).toHaveCount(0);
     await expect(page.locator("#barMail")).toHaveCount(0);
-    for (const sel of [".evolucion-bed", ".evolucion-icon-btn", ".evolucion-nav-btn", "#barAttach", "#barProcess", "#barHandoff"]) {
+    for (const sel of [".evolucion-bed", ".evolucion-icon-btn", ".evolucion-nav-btn", "#processBtn", "#handoffBtn"]) {
       const h = (await page.locator(sel).first().boundingBox())!.height;
       expect(h, sel + " objetivo táctil de 44 px").toBeGreaterThanOrEqual(43.5);
     }
@@ -1427,7 +1542,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#shell")).toHaveClass(/is-topbar-collapsed/);
     const collapsed = (await page.locator(".evolucion-topbar").boundingBox())!;
     expect(collapsed.y + collapsed.height).toBeLessThanOrEqual(0);
-    await expect(page.locator("#barHandoff")).toBeVisible();
+    await expect(page.locator("#mobileBar")).toHaveCount(0);
     await page.evaluate(() => window.scrollBy(0, -40));
     await page.waitForTimeout(260);
     await expect(page.locator("#shell")).not.toHaveClass(/is-topbar-collapsed/);

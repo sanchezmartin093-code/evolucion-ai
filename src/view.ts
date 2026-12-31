@@ -23,6 +23,15 @@ import {
   type ModelInfo,
 } from "./ai";
 import { formatTokenCount, providerKeyFor } from "./settings";
+import {
+  columnsEqual,
+  diffColumns,
+  hasChanges,
+  pushHistory,
+  type HistoryOrigin,
+  type HistoryVersion,
+} from "./history";
+import { estimateCostUsd, formatUsd } from "./pricing";
 import type { ClinicalTemplate } from "./templates";
 import { EXAMPLE_INPUT, EXAMPLE_PATIENT } from "./examples";
 import {
@@ -63,7 +72,6 @@ import { PlainTextController } from "./plainText";
 import {
   buildBedsNavSection,
   buildFeedbackSection,
-  buildMobileBarSection,
   buildOutputSection,
   buildPrevInputSection,
   type ColumnBox,
@@ -89,7 +97,7 @@ export class EvolucionView extends ItemView {
   private inputEl!: HTMLTextAreaElement;
   private processBtn!: HTMLButtonElement;
   private shortenBtn!: HTMLButtonElement;
-  private attachBtn!: HTMLButtonElement;
+  private galleryBtn!: HTMLButtonElement;
   private fileInputEl!: HTMLInputElement;
   private thumbsEl!: HTMLElement;
   private limitsPanel!: LimitsPanel;
@@ -100,6 +108,12 @@ export class EvolucionView extends ItemView {
   private plainShareBtn!: HTMLButtonElement;
   private patientEl!: HTMLInputElement;
   private checklistEl!: HTMLElement;
+  private reviewModeBtn!: HTMLButtonElement;
+  private historyBtn!: HTMLButtonElement;
+  private undoBtn!: HTMLButtonElement;
+  private historyEl!: HTMLElement;
+  private reviewMode = false;
+  private historyOpen = false;
   private rawDetailsEl!: HTMLDetailsElement;
   private rawPreEl!: HTMLElement;
   private boxes = new Map<ColumnKey, ColumnBox>();
@@ -111,7 +125,16 @@ export class EvolucionView extends ItemView {
   private activeBedId = "";
   private bedsTabsEl!: HTMLElement;
   private bedsEl!: HTMLElement;
+  private newDayBtn!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
+  private bedDragState: {
+    chip: HTMLButtonElement;
+    startX: number;
+    active: boolean;
+    kind: "mouse" | "touch";
+    timer: number | null;
+  } | null = null;
+  private suppressBedClick = false;
   private advancedMode = false;
   private topbarCollapse = new ScrollCollapseController({
     collapseAfter: 32,
@@ -137,11 +160,6 @@ export class EvolucionView extends ItemView {
   private reviewOpen = false;
   private extrasPanel!: ExtrasPanel;
   private plain!: PlainTextController;
-  private barHandoffBtn!: HTMLButtonElement;
-  private barAttachBtn!: HTMLButtonElement;
-  private barProcessBtn!: HTMLButtonElement;
-  private barShortenBtn!: HTMLButtonElement;
-  private barCopyBtn!: HTMLButtonElement;
   private stopBtns: HTMLButtonElement[] = [];
   private stage: Stage = "cargar";
   private resultTab: ResultTab = "evolucion";
@@ -193,9 +211,25 @@ export class EvolucionView extends ItemView {
     const top = buildBedsNavSection(topbar);
     this.bedsEl = top.bedsEl;
     this.bedsTabsEl = top.bedsTabsEl;
+    this.newDayBtn = top.newDayBtn;
     this.menuBtn = top.menuBtn;
     this.navBtns = top.navBtns;
+    this.registerDomEvent(this.newDayBtn, "click", () => this.startNewDay());
     this.registerDomEvent(this.menuBtn, "click", (event) => this.openMainMenu(event));
+    this.registerDomEvent(document, "pointermove", (event) => this.onBedDragPointerMove(event));
+    this.registerDomEvent(document, "pointerup", () => {
+      if (this.bedDragState?.kind === "mouse") this.finishBedDrag(true);
+    });
+    this.registerDomEvent(document, "pointercancel", () => {
+      if (this.bedDragState?.kind === "mouse") this.finishBedDrag(false);
+    });
+    this.registerDomEvent(document, "touchmove", (event) => this.onBedDragTouchMove(event), { passive: false });
+    this.registerDomEvent(document, "touchend", () => {
+      if (this.bedDragState?.kind === "touch") this.finishBedDrag(true);
+    });
+    this.registerDomEvent(document, "touchcancel", () => {
+      if (this.bedDragState?.kind === "touch") this.finishBedDrag(false);
+    });
     for (const [id, btn] of this.navBtns) {
       this.registerDomEvent(btn, "click", () => this.onNavClick(id));
     }
@@ -214,27 +248,11 @@ export class EvolucionView extends ItemView {
     this.rawDetailsEl = feedback.rawDetailsEl;
     this.rawPreEl = feedback.rawPreEl;
 
-    const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
-
-    const prev = buildPrevInputSection(inputWrap);
-    this.patientEl = prev.patientEl;
-    this.inputEl = prev.inputEl;
-    this.registerDomEvent(prev.introExampleBtn, "click", () => {
-      void this.loadExample();
-    });
-    this.registerDomEvent(prev.pasteBtn, "click", () => {
-      void this.pasteInputFromClipboard();
-    });
-    this.registerDomEvent(prev.copyBtn, "click", () => {
-      void this.copyInputText(prev.copyBtn);
-    });
-
-    const toolbar = inputWrap.createDiv({ cls: "evolucion-toolbar" });
+    const toolbar = shell.createDiv({ cls: "evolucion-toolbar" });
     this.processBtn = toolbar.createEl("button", {
       cls: "mod-cta",
       text: tr("Procesar"),
     });
-    this.attachBtn = toolbar.createEl("button", { text: tr("Adjuntar fotos") });
     this.shortenBtn = toolbar.createEl("button", { text: tr("Acortar") });
     this.processAllBtn = toolbar.createEl("button", {
       text: tr("Procesar todas"),
@@ -263,6 +281,21 @@ export class EvolucionView extends ItemView {
     });
     this.fileInputEl.multiple = true;
 
+    const inputWrap = shell.createDiv({ cls: "evolucion-input-wrap" });
+
+    const prev = buildPrevInputSection(inputWrap);
+    this.patientEl = prev.patientEl;
+    this.inputEl = prev.inputEl;
+    this.registerDomEvent(prev.introExampleBtn, "click", () => {
+      void this.loadExample();
+    });
+    this.registerDomEvent(prev.pasteBtn, "click", () => {
+      void this.pasteInputFromClipboard();
+    });
+    this.registerDomEvent(prev.copyBtn, "click", () => {
+      void this.copyInputText(prev.copyBtn);
+    });
+
     this.limitsPanel = new LimitsPanel(
       {
         columns: () => this.plugin.settings.columns,
@@ -276,6 +309,14 @@ export class EvolucionView extends ItemView {
     );
 
     this.thumbsEl = inputWrap.createDiv({ cls: "evolucion-thumbs" });
+    this.galleryBtn = inputWrap.createEl("button", {
+      cls: "evolucion-gallery-btn",
+      text: tr("Cargar desde Google Fotos o galería"),
+      attr: {
+        type: "button",
+        title: tr("Cargar imágenes directo desde Google Fotos o la galería"),
+      },
+    });
     this.tokenChipEl = inputWrap.createDiv({ cls: "evolucion-token-chip" });
 
     const out = buildOutputSection(shell, this.plugin.settings.columns);
@@ -299,7 +340,6 @@ export class EvolucionView extends ItemView {
       plainTextEl: () => this.plainTextEl,
       plainCopyBtn: () => this.plainCopyBtn,
       plainShareBtn: () => this.plainShareBtn,
-      barCopyBtn: () => this.barCopyBtn,
       confirmIfUngrounded: (action) => this.confirmIfUngrounded(action),
       updateChecklist: () => this.updateChecklist(),
       updateActiveChipLabel: () => this.updateActiveChipLabel(),
@@ -325,8 +365,34 @@ export class EvolucionView extends ItemView {
         this.scheduleDraftSave();
         this.scheduleAutosize();
       });
+      this.registerDomEvent(box.textEl, "blur", () => {
+        this.commitHistorySnapshot("manual");
+      });
       this.updateCounter(key);
     }
+    this.reviewModeBtn = out.reviewModeBtn;
+    this.historyBtn = out.historyBtn;
+    this.undoBtn = out.undoBtn;
+    this.historyEl = out.historyEl;
+    this.registerDomEvent(this.reviewModeBtn, "click", () => {
+      this.reviewMode = !this.reviewMode;
+      this.reviewModeBtn.setAttribute("aria-pressed", this.reviewMode ? "true" : "false");
+      this.updateColumnReviews();
+    });
+    this.registerDomEvent(this.historyBtn, "click", () => {
+      this.historyOpen = !this.historyOpen;
+      this.historyEl.classList.toggle("evolucion-hidden", !this.historyOpen);
+      this.historyBtn.setAttribute("aria-expanded", this.historyOpen ? "true" : "false");
+      if (this.historyOpen) this.renderHistoryPanel();
+    });
+    this.registerDomEvent(this.undoBtn, "click", () => this.undoHistory());
+    this.registerDomEvent(this.historyEl, "click", (event) => {
+      const target = event.target as HTMLElement | null;
+      const restore = target?.closest<HTMLElement>("[data-restore-version]");
+      if (!restore) return;
+      const index = Number.parseInt(restore.dataset.restoreVersion ?? "", 10);
+      if (Number.isFinite(index)) this.restoreHistory(index);
+    });
     this.checklistEl = out.checklistEl;
     this.reviewChipEl = out.reviewChipEl;
     this.reviewChipTextEl = out.reviewChipTextEl;
@@ -352,7 +418,6 @@ export class EvolucionView extends ItemView {
       },
       shell,
     );
-    this.buildMobileBar(shell);
 
     this.registerDomEvent(this.patientEl, "input", () => {
       this.plain.updatePlainText();
@@ -388,7 +453,7 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.processBtn, "click", () => {
       void this.process();
     });
-    this.registerDomEvent(this.attachBtn, "click", () => {
+    this.registerDomEvent(this.galleryBtn, "click", () => {
       this.fileInputEl.click();
     });
     this.registerDomEvent(this.shortenBtn, "click", () => {
@@ -562,32 +627,6 @@ export class EvolucionView extends ItemView {
     this.updateKeyBanner();
   }
 
-  private buildMobileBar(parent: HTMLElement): void {
-    const bar = buildMobileBarSection(parent);
-    this.barAttachBtn = bar.barAttachBtn;
-    this.barProcessBtn = bar.barProcessBtn;
-    this.barShortenBtn = bar.barShortenBtn;
-    this.barCopyBtn = bar.barCopyBtn;
-    this.barHandoffBtn = bar.barHandoffBtn;
-    this.stopBtns.push(bar.stopBtn);
-    this.registerDomEvent(bar.stopBtn, "click", () => this.requestStopAll());
-    this.registerDomEvent(this.barHandoffBtn, "click", () => {
-      void this.plugin.activateHandoffView();
-    });
-    this.registerDomEvent(this.barAttachBtn, "click", () => {
-      this.fileInputEl.click();
-    });
-    this.registerDomEvent(this.barProcessBtn, "click", () => {
-      void this.process();
-    });
-    this.registerDomEvent(this.barCopyBtn, "click", () => {
-      void this.copyActiveColumnOrPlain();
-    });
-    this.registerDomEvent(this.barShortenBtn, "click", () => {
-      void this.shortenOverLimit();
-    });
-  }
-
   /* ---------- Menús ---------- */
 
   private showMenu(event: MouseEvent, build: (menu: Menu) => void): void {
@@ -727,13 +766,22 @@ export class EvolucionView extends ItemView {
       warnings.push(tr("este modelo no lee fotos"));
     }
     const warn = warnings.length ? ` · ⚠ ${warnings.join(" · ")}` : "";
-    this.tokenChipEl.setText(
-      tf("≈ {tokens} tokens de entrada (estimado){ctx}{warn}", {
-        tokens: formatTokenCount(approx),
-        ctx,
-        warn,
-      }),
+    const base = tf("≈ {tokens} tokens de entrada (estimado){ctx}{warn}", {
+      tokens: formatTokenCount(approx),
+      ctx,
+      warn,
+    });
+    const costUsd = estimateCostUsd(
+      this.plugin.settings.model,
+      approx,
+      1200,
+      this.plugin.settings.baseUrl,
     );
+    const costText =
+      costUsd === null
+        ? ""
+        : ` · ${tf("costo est. ≈ {cost}", { cost: formatUsd(costUsd) })}`;
+    this.tokenChipEl.setText(base + costText);
   }
 
   /** Model info from the last refreshed models cache (Ollama /api/show, OpenRouter, etc.), else curated. */
@@ -857,8 +905,22 @@ export class EvolucionView extends ItemView {
       if (this.pendingIds.has(bed.id) && status !== "over") status = "pending";
       if (status !== "empty") chip.dataset.status = status;
       chip.addEventListener("click", () => {
+        if (this.suppressBedClick) return;
         void this.selectBed(bed.id);
       });
+      chip.addEventListener("pointerdown", (event) => {
+        if (event.pointerType && event.pointerType !== "mouse") return;
+        if (this.busy || event.button !== 0) return;
+        this.startBedDrag(chip, event.clientX, "mouse");
+      });
+      chip.addEventListener(
+        "touchstart",
+        (event) => {
+          if (this.busy || event.touches.length !== 1) return;
+          this.startBedDrag(chip, event.touches[0].clientX, "touch");
+        },
+        { passive: true },
+      );
     }
     const add = this.bedsTabsEl.createEl("button", {
       cls: "evolucion-bed evolucion-bed-add",
@@ -947,6 +1009,126 @@ export class EvolucionView extends ItemView {
     this.renderBedTabs();
   }
 
+  private clearBedDrag(): void {
+    if (!this.bedDragState) return;
+    if (this.bedDragState.timer !== null) window.clearTimeout(this.bedDragState.timer);
+    this.bedDragState.chip?.classList.remove("is-dragging");
+    this.bedsTabsEl?.classList.remove("is-dragging");
+    this.bedDragState = null;
+  }
+
+  private startBedDrag(chip: HTMLButtonElement, clientX: number, kind: "mouse" | "touch"): void {
+    if (this.bedDragState) this.clearBedDrag();
+    this.bedDragState = { chip, startX: clientX, active: false, kind, timer: null };
+    if (kind === "touch") {
+      this.bedDragState.timer = window.setTimeout(() => this.beginBedDrag(), 280);
+    }
+  }
+
+  private beginBedDrag(): void {
+    const state = this.bedDragState;
+    if (!state || state.active) return;
+    if (this.busy) {
+      this.clearBedDrag();
+      return;
+    }
+    state.active = true;
+    if (state.timer !== null) {
+      window.clearTimeout(state.timer);
+      state.timer = null;
+    }
+    state.chip.classList.add("is-dragging");
+    this.bedsTabsEl?.classList.add("is-dragging");
+  }
+
+  private moveBedDrag(clientX: number): void {
+    const state = this.bedDragState;
+    if (!state || !state.active || !this.bedsTabsEl) return;
+    const chip = state.chip;
+    const chips = Array.from(
+      this.bedsTabsEl.querySelectorAll<HTMLButtonElement>(".evolucion-bed:not(.evolucion-bed-add)"),
+    );
+    let before: HTMLButtonElement | null = null;
+    for (const other of chips) {
+      if (other === chip) continue;
+      const rect = other.getBoundingClientRect();
+      if (clientX < rect.left + rect.width / 2) {
+        before = other;
+        break;
+      }
+    }
+    if (before) {
+      if (chip.nextElementSibling !== before) this.bedsTabsEl.insertBefore(chip, before);
+    } else {
+      const add = this.bedsTabsEl.querySelector(".evolucion-bed-add");
+      if (add) this.bedsTabsEl.insertBefore(chip, add);
+      else this.bedsTabsEl.appendChild(chip);
+    }
+  }
+
+  private onBedDragPointerMove(event: PointerEvent): void {
+    const state = this.bedDragState;
+    if (!state || state.kind !== "mouse") return;
+    if (!state.active) {
+      if (Math.abs(event.clientX - state.startX) < 6) return;
+      this.beginBedDrag();
+    }
+    event.preventDefault();
+    this.moveBedDrag(event.clientX);
+  }
+
+  private onBedDragTouchMove(event: TouchEvent): void {
+    const state = this.bedDragState;
+    if (!state || state.kind !== "touch") return;
+    const x = event.touches[0]?.clientX ?? state.startX;
+    if (!state.active) {
+      if (Math.abs(x - state.startX) > 10) this.clearBedDrag();
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    this.moveBedDrag(x);
+  }
+
+  private finishBedDrag(commit: boolean): void {
+    const state = this.bedDragState;
+    if (!state) return;
+    const wasActive = state.active;
+    this.clearBedDrag();
+    if (!wasActive) return;
+    this.suppressBedClick = true;
+    window.setTimeout(() => {
+      this.suppressBedClick = false;
+    }, 80);
+    if (!commit) {
+      this.renderBedTabs();
+      return;
+    }
+    const chips = Array.from(
+      this.bedsTabsEl.querySelectorAll<HTMLButtonElement>(".evolucion-bed:not(.evolucion-bed-add)"),
+    );
+    const order = chips.map((el) => el.dataset.bedId ?? "");
+    const byId = new Map(this.beds.map((bed) => [bed.id, bed]));
+    const valid = order.length === this.beds.length && order.every((id) => byId.has(id));
+    if (!valid) {
+      this.renderBedTabs();
+      return;
+    }
+    const unchanged = order.every((id, index) => this.beds[index]?.id === id);
+    if (unchanged) {
+      this.renderBedTabs();
+      return;
+    }
+    const reordered = order.map((id) => byId.get(id)).filter((bed): bed is (typeof this.beds)[number] => Boolean(bed));
+    reordered.forEach((bed, index) => {
+      bed.order = index + 1;
+    });
+    this.beds = reordered;
+    for (const bed of reordered) void saveBed(bed);
+    this.renderBedTabs();
+    this.updateActiveChipLabel();
+    new Notice(tr("Cama movida."), 2000);
+  }
+
   private async initBeds(): Promise<void> {
     this.beds = await listBeds();
     this.bedsWithImages = new Set();
@@ -1002,7 +1184,15 @@ export class EvolucionView extends ItemView {
     this.renderThumbs();
     this.updateActiveChipLabel();
     this.updateTokenChip();
+    if (
+      (!bed.history || !bed.history.length) &&
+      COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim().length > 0)
+    ) {
+      bed.history = pushHistory(bed.history, bed.columns, "ia");
+      void saveBed(bed);
+    }
     this.updateChecklist();
+    this.renderHistoryTools();
     this.extrasPanel.loadBed(bed);
     this.updateStaleBanner();
     this.scheduleAutosize();
@@ -1156,6 +1346,7 @@ export class EvolucionView extends ItemView {
     this.showRaw(null);
     bed.note = undefined;
     bed.processedSig = undefined;
+    bed.history = [];
     this.readDomIntoBed(bed);
     await saveBed(bed);
     await clearBedImages(bed.id);
@@ -1184,6 +1375,10 @@ export class EvolucionView extends ItemView {
     if (this.draftTimer !== null) {
       window.clearTimeout(this.draftTimer);
       this.draftTimer = null;
+    }
+    const beforeDay = this.currentColumns();
+    if (COLUMN_KEYS.some((key) => beforeDay[key].trim())) {
+      bed.history = pushHistory(bed.history, beforeDay, "dia");
     }
     for (const key of COLUMN_KEYS) {
       const box = this.boxes.get(key);
@@ -1389,21 +1584,9 @@ export class EvolucionView extends ItemView {
     this.setTabStatus(key, hasText ? tabStatus : "");
     this.plain?.updatePlainText();
     this.updateChecklist();
-    this.updateBarShorten();
     this.updateActiveChipLabel();
     this.updateEmptyState();
     this.scheduleAutosize();
-  }
-
-  private updateBarShorten(): void {
-    if (!this.barShortenBtn) return;
-    const over = COLUMN_KEYS.some((key) => {
-      const spec = this.spec(key);
-      const box = this.boxes.get(key);
-      if (!box || !spec.limit || spec.limit <= 0) return false;
-      return limitStatus(box.textEl.value, spec.limit, spec.unit).over > 0;
-    });
-    this.barShortenBtn.classList.toggle("evolucion-hidden", !over);
   }
 
   private updateChecklist(): void {
@@ -1419,12 +1602,14 @@ export class EvolucionView extends ItemView {
           omitEmpty: template.omitEmpty,
         })
       : [];
+    const violations = hasContent ? this.ungroundedNow() : [];
     if (hasContent) {
-      for (const warning of guardianWarnings(this.ungroundedNow())) {
+      for (const warning of guardianWarnings(violations)) {
         if (warnings.length >= 14) break;
         warnings.push(warning);
       }
     }
+    this.updateColumnReviews(violations);
 
     this.reviewBodyEl.empty();
     this.checklistEl.removeClass("is-ok", "is-warn", "evolucion-hidden");
@@ -1448,6 +1633,178 @@ export class EvolucionView extends ItemView {
       for (const warning of warnings) list.createEl("li", { text: warning });
     }
     this.applyReviewOpen();
+  }
+
+
+  private commitHistorySnapshot(origin: HistoryOrigin): void {
+    const bed = this.activeBed();
+    if (!bed) return;
+    const cols = this.currentColumns();
+    if (!COLUMN_KEYS.some((key) => cols[key].trim())) return;
+    const before = bed.history?.length ?? 0;
+    bed.history = pushHistory(bed.history, cols, origin);
+    if ((bed.history?.length ?? 0) !== before) {
+      void saveBed(bed);
+      this.renderHistoryTools();
+    }
+  }
+
+  private renderHistoryTools(): void {
+    const bed = this.activeBed();
+    const count = bed?.history?.length ?? 0;
+    this.undoBtn.disabled = count < 2;
+    this.historyBtn.setText(tr("Historial") + (count ? ` (${count})` : ""));
+    this.historyBtn.setAttribute("aria-expanded", this.historyOpen ? "true" : "false");
+    if (this.historyOpen) this.renderHistoryPanel();
+  }
+
+  private historyOriginLabel(origin: HistoryOrigin): string {
+    if (origin === "ia") return tr("Generado por IA");
+    if (origin === "dia") return tr("Nuevo día (base)");
+    if (origin === "restore") return tr("Restaurado");
+    return tr("Cambio manual");
+  }
+
+  private renderHistoryPanel(): void {
+    this.historyEl.empty();
+    const bed = this.activeBed();
+    const history: HistoryVersion[] = bed?.history ?? [];
+    const head = this.historyEl.createDiv({ cls: "evolucion-history-head" });
+    head.createDiv({ cls: "evolucion-history-title", text: tr("Historial de versiones") });
+    if (!history.length) {
+      this.historyEl.createDiv({ cls: "evolucion-history-empty", text: tr("Todavía no hay versiones.") });
+      return;
+    }
+    for (let index = history.length - 1; index >= 0; index--) {
+      const version = history[index];
+      const prev = index > 0 ? history[index - 1].columns : { diagnostico: "", evolucion: "", plan: "" };
+      const item = this.historyEl.createDiv({ cls: "evolucion-history-item" });
+      item.dataset.version = String(index);
+      const meta = item.createDiv({ cls: "evolucion-history-meta" });
+      const left = meta.createDiv({ cls: "evolucion-history-left" });
+      left.createSpan({ text: new Date(version.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
+      left.createSpan({
+        cls: version.origin === "ia" ? "evolucion-history-badge" : "evolucion-history-badge is-manual",
+        text: this.historyOriginLabel(version.origin),
+      });
+      const restore = meta.createEl("button", {
+        cls: "evolucion-history-restore",
+        text: tr("Restaurar"),
+        attr: { type: "button", "data-restore-version": String(index) },
+      });
+      restore.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.restoreHistory(index);
+      });
+      const diff = diffColumns(prev, version.columns);
+      for (const key of COLUMN_KEYS) {
+        if (!hasChanges(diff[key])) continue;
+        item.createDiv({ cls: "evolucion-diff-col", text: this.spec(key).title.toUpperCase() });
+        const box = item.createDiv({ cls: "evolucion-diff" });
+        for (const line of diff[key]) {
+          if (line.type === "same") continue;
+          const cls =
+            "diff-line " +
+            (line.type === "del" ? "is-del" : "is-add" + (version.origin === "ia" ? " is-ai" : ""));
+          box.createSpan({ cls, text: (line.type === "del" ? "− " : "+ ") + line.text });
+        }
+      }
+    }
+  }
+
+  private applyHistoryVersion(columns: Columns): void {
+    for (const key of COLUMN_KEYS) {
+      const box = this.boxes.get(key);
+      if (!box) continue;
+      box.textEl.value = columns[key] ?? "";
+      this.markCopied(key, false);
+      this.updateCounter(key);
+    }
+    const bed = this.activeBed();
+    if (bed) {
+      bed.columns = {
+        diagnostico: columns.diagnostico ?? "",
+        evolucion: columns.evolucion ?? "",
+        plan: columns.plan ?? "",
+      };
+    }
+    this.plain.updatePlainText();
+    this.updateChecklist();
+    this.renderHistoryTools();
+    this.scheduleAutosize();
+  }
+
+  private restoreHistory(index: number): void {
+    const bed = this.activeBed();
+    if (!bed || !bed.history) return;
+    const target = bed.history[index];
+    if (!target) return;
+    const current = this.currentColumns();
+    if (COLUMN_KEYS.some((key) => current[key].trim())) {
+      bed.history = pushHistory(bed.history, current, "manual");
+    }
+    this.applyHistoryVersion(target.columns);
+    bed.history = pushHistory(bed.history, target.columns, "restore");
+    void saveBed(bed);
+    this.renderHistoryTools();
+    new Notice(tr("Versión restaurada."), 2500);
+  }
+
+  private undoHistory(): void {
+    const bed = this.activeBed();
+    if (!bed || !bed.history || bed.history.length < 2) {
+      new Notice(tr("No hay versiones para deshacer."), 2500);
+      return;
+    }
+    const current = this.currentColumns();
+    const latest = bed.history[bed.history.length - 1];
+    if (!columnsEqual(current, latest.columns)) {
+      bed.history = pushHistory(bed.history, current, "manual");
+    }
+    const previous = bed.history[bed.history.length - 2];
+    if (!previous) return;
+    this.applyHistoryVersion(previous.columns);
+    bed.history = pushHistory(bed.history, previous.columns, "restore");
+    void saveBed(bed);
+    this.renderHistoryTools();
+    new Notice(tr("Versión restaurada."), 2500);
+  }
+
+  private updateColumnReviews(violations?: GuardianViolation[]): void {
+    const list = violations ?? this.ungroundedNow();
+    for (const key of COLUMN_KEYS) {
+      const box = this.boxes.get(key);
+      if (!box) continue;
+      const mine = list.filter((v) => v.column === key);
+      box.colEl.classList.toggle("has-ungrounded", this.reviewMode && mine.length > 0);
+      box.reviewEl.empty();
+      if (!this.reviewMode || !mine.length) {
+        box.reviewEl.hidden = true;
+        continue;
+      }
+      box.reviewEl.hidden = false;
+      for (const violation of mine) {
+        const row = box.reviewEl.createDiv({ cls: "evolucion-review-row" });
+        const mark = row.createEl("mark", {
+          cls: "evolucion-review-token",
+          text: violation.token,
+          attr: { title: tr("Dato sin respaldo en el texto") },
+        });
+        mark.addEventListener("click", () => {
+          const value = box.textEl.value;
+          let idx = value.toUpperCase().indexOf(violation.token.toUpperCase());
+          if (idx < 0) idx = value.toUpperCase().indexOf(violation.token.split(",")[0].toUpperCase());
+          if (idx >= 0) {
+            box.textEl.focus();
+            box.textEl.setSelectionRange(idx, idx + violation.token.length);
+          }
+        });
+        if (violation.context) {
+          const ctx = violation.context.length > 90 ? violation.context.slice(0, 87) + "…" : violation.context;
+          row.createSpan({ cls: "evolucion-review-ctx", text: ctx });
+        }
+      }
+    }
   }
 
   private markCopied(key: ColumnKey, copied: boolean): void {
@@ -1498,31 +1855,18 @@ export class EvolucionView extends ItemView {
     }, 1500);
   }
 
-  private async copyActiveColumnOrPlain(): Promise<void> {
-    if (this.resultTab === "todo") {
-      await this.plain.copyPlain();
-      return;
-    }
-    await this.copyColumn(this.resultTab);
-  }
-
   private setBusy(busy: boolean): void {
     this.busy = busy;
     this.processBtn.disabled = busy;
     this.processAllBtn.disabled = busy;
     this.shortenBtn.disabled = busy;
-    this.attachBtn.disabled = busy;
+    this.galleryBtn.disabled = busy;
     this.exportAllBtn.disabled = busy;
-    this.barAttachBtn.disabled = busy;
-    this.barProcessBtn.disabled = busy;
-    this.barShortenBtn.disabled = busy;
-    this.barCopyBtn.disabled = busy;
-    this.barHandoffBtn.disabled = busy;
+    this.newDayBtn.disabled = busy;
     this.handoffToolbarBtn.disabled = busy;
     if (this.staleUpdateBtn) this.staleUpdateBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);
     this.processBtn.setText(busy ? tr("Procesando…") : tr("Procesar"));
-    this.barProcessBtn.setText(busy ? tr("Procesando…") : tr("Procesar"));
   }
 
   private setQueueRunning(running: boolean): void {
@@ -1586,8 +1930,6 @@ export class EvolucionView extends ItemView {
 
   private renderThumbs(): void {
     this.thumbsEl.empty();
-    const count = this.images.length;
-    this.barAttachBtn?.setText(count ? tf("Fotos · {count}", { count }) : tr("Fotos"));
     for (const image of this.images) {
       const card = this.thumbsEl.createDiv({ cls: "evolucion-thumb" });
       const photo = card.createDiv({ cls: "evolucion-thumb-photo" });
@@ -1634,8 +1976,7 @@ export class EvolucionView extends ItemView {
     this.fileInputEl.value = "";
     if (!files.length) return;
 
-    this.attachBtn.disabled = true;
-    this.barAttachBtn.disabled = true;
+    this.galleryBtn.disabled = true;
     let added = 0;
     try {
       for (let index = 0; index < files.length; index++) {
@@ -1666,8 +2007,7 @@ export class EvolucionView extends ItemView {
       }
     } finally {
       this.setStatus("");
-      this.attachBtn.disabled = this.busy;
-      this.barAttachBtn.disabled = this.busy;
+      this.galleryBtn.disabled = this.busy;
     }
     if (added) {
       this.renderThumbs();
@@ -1707,6 +2047,7 @@ export class EvolucionView extends ItemView {
     );
 
     try {
+      this.commitHistorySnapshot("manual");
       const template = this.activeTemplate();
       const activeBefore = this.activeBed();
       const extras = activeBefore;
@@ -1722,6 +2063,7 @@ export class EvolucionView extends ItemView {
       this.persistDraft();
       const bed = this.activeBed();
       if (bed) {
+        bed.history = pushHistory(bed.history, result.columns, "ia");
         this.rememberNote(bed, result);
         markBedProcessed(bed, this.images);
         this.pendingIds.delete(bed.id);
@@ -1732,6 +2074,7 @@ export class EvolucionView extends ItemView {
       if (result.savedFile) this.showSaved(result.savedFile);
       this.setStage("resultado");
       this.setResultTab("evolucion");
+      this.renderHistoryTools();
 
       const parts: string[] = [tr("Evolución lista.")];
       if (result.shortened.length) {
@@ -1812,7 +2155,11 @@ export class EvolucionView extends ItemView {
             bed.templateId,
             extras,
           );
+          if (COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim())) {
+            bed.history = pushHistory(bed.history, bed.columns, "manual");
+          }
           bed.columns = { ...result.columns };
+          bed.history = pushHistory(bed.history, result.columns, "ia");
           bed.updatedAt = Date.now();
           markBedProcessed(bed, images);
           this.rememberNote(bed, result);
@@ -1929,7 +2276,6 @@ export class EvolucionView extends ItemView {
       return;
     }
     this.markCopied(key, true);
-    this.flashCopied(this.barCopyBtn, tr("Copiar"));
     new Notice(tf("{title} copiado.", { title: this.spec(key).title }));
   }
 }

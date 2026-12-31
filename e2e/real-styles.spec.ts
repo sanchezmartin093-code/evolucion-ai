@@ -8,10 +8,6 @@ test.describe("styles.css real (fixture sin mockup)", () => {
     test.skip(!isMobile(page), "solo móvil");
     for (const theme of ["dark", "light"]) {
       await page.goto(`${REAL}/e2e/real-styles-fixture.html?mobile=1&theme=${theme}`);
-      const viewport = page.viewportSize()!;
-      const navbar = (await page.locator("#navbar").boundingBox())!;
-      const bar = page.locator("#mobileBar");
-      await expect(bar).toBeVisible();
       // Keyboard focus ring is visible.
       await page.keyboard.press("Tab");
       const focusStyle = await page.evaluate(() => {
@@ -77,29 +73,6 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       const nav = (await page.locator(".evolucion-nav").boundingBox())!;
       expect(nav.y).toBeGreaterThan(topbar.y);
       expect(nav.y + nav.height).toBeLessThanOrEqual(topbar.y + topbar.height + 1);
-      const barBox = (await bar.boundingBox())!;
-      expect(barBox.y + barBox.height, `barra sobre navbar (${theme})`).toBeLessThanOrEqual(navbar.y + 1);
-      expect(barBox.y).toBeGreaterThan(0);
-      for (const id of ["#barCopy", "#barShorten", "#barHandoff"]) {
-        const box = (await page.locator(id).boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(43.5);
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
-        const hit = await page.evaluate(
-          ([x, y, sel]) => {
-            const el = document.elementFromPoint(x, y);
-            const target = document.querySelector(sel);
-            return Boolean(el && target && (el === target || target.contains(el)));
-          },
-          [box.x + box.width / 2, box.y + box.height / 2, id] as const,
-        );
-        expect(hit, `${id} clicable (${theme})`).toBe(true);
-      }
-      await page.locator("#shell").evaluate((el) => (el as HTMLElement).dataset.stage = "cargar");
-      for (const id of ["#barAttach", "#barProcess"]) {
-        const box = (await page.locator(id).boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(40);
-      }
       await page.locator("#shell").evaluate((el) => (el as HTMLElement).dataset.stage = "resultado");
       await page.locator("#view").evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await page.waitForTimeout(60);
@@ -154,27 +127,21 @@ test.describe("styles.css real (fixture sin mockup)", () => {
       await expect(page.locator("#status")).toHaveAttribute("aria-live", "polite");
       await expect(page.locator("#output")).toBeVisible();
       await expect(page.locator("#status")).toBeVisible();
-      await expect(page.locator(".evolucion-col .evolucion-copy").first()).toBeHidden();
+      await expect(page.locator('.evolucion-col[data-column="evolucion"] .evolucion-copy')).toBeVisible();
+      const copyHeight = (await page.locator('.evolucion-col[data-column="evolucion"] .evolucion-copy').boundingBox())!.height;
+      expect(copyHeight).toBeGreaterThanOrEqual(43.5);
       await expect(page.locator(".evolucion-col-text").first()).toHaveCSS("font-size", "16px");
-      await expect(page.locator("#mobileBar")).toHaveCSS("position", "sticky");
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,
       );
       expect(overflow, `sin scroll horizontal de página (${theme})`).toBe(true);
-      const lastBottom = await page.evaluate(() => {
-        const col = document.querySelector(".evolucion-col");
-        const rect = col!.getBoundingClientRect();
-        const barEl = document.querySelector("#mobileBar")!.getBoundingClientRect();
-        return { colBottom: rect.bottom, barTop: barEl.top };
-      });
-      expect(lastBottom.colBottom).toBeLessThanOrEqual(lastBottom.barTop + 1);
     }
   });
 
   test("vista principal escritorio: columnas visibles y sin barra móvil", async ({ page }) => {
     test.skip(isMobile(page), "solo escritorio");
     await page.goto(`${REAL}/e2e/real-styles-fixture.html?theme=light`);
-    await expect(page.locator("#mobileBar")).toBeHidden();
+    await expect(page.locator("#mobileBar")).toHaveCount(0);
     await expect(page.locator(".evolucion-nav")).toBeHidden();
     await expect(page.locator(".evolucion-col .evolucion-copy").first()).toBeVisible();
     await expect(page.locator("#topbar")).toHaveCSS("display", "contents");

@@ -93,14 +93,14 @@ export function buildPrevInputSection(inputWrap: HTMLElement): PrevInputRefs {
   const patientRow = inputWrap.createDiv({ cls: "evolucion-patient" });
   patientRow.createDiv({
     cls: "evolucion-patient-label",
-    text: "PACIENTE / CAMA / SERVICIO",
+    text: tr("PACIENTE"),
   });
   const patientEl = patientRow.createEl("input", {
     cls: "evolucion-patient-input",
     attr: {
       type: "text",
-      placeholder: tr("Opcional: ej. PÉREZ, JUAN — CAMA 12 — CLÍNICA MÉDICA"),
-      "aria-label": tr("Paciente, cama o servicio"),
+      placeholder: tr("Opcional: ej. PÉREZ, JUAN"),
+      "aria-label": tr("Paciente"),
       spellcheck: "false",
     },
   });
@@ -143,6 +143,7 @@ export interface ColumnBox {
   titleEl: HTMLElement;
   counterEl: HTMLElement;
   textEl: HTMLTextAreaElement;
+  reviewEl: HTMLElement;
   copyBtn: HTMLButtonElement;
 }
 
@@ -152,6 +153,10 @@ export interface OutputSectionRefs {
   emptyProcessBtn: HTMLButtonElement;
   emptyDataBtn: HTMLButtonElement;
   boxes: Array<{ key: ColumnKey; box: ColumnBox }>;
+  reviewModeBtn: HTMLButtonElement;
+  historyBtn: HTMLButtonElement;
+  undoBtn: HTMLButtonElement;
+  historyEl: HTMLElement;
   checklistEl: HTMLElement;
   reviewChipEl: HTMLButtonElement;
   reviewChipTextEl: HTMLElement;
@@ -208,8 +213,32 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
         spellcheck: "false",
       },
     });
-    boxes.push({ key: spec.key, box: { colEl: col, titleEl, counterEl, textEl, copyBtn } });
+    const reviewEl = col.createDiv({ cls: "evolucion-col-review" });
+    reviewEl.hidden = true;
+    boxes.push({ key: spec.key, box: { colEl: col, titleEl, counterEl, textEl, reviewEl, copyBtn } });
   }
+
+  const toolsEl = output.createDiv({ cls: "evolucion-output-tools" });
+  const reviewModeBtn = toolsEl.createEl("button", {
+    cls: "evolucion-tool-toggle",
+    text: tr("Modo revisión"),
+    attr: { type: "button", "aria-pressed": "false" },
+  });
+  const historyBtn = toolsEl.createEl("button", {
+    cls: "evolucion-tool-toggle",
+    text: tr("Historial"),
+    attr: { type: "button", "aria-expanded": "false" },
+  });
+  const undoBtn = toolsEl.createEl("button", {
+    cls: "evolucion-tool-toggle",
+    text: tr("Deshacer"),
+    attr: { type: "button" },
+  });
+  undoBtn.disabled = true;
+  const historyEl = output.createDiv({
+    cls: "evolucion-history evolucion-hidden",
+    attr: { "aria-live": "polite" },
+  });
 
   const checklistEl = output.createDiv({ cls: "evolucion-checklist evolucion-hidden" });
   const reviewChipEl = checklistEl.createEl("button", {
@@ -273,6 +302,10 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
     emptyProcessBtn,
     emptyDataBtn,
     boxes,
+    reviewModeBtn,
+    historyBtn,
+    undoBtn,
+    historyEl,
     checklistEl,
     reviewChipEl,
     reviewChipTextEl,
@@ -285,65 +318,12 @@ export function buildOutputSection(parent: HTMLElement, columns: ColumnSpec[]): 
   };
 }
 
-export interface MobileBarRefs {
-  barAttachBtn: HTMLButtonElement;
-  barProcessBtn: HTMLButtonElement;
-  barShortenBtn: HTMLButtonElement;
-  barCopyBtn: HTMLButtonElement;
-  barHandoffBtn: HTMLButtonElement;
-  stopBtn: HTMLButtonElement;
-}
-
-/** Sticky bottom mobile action bar (Fotos/Procesar; Acortar/Copiar; Entrega; Detener). */
-export function buildMobileBarSection(parent: HTMLElement): MobileBarRefs {
-  const bar = parent.createDiv({
-    cls: "evolucion-mobile-bar",
-    attr: { role: "toolbar", "aria-label": "Acciones" },
-  });
-  const cargar = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-cargar" });
-  const barAttachBtn = cargar.createEl("button", {
-    cls: "evolucion-bar-btn",
-    text: tr("Fotos"),
-    attr: { type: "button", title: "Adjuntar fotos de estudios" },
-  });
-  const barProcessBtn = cargar.createEl("button", {
-    cls: "evolucion-bar-btn mod-cta",
-    text: tr("Procesar"),
-    attr: { type: "button" },
-  });
-  const resultado = bar.createDiv({ cls: "evolucion-bar-group evolucion-bar-resultado" });
-  const barShortenBtn = resultado.createEl("button", {
-    cls: "evolucion-bar-btn",
-    text: tr("Acortar"),
-    attr: { type: "button" },
-  });
-  const barCopyBtn = resultado.createEl("button", {
-    cls: "evolucion-bar-btn mod-cta",
-    text: tr("Copiar"),
-    attr: { type: "button" },
-  });
-  const barHandoffBtn = bar.createEl("button", {
-    cls: "evolucion-bar-btn evolucion-bar-handoff",
-    text: tr("Entrega"),
-    attr: {
-      type: "button",
-      title: tr("Abrir la entrega de guardia (resumen de todas las camas)"),
-      "aria-label": tr("Entrega de guardia"),
-    },
-  });
-  const stopBtn = bar.createEl("button", {
-    cls: "evolucion-bar-btn evolucion-stop-btn evolucion-hidden",
-    text: tr("Detener"),
-    attr: { type: "button" },
-  });
-  return { barAttachBtn, barProcessBtn, barShortenBtn, barCopyBtn, barHandoffBtn, stopBtn };
-}
-
 export type NavKey = "entrada" | "recorrida" | "pendientes" | ColumnKey | "todo";
 
 export interface BedsNavRefs {
   bedsEl: HTMLElement;
   bedsTabsEl: HTMLElement;
+  newDayBtn: HTMLButtonElement;
   menuBtn: HTMLButtonElement;
   navBtns: Map<NavKey, HTMLButtonElement>;
 }
@@ -356,6 +336,15 @@ export function buildBedsNavSection(topbar: HTMLElement): BedsNavRefs {
     attr: { role: "tablist", "aria-label": tr("Camas") },
   });
   const actions = bedsEl.createDiv({ cls: "evolucion-beds-actions" });
+  const newDayBtn = actions.createEl("button", {
+    cls: "evolucion-icon-btn evolucion-newday-btn",
+    text: tr("Nuevo día"),
+    attr: {
+      type: "button",
+      title: tr("Nuevo día: pasar la evolución actual como base y empezar una nueva"),
+      "aria-label": tr("Nuevo día"),
+    },
+  });
   const menuBtn = actions.createEl("button", {
     cls: "evolucion-icon-btn evolucion-menu-btn",
     text: tr("Menú ▾"),
@@ -391,5 +380,5 @@ export function buildBedsNavSection(topbar: HTMLElement): BedsNavRefs {
     }
     navBtns.set(id, btn);
   }
-  return { bedsEl, bedsTabsEl, menuBtn, navBtns };
+  return { bedsEl, bedsTabsEl, newDayBtn, menuBtn, navBtns };
 }

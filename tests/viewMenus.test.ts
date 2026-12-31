@@ -62,18 +62,21 @@ describe("viewMenus consolidated menu", () => {
     fillMainMenu(menu as never, h);
     const titles = items.map((item) => item.title);
     expect(titles).toEqual([
-      "Procesar pendientes",
+      "Cama",
       "Nuevo día",
       "Renombrar cama",
       "Cargar ejemplo (datos ficticios)",
+      "Procesar y exportar",
+      "Procesar pendientes",
+      "Ajustes",
       "Ajustes del plugin (modelo y plantilla)",
       "Modo avanzado",
     ]);
     expect(titles).not.toContain("Borrar cama");
     expect(titles).not.toContain("Configurar API key");
-    (items[0].click as () => void)();
-    expect(h.processPending).toHaveBeenCalledOnce();
     (items[5].click as () => void)();
+    expect(h.processPending).toHaveBeenCalledOnce();
+    (items[8].click as () => void)();
     expect(h.toggleAdvancedMode).toHaveBeenCalledOnce();
   });
 

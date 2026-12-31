@@ -241,6 +241,19 @@ body.is-phone .evolucion-root,
   scrollbar-width: thin;
 }
 
+.evolucion-beds-tabs.is-dragging {
+  scroll-snap-type: none;
+}
+
+.evolucion-beds-tabs.is-dragging .evolucion-bed {
+  cursor: grabbing;
+}
+
+.evolucion-bed.is-dragging {
+  opacity: 0.7;
+  cursor: grabbing;
+}
+
 .evolucion-beds-actions {
   display: flex;
   align-items: center;
@@ -264,6 +277,8 @@ body.is-phone .evolucion-root,
   cursor: pointer;
   white-space: nowrap;
   box-shadow: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .evolucion-bed:hover {
@@ -557,6 +572,29 @@ body.is-phone .evolucion-root,
   display: none;
 }
 
+.evolucion-gallery-btn {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-normal);
+  background: var(--background-secondary);
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.evolucion-gallery-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.evolucion-gallery-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .evolucion-thumb {
   position: relative;
   display: flex;
@@ -730,6 +768,253 @@ body.is-phone .evolucion-root,
 .evolucion-icon-action svg {
   width: 16px;
   height: 16px;
+}
+
+/* ---------- Revisión, historial y onboarding ---------- */
+
+.evolucion-output-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.evolucion-shell[data-result-tab="todo"] .evolucion-output-tools {
+  display: none;
+}
+
+.evolucion-tool-toggle {
+  height: 30px;
+  padding: 0 11px;
+  font-family: inherit;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.evolucion-tool-toggle:hover {
+  background: var(--background-modifier-hover);
+}
+
+.evolucion-tool-toggle[aria-pressed="true"] {
+  border-color: var(--interactive-accent);
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+}
+
+.evolucion-tool-toggle:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.evolucion-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  max-height: 340px;
+  overflow: auto;
+}
+
+.evolucion-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.evolucion-history-title {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.evolucion-history-empty {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.evolucion-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+}
+
+.evolucion-history-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.evolucion-history-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.evolucion-history-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--interactive-accent) 20%, transparent);
+  color: var(--text-accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.evolucion-history-badge.is-manual {
+  background: var(--background-secondary);
+  color: var(--text-muted);
+}
+
+.evolucion-history-restore {
+  height: 24px;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: 10.5px;
+  color: var(--text-normal);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.evolucion-diff {
+  font-family: var(--font-monospace);
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.evolucion-diff-col {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+  margin-top: 3px;
+}
+
+.diff-line {
+  display: block;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.diff-line.is-add {
+  background: color-mix(in srgb, var(--color-green, #4caf7d) 18%, transparent);
+  color: var(--color-green, #4caf7d);
+}
+
+.diff-line.is-add.is-ai {
+  background: color-mix(in srgb, var(--interactive-accent) 22%, transparent);
+  color: var(--text-accent);
+}
+
+.diff-line.is-del {
+  background: color-mix(in srgb, var(--text-error) 16%, transparent);
+  color: var(--text-error);
+  text-decoration: line-through;
+}
+
+.evolucion-col-review {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: var(--font-ui-smaller);
+}
+
+.evolucion-col-review[hidden] {
+  display: none;
+}
+
+.evolucion-review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.evolucion-review-token {
+  background: color-mix(in srgb, var(--text-warning) 24%, transparent);
+  color: var(--text-warning);
+  border-radius: 3px;
+  padding: 0 3px;
+  cursor: pointer;
+}
+
+.evolucion-review-ctx {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.evolucion-col.has-ungrounded {
+  border-color: var(--text-warning);
+}
+
+.evolucion-onboarding-progress {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.evolucion-onboarding-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evolucion-onboarding-step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.evolucion-onboarding-step.is-done {
+  border-color: var(--color-green, #4caf7d);
+}
+
+.evolucion-onboarding-step-title {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.evolucion-onboarding-step-desc {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.evolucion-onboarding-step-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.evolucion-onboarding-step-status {
+  font-size: 10.5px;
+  color: var(--color-green, #4caf7d);
 }
 
 /* ---------- Checklist ---------- */
@@ -1610,9 +1895,25 @@ body.is-phone .evolucion-root,
     background: var(--background-secondary);
   }
 
-  /* --- Ocultar la barra de escritorio; la barra fija hace el trabajo --- */
   .evolucion-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 5px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .evolucion-toolbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .evolucion-toolbar button {
+    flex: 0 0 auto;
+    height: 44px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
   }
 
   .evolucion-intro {
@@ -1844,7 +2145,9 @@ body.is-phone .evolucion-root,
   }
 
   .evolucion-col-head .evolucion-copy {
-    display: none;
+    height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
   }
 
   /* En móvil, solo se ve la columna/elemento de la pestaña activa */
@@ -1865,6 +2168,22 @@ body.is-phone .evolucion-root,
   .evolucion-shell[data-result-tab="todo"] .evolucion-col,
   .evolucion-shell[data-result-tab="todo"] .evolucion-results {
     display: none;
+  }
+
+  .evolucion-tool-toggle {
+    height: 44px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  .evolucion-history-restore {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .evolucion-diff {
+    font-size: 12px;
   }
 
   .evolucion-checklist {
@@ -1936,10 +2255,6 @@ body.is-phone .evolucion-root,
     padding: 0;
   }
 
-  .evolucion-plain-copy-all {
-    display: none;
-  }
-
   .evolucion-plain-text {
     flex: none;
     width: 100%;
@@ -1970,6 +2285,13 @@ body.is-phone .evolucion-root,
 
   .evolucion-thumb {
     width: auto;
+  }
+
+  .evolucion-gallery-btn {
+    align-self: stretch;
+    width: 100%;
+    height: 44px;
+    font-size: 12.5px;
   }
 
   .evolucion-thumb img {
@@ -2104,9 +2426,6 @@ body.is-phone .evolucion-root,
       grid-template-columns: 1fr;
     }
 
-    .evolucion-toolbar {
-      display: none;
-    }
   }
 }
 

@@ -1,6 +1,7 @@
 import type { Columns } from "./core";
 import { tr } from "./i18n";
 import type { HandoffData } from "./handoff";
+import type { HistoryVersion } from "./history";
 
 export interface DraftImage {
   id: string;
@@ -48,6 +49,8 @@ export interface BedRecord {
   templateId?: string;
   /** Fila de la entrega de guardia (4 columnas editables). */
   handoff?: HandoffData;
+  /** Historial de versiones de las columnas (diferenciando lo generado por IA). */
+  history?: HistoryVersion[];
 }
 
 interface StoredImage extends DraftImage {

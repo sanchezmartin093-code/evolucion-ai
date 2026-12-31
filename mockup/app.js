@@ -247,10 +247,12 @@
         evolucion: b.fresh.evolucion,
         plan: b.fresh.plan
       },
-      processedSig: null
+      processedSig: null,
+      history: []
     };
     bed.processedExtras = evoExtrasBlock(bed);
     bed.processedSig = sigOf(bed.input, bed.patient, bed);
+    bed.history = window.EvolucionShared.pushHistory(undefined, bed.result, "ia");
     return bed;
   });
 
@@ -265,6 +267,7 @@
   var bedsBar = $("bedsBar");
   var bedsTabsEl = $("bedsTabs");
   var menuBtn = $("menuBtn");
+  var newDayBtn = $("newDayBtn");
   var advancedMode = false;
   try { advancedMode = localStorage.getItem("evolucion-advanced-mode") === "1"; } catch (e) { advancedMode = false; }
   var inputEl = $("input");
@@ -278,6 +281,13 @@
   var pendientesToggle = $("pendientesToggle");
   var plainEl = $("plainText");
   var checklistEl = $("checklist");
+  var reviewModeBtn = $("reviewModeBtn");
+  var historyBtn = $("historyBtn");
+  var undoBtn = $("undoBtn");
+  var historyPanel = $("historyPanel");
+  var onboardingMock = $("onboardingMock");
+  var reviewMode = false;
+  var historyOpen = false;
   var statusEl = $("status");
   var savedEl = $("saved");
   var staleBanner = $("staleBanner");
@@ -287,7 +297,6 @@
   var processBtn = $("processBtn");
   var processAllBtn = $("processAllBtn");
   var shortenBtn = $("shortenBtn");
-  var attachBtn = $("attachBtn");
   var limitsBtn = $("limitsBtn");
   var limitsPanel = $("limitsPanel");
   var limitsReset = $("limitsReset");
@@ -302,11 +311,6 @@
   var mailBtn = $("mailBtn");
   var copyPlainBtn = $("copyPlain");
   var sharePlainBtn = $("sharePlain");
-  var barAttach = $("barAttach");
-  var barProcess = $("barProcess");
-  var barShorten = $("barShorten");
-  var barCopy = $("barCopy");
-  var barStop = $("barStop");
   var keyBanner = $("keyBanner");
   var keyBtn = $("keyBtn");
   var mockMenu = $("mockMenu");
@@ -320,6 +324,9 @@
   var renameOk = $("renameOk");
   var renameCancel = $("renameCancel");
   var thumbsEl = $("thumbs");
+  var galleryBtn = $("galleryBtn");
+  var galleryInput = $("galleryInput");
+  var MAX_IMAGES = 8;
   var toastTimer = null;
   var reviewOpen = false;
   var plainEditing = false;
@@ -542,7 +549,6 @@
     setTabStatus(key, hasText ? tabStatus : "");
     updatePlainText();
     updateChecklist();
-    updateBarShorten();
     updateActiveChip();
     updateEmptyState();
   }
@@ -660,15 +666,15 @@
     if (!hasContent) {
       checklistEl.className = "evolucion-checklist evolucion-hidden";
       setTabStatus("todo", "");
-      updateBarShorten();
-      return;
+        return;
     }
     var warnings = computeChecklist();
     checklistEl.__warnings = warnings;
     checklistEl.__state = warnings.length ? " is-warn" : " is-ok";
     setTabStatus("todo", warnings.length ? "warn" : "ok");
     renderChecklist();
-    updateBarShorten();
+    updateColumnReviews();
+    renderHistoryTools();
   }
 
   function hasOverLimit() {
@@ -677,10 +683,6 @@
       if (!cfg.limit || cfg.limit <= 0) return false;
       return countUnits(areaOf(key).value, cfg.unit) > cfg.limit;
     });
-  }
-
-  function updateBarShorten() {
-    barShorten.classList.toggle("evolucion-hidden", !hasOverLimit());
   }
 
   function setColumn(key, text) {
@@ -729,18 +731,11 @@
     }
   }
 
-  function flashBarCopy() {
-    barCopy.textContent = T("¡Copiado!");
-    if (flashTimer) clearTimeout(flashTimer);
-    flashTimer = setTimeout(function () { barCopy.textContent = T("Copiar"); }, 1500);
-  }
-
   function copyColumn(key) {
     var text = areaOf(key).value.trim().toUpperCase();
     if (!text) { showToast(T("No hay texto para copiar todavía.")); return; }
     copyViaClipboard(text, function () {
       markCopied(key, true);
-      flashBarCopy();
       showToast(TITLES[key] + " copiado.");
     });
   }
@@ -757,11 +752,6 @@
         copyPlainBtn.classList.remove("is-copied");
       }, 1500);
     });
-  }
-
-  function copyActiveColumnOrPlain() {
-    if (resultTab === "todo") copyPlain();
-    else copyColumn(resultTab);
   }
 
   function shareTitle() {
@@ -875,7 +865,19 @@
       chip.setAttribute("aria-selected", index === activeBed ? "true" : "false");
       var status = bedStatus(bed);
       if (status !== "empty") chip.setAttribute("data-status", status);
-      chip.addEventListener("click", function () { selectBed(index); });
+      chip.addEventListener("click", function () {
+        if (suppressBedClick) return;
+        selectBed(index);
+      });
+      chip.addEventListener("pointerdown", function (event) {
+        if (event.pointerType && event.pointerType !== "mouse") return;
+        if (busy || event.button !== 0) return;
+        startBedDrag(chip, index, event.clientX, "mouse");
+      });
+      chip.addEventListener("touchstart", function (event) {
+        if (busy || event.touches.length !== 1) return;
+        startBedDrag(chip, index, event.touches[0].clientX, "touch");
+      }, { passive: true });
       bedsTabsEl.appendChild(chip);
     });
     var add = document.createElement("button");
@@ -964,7 +966,8 @@
       includePendientes: true,
       processedExtras: "",
       result: { diagnostico: "", evolucion: "", plan: "" },
-      processedSig: null
+      processedSig: null,
+      history: []
     });
     activeBed = beds.length - 1;
     renderBeds();
@@ -986,6 +989,112 @@
     loadBedToDom();
     showToast("Movida: " + bedChip(moved));
   }
+
+  var bedDrag = null;
+  var suppressBedClick = false;
+
+  function clearBedDrag() {
+    if (!bedDrag) return;
+    if (bedDrag.timer) clearTimeout(bedDrag.timer);
+    if (bedDrag.chip) bedDrag.chip.classList.remove("is-dragging");
+    bedsTabsEl.classList.remove("is-dragging");
+    bedDrag = null;
+  }
+
+  function beginBedDrag() {
+    if (!bedDrag || bedDrag.active) return;
+    if (busy) { clearBedDrag(); return; }
+    bedDrag.active = true;
+    if (bedDrag.timer) { clearTimeout(bedDrag.timer); bedDrag.timer = null; }
+    bedDrag.chip.classList.add("is-dragging");
+    bedsTabsEl.classList.add("is-dragging");
+  }
+
+  function moveBedDrag(clientX) {
+    if (!bedDrag || !bedDrag.active) return;
+    var chip = bedDrag.chip;
+    var chips = Array.prototype.slice.call(bedsTabsEl.querySelectorAll(".evolucion-bed:not(.evolucion-bed-add)"));
+    var before = null;
+    for (var i = 0; i < chips.length; i++) {
+      var other = chips[i];
+      if (other === chip) continue;
+      var rect = other.getBoundingClientRect();
+      if (clientX < rect.left + rect.width / 2) { before = other; break; }
+    }
+    if (before) {
+      if (chip.nextElementSibling !== before) bedsTabsEl.insertBefore(chip, before);
+    } else {
+      var add = bedsTabsEl.querySelector(".evolucion-bed-add");
+      if (add) bedsTabsEl.insertBefore(chip, add);
+      else bedsTabsEl.appendChild(chip);
+    }
+  }
+
+  function finishBedDrag(commit) {
+    if (!bedDrag) return;
+    var wasActive = Boolean(bedDrag.active);
+    clearBedDrag();
+    if (!wasActive) return;
+    suppressBedClick = true;
+    setTimeout(function () { suppressBedClick = false; }, 80);
+    if (!commit) { renderBeds(); return; }
+    var chips = Array.prototype.slice.call(bedsTabsEl.querySelectorAll(".evolucion-bed:not(.evolucion-bed-add)"));
+    var order = chips.map(function (el) { return parseInt(el.getAttribute("data-bed-idx"), 10); });
+    var valid = order.length === beds.length && order.every(function (idx) { return idx >= 0 && idx < beds.length; });
+    if (!valid) { renderBeds(); return; }
+    var unchanged = order.every(function (idx, pos) { return idx === pos; });
+    if (unchanged) { renderBeds(); return; }
+    snapshotActiveBed();
+    var previous = beds[activeBed];
+    var reordered = order.map(function (idx) { return beds[idx]; });
+    var newActive = reordered.indexOf(previous);
+    if (newActive < 0) newActive = 0;
+    beds = reordered;
+    activeBed = newActive;
+    renderBeds();
+    updateActiveChip();
+    showToast("Movida: " + bedChip(beds[activeBed]));
+  }
+
+  function startBedDrag(chip, index, clientX, kind) {
+    if (bedDrag) clearBedDrag();
+    bedDrag = { chip: chip, startIdx: index, startX: clientX, active: false, kind: kind, timer: null };
+    if (kind === "touch") {
+      bedDrag.timer = setTimeout(beginBedDrag, 280);
+    }
+  }
+
+  document.addEventListener("pointermove", function (event) {
+    if (!bedDrag || bedDrag.kind !== "mouse") return;
+    if (!bedDrag.active) {
+      if (Math.abs(event.clientX - bedDrag.startX) < 6) return;
+      beginBedDrag();
+    }
+    event.preventDefault();
+    moveBedDrag(event.clientX);
+  });
+  document.addEventListener("pointerup", function () {
+    if (bedDrag && bedDrag.kind === "mouse") finishBedDrag(true);
+  });
+  document.addEventListener("pointercancel", function () {
+    if (bedDrag && bedDrag.kind === "mouse") finishBedDrag(false);
+  });
+  document.addEventListener("touchmove", function (event) {
+    if (!bedDrag || bedDrag.kind !== "touch") return;
+    var x = event.touches[0].clientX;
+    if (!bedDrag.active) {
+      if (Math.abs(x - bedDrag.startX) > 10) clearBedDrag();
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    moveBedDrag(x);
+  }, { passive: false });
+  document.addEventListener("touchend", function () {
+    if (bedDrag && bedDrag.kind === "touch") finishBedDrag(true);
+  });
+  document.addEventListener("touchcancel", function () {
+    if (bedDrag && bedDrag.kind === "touch") finishBedDrag(false);
+  });
 
   function openRenameOverlay() {
     if (busy) return;
@@ -1050,6 +1159,13 @@
         mockMenu.appendChild(sep);
         return;
       }
+      if (item.heading) {
+        var heading = document.createElement("div");
+        heading.className = "mock-menu-heading";
+        heading.textContent = item.heading;
+        mockMenu.appendChild(heading);
+        return;
+      }
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mock-menu-item";
@@ -1084,24 +1200,28 @@
     if (!bed) return;
     var index = activeBed;
     var items = [
-      { title: T("Procesar pendientes"), disabled: busy, onClick: function () { void processAll("pending"); } },
+      { heading: T("Cama") },
       { title: T("Nuevo día"), disabled: busy, onClick: startNewDay },
       { title: T("Renombrar cama"), disabled: busy, onClick: openRenameOverlay }
     ];
     if (advancedMode) {
-      items.push({ sep: true });
       items.push({ title: T("Plantilla de esta cama"), disabled: busy, onClick: function () { showToast("En el plugin abre el menú de plantillas de la cama."); } });
       items.push({ title: T("Mover a la izquierda"), disabled: busy || index <= 0, onClick: function () { moveBed(-1); } });
       items.push({ title: T("Mover a la derecha"), disabled: busy || index >= beds.length - 1, onClick: function () { moveBed(1); } });
-      items.push({ sep: true });
-      items.push({ title: T("Procesar todas de nuevo"), disabled: busy, onClick: function () { void processAll("all"); } });
-      items.push({ title: T("Exportar todo"), disabled: busy, onClick: openExportAll });
-      items.push({ title: T("Límites de texto"), onClick: openLimitsFromMenu });
-      items.push({ sep: true });
       items.push({ title: T("Limpiar cama"), disabled: busy, onClick: requestClearBed });
       items.push({ title: T("Borrar cama"), disabled: busy, onClick: requestDeleteBed });
     }
     items.push({ sep: true });
+    items.push({ heading: T("Procesar y exportar") });
+    items.push({ title: T("Procesar pendientes"), disabled: busy, onClick: function () { void processAll("pending"); } });
+    if (advancedMode) {
+      items.push({ title: T("Procesar todas de nuevo"), disabled: busy, onClick: function () { void processAll("all"); } });
+      items.push({ title: T("Exportar todo"), disabled: busy, onClick: openExportAll });
+      items.push({ title: T("Límites de texto"), onClick: openLimitsFromMenu });
+    }
+    items.push({ sep: true });
+    items.push({ heading: T("Ajustes") });
+    items.push({ title: T("Primeros pasos"), onClick: openOnboarding });
     if (NOKEY_PARAM) {
       items.push({ title: T("Configurar API key"), onClick: function () { showToast("En Obsidian abriría Ajustes → Evolución AI."); } });
     }
@@ -1121,20 +1241,19 @@
 
   /* ---------- Estado ocupado / progreso ---------- */
 
-  var busyButtons = [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy, $("barHandoff"), $("handoffBtn")];
+  var busyButtons = [processBtn, processAllBtn, shortenBtn, exportAllBtn, newDayBtn, $("handoffBtn")];
 
   function setBusy(value) {
     busy = value;
     busyButtons.forEach(function (btn) { if (btn) btn.disabled = value; });
     bedsBar.classList.toggle("is-busy", value);
     processBtn.textContent = value ? T("Procesando…") : T("Procesar");
-    barProcess.textContent = value ? T("Procesando…") : T("Procesar");
     updateStaleBanner();
   }
 
   function setQueueVisible(running) {
     queueRunning = running;
-    [stopInline, barStop].forEach(function (btn) { btn.classList.toggle("evolucion-hidden", !running); });
+    stopInline.classList.toggle("evolucion-hidden", !running);
   }
 
   function requestStopAll() {
@@ -1182,6 +1301,7 @@
     bed.includeRecorrida = true;
     bed.includePendientes = true;
     bed.processedExtras = "";
+    bed.history = [];
     updateExtrasToggles();
     updateStaleBanner();
     renderPendientes();
@@ -1229,6 +1349,11 @@
     });
     if (!sections.length) { showToast(T("Todavía no hay evolución procesada para pasar como base.")); return; }
     var base = "--- EVOLUCIÓN PREVIA (30/12/2026) ---\n" + sections.join("\n\n");
+    bed.history = window.EvolucionShared.pushHistory(bed.history, {
+      diagnostico: areaOf("diagnostico").value,
+      evolucion: areaOf("evolucion").value,
+      plan: areaOf("plan").value
+    }, "dia");
     KEYS.forEach(function (key) { areaOf(key).value = ""; markCopied(key, false); });
     thumbsEl.innerHTML = "";
     inputEl.value = base;
@@ -1263,6 +1388,14 @@
     statusEl.textContent = "Procesando con gemini-2.5-flash" + (photos ? " (texto + " + photos + " imágenes)…" : "…");
     setTimeout(function () {
       var bed = beds[activeBed];
+      var before = {
+        diagnostico: areaOf("diagnostico").value,
+        evolucion: areaOf("evolucion").value,
+        plan: areaOf("plan").value
+      };
+      if (KEYS.some(function (key) { return before[key].trim(); })) {
+        bed.history = window.EvolucionShared.pushHistory(bed.history, before, "manual");
+      }
       var block = evoExtrasBlock(bed);
       bed.processedExtras = block;
       bed.result = {
@@ -1270,6 +1403,7 @@
         evolucion: appendEvoExtras(bed.fresh.evolucion, block),
         plan: bed.fresh.plan
       };
+      bed.history = window.EvolucionShared.pushHistory(bed.history, bed.result, "ia");
       bed.processedSig = sigOf(bed.input, bed.patient, bed);
       KEYS.forEach(function (key) { setColumn(key, bed.result[key]); });
       updatePlainText();
@@ -2075,16 +2209,27 @@
   function closePlainExpand() { plainExpandEl.hidden = true; }
 
   function openLightbox(photoEl) {
-    var paper = photoEl.querySelector(".paper");
-    if (!paper) return;
     var card = photoEl.closest(".evolucion-thumb");
     var nameEl = card ? card.querySelector(".evolucion-thumb-name") : null;
-    lightboxNameEl.textContent = nameEl ? nameEl.textContent : "Foto del estudio";
+    lightboxNameEl.textContent = nameEl ? nameEl.textContent : T("Foto del estudio");
     lightboxBodyEl.innerHTML = "";
-    var clone = paper.cloneNode(true);
-    clone.classList.add("paper-big");
-    clone.addEventListener("click", function () { clone.classList.toggle("is-zoomed"); });
-    lightboxBodyEl.appendChild(clone);
+    var img = photoEl.querySelector("img");
+    if (!img) {
+      var paper = photoEl.querySelector(".paper");
+      if (!paper) return;
+      var clone = paper.cloneNode(true);
+      clone.classList.add("paper-big");
+      clone.addEventListener("click", function () { clone.classList.toggle("is-zoomed"); });
+      lightboxBodyEl.appendChild(clone);
+      lightboxEl.hidden = false;
+      return;
+    }
+    var cloneImg = document.createElement("img");
+    cloneImg.src = img.src;
+    cloneImg.alt = img.alt || "";
+    cloneImg.className = "lightbox-photo";
+    cloneImg.addEventListener("click", function () { cloneImg.classList.toggle("is-zoomed"); });
+    lightboxBodyEl.appendChild(cloneImg);
     lightboxEl.hidden = false;
   }
 
@@ -2131,14 +2276,20 @@
   function updateTokenChip() {
     if (!tokenChipEl) return;
     var text = inputForChip ? inputForChip.value : "";
-    var images = thumbsForChip ? thumbsForChip.children.length : 0;
+    var images = thumbsForChip ? thumbsForChip.querySelectorAll(".evolucion-thumb").length : 0;
     if (!text.trim() && !images) {
       tokenChipEl.textContent = "";
       return;
     }
     var approx = Math.ceil(text.trim().length / 4) + images * 1000;
     var pct = ((approx / 1048576) * 100).toFixed(1).replace(".", ",");
-    tokenChipEl.textContent = "≈ " + fmt(approx) + " tokens de entrada (estimado) · " + pct + " % de 1.048.576";
+    var chip = T("≈ ") + fmt(approx) + T(" tokens de entrada (estimado) · ") + pct + T(" % de 1.048.576");
+    var outputTokens = 1200;
+    var cost = window.EvolucionShared.estimateCostUsd("gemini-2.5-flash", approx, outputTokens);
+    if (cost !== null) {
+      chip += " · " + TF("costo est. ≈ {cost}", { cost: window.EvolucionShared.formatUsd(cost) });
+    }
+    tokenChipEl.textContent = chip;
   }
   if (inputForChip) inputForChip.addEventListener("input", updateTokenChip);
   if (inputEl) inputEl.addEventListener("input", function () { autosizeField(inputEl); });
@@ -2146,6 +2297,7 @@
   updateTokenChip();
 
   menuBtn.addEventListener("click", openMainMenu);
+  if (newDayBtn) newDayBtn.addEventListener("click", startNewDay);
   document.addEventListener("click", function (event) {
     if (mockMenu.hidden) return;
     var target = event.target;
@@ -2154,12 +2306,15 @@
   });
 
   processBtn.addEventListener("click", processActive);
-  barProcess.addEventListener("click", processActive);
   processAllBtn.addEventListener("click", function () { void processAll("pending"); });
   shortenBtn.addEventListener("click", shortenOverLimit);
-  barShorten.addEventListener("click", shortenOverLimit);
-  attachBtn.addEventListener("click", function () { showToast("En el plugin real abre la galería / archivos (no la cámara)."); });
-  barAttach.addEventListener("click", function () { showToast("En el plugin real abre la galería / archivos (no la cámara)."); });
+  if (galleryBtn) galleryBtn.addEventListener("click", openGalleryPicker);
+  if (galleryInput) {
+    galleryInput.addEventListener("change", function () {
+      addPickedImages(galleryInput.files);
+      galleryInput.value = "";
+    });
+  }
   exportAllBtn.addEventListener("click", openExportAll);
   exportAllEl.querySelectorAll("[data-close-export]").forEach(function (el) {
     el.addEventListener("click", closeExportAll);
@@ -2169,8 +2324,6 @@
       el.addEventListener("click", closeHandoffMock);
     });
   }
-  var barHandoff = $("barHandoff");
-  if (barHandoff) barHandoff.addEventListener("click", openHandoffMock);
   if (handoffMockFilter) handoffMockFilter.addEventListener("input", applyHandoffFilter);
   var handoffGenBtn = $("handoffMockGen");
   if (handoffGenBtn) {
@@ -2400,13 +2553,12 @@
     shareText(exportAllTextEl.value, "Evoluciones");
   });
 
-  [processBtn, processAllBtn, shortenBtn, attachBtn, exportAllBtn, barAttach, barProcess, barShorten, barCopy].forEach(function (btn) {
+  [processBtn, processAllBtn, shortenBtn, exportAllBtn, newDayBtn].forEach(function (btn) {
     btn.disabled = false;
   });
 
   var copyPlainEl = $("copyPlain");
   copyPlainEl.addEventListener("click", copyPlain);
-  barCopy.addEventListener("click", copyActiveColumnOrPlain);
   sharePlainBtn.addEventListener("click", sharePlain);
   plainExpandTextEl.addEventListener("input", function () {
     plainEl.value = plainExpandTextEl.value;
@@ -2435,6 +2587,9 @@
       markCopied(key, false);
       updateCounter(key);
       autosizeField(area);
+    });
+    area.addEventListener("blur", function () {
+      commitHistorySnapshot("manual");
     });
   });
 
@@ -2488,7 +2643,6 @@
     if (removeBtn) {
       var card = removeBtn.closest(".evolucion-thumb");
       if (card) card.remove();
-      updateAttachLabel();
       updateActiveChip();
       showToast("Imagen quitada.");
       return;
@@ -2528,7 +2682,7 @@
     showToast(T("Límites restaurados: 500 / 2.500 / 1.000 caracteres."));
   });
 
-  [stopInline, barStop].forEach(function (btn) { btn.addEventListener("click", requestStopAll); });
+  stopInline.addEventListener("click", requestStopAll);
 
   confirmOk.addEventListener("click", function () {
     var cb = confirmCallback;
@@ -2559,11 +2713,80 @@
     if (!mockMenu.hidden) closeMenu();
   });
 
-  function updateAttachLabel() {
-    var count = thumbsEl ? thumbsEl.querySelectorAll(".evolucion-thumb").length : 0;
-    if (barAttach) barAttach.textContent = count ? TF("Fotos · {count}", { count }) : T("Fotos");
-    if (attachBtn) attachBtn.textContent = count ? TF("Adjuntar fotos · {count}", { count }) : T("Adjuntar fotos");
+  function openGalleryPicker() {
+    if (!galleryInput) return;
+    galleryInput.click();
   }
+
+  function appendImageThumb(dataUrl, name) {
+    var card = document.createElement("div");
+    card.className = "evolucion-thumb";
+
+    var photo = document.createElement("div");
+    photo.className = "thumb-photo";
+    var img = document.createElement("img");
+    img.src = dataUrl;
+    img.alt = name;
+    photo.appendChild(img);
+    card.appendChild(photo);
+
+    var remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "evolucion-thumb-remove";
+    remove.setAttribute("aria-label", T("Quitar imagen"));
+    remove.setAttribute("data-remove-thumb", "");
+    remove.textContent = "×";
+    card.appendChild(remove);
+
+    var nameEl = document.createElement("div");
+    nameEl.className = "evolucion-thumb-name";
+    nameEl.textContent = name;
+    card.appendChild(nameEl);
+
+    var label = document.createElement("div");
+    label.className = "evolucion-thumb-label";
+    label.textContent = T("Fecha del estudio");
+    card.appendChild(label);
+
+    var dateEl = document.createElement("input");
+    dateEl.type = "date";
+    dateEl.setAttribute("aria-label", T("Fecha de realización del estudio"));
+    card.appendChild(dateEl);
+
+    thumbsEl.appendChild(card);
+  }
+
+  function addPickedImages(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var current = thumbsEl.querySelectorAll(".evolucion-thumb").length;
+    var remaining = MAX_IMAGES - current;
+    if (remaining <= 0) {
+      showToast(TF("Máximo {max} imágenes por procesamiento.", { max: MAX_IMAGES }));
+      return;
+    }
+    if (files.length > remaining) {
+      showToast(TF("Máximo {max} imágenes por procesamiento.", { max: MAX_IMAGES }));
+      files = files.slice(0, remaining);
+    }
+    files.forEach(function (file) {
+      if (!file || !file.type || file.type.indexOf("image/") !== 0) {
+        showToast(T("El archivo no es una imagen."));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        if (typeof reader.result !== "string") return;
+        appendImageThumb(reader.result, file.name || T("imagen"));
+          updateActiveChip();
+        updateTokenChip();
+        updateEmptyState();
+      };
+      reader.onerror = function () { showToast(T("No se pudo decodificar la imagen.")); };
+      reader.readAsDataURL(file);
+    });
+  }
+
   var emptyProcessBtn = $("emptyProcess");
   var emptyDataBtn = $("emptyData");
   if (emptyProcessBtn) emptyProcessBtn.addEventListener("click", processActive);
@@ -2765,6 +2988,303 @@
     }
   });
 
+
+  /* ---------- Historial, modo revisión y onboarding ---------- */
+
+  function currentColumnsFromDom() {
+    return {
+      diagnostico: areaOf("diagnostico").value,
+      evolucion: areaOf("evolucion").value,
+      plan: areaOf("plan").value
+    };
+  }
+
+  function commitHistorySnapshot(origin) {
+    var bed = beds[activeBed];
+    if (!bed) return;
+    var cols = currentColumnsFromDom();
+    if (!KEYS.some(function (key) { return cols[key].trim(); })) return;
+    bed.history = window.EvolucionShared.pushHistory(bed.history, cols, origin || "manual");
+    renderHistoryTools();
+  }
+
+  function historyOriginLabel(origin) {
+    if (origin === "ia") return T("Generado por IA");
+    if (origin === "dia") return T("Nuevo día (base)");
+    if (origin === "restore") return T("Restaurado");
+    return T("Cambio manual");
+  }
+
+  function formatHistoryTime(at) {
+    try {
+      return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function renderHistoryTools() {
+    var bed = beds[activeBed];
+    var count = bed && Array.isArray(bed.history) ? bed.history.length : 0;
+    if (undoBtn) undoBtn.disabled = count < 2;
+    if (historyBtn) {
+      historyBtn.textContent = T("Historial") + (count ? " (" + count + ")" : "");
+      historyBtn.setAttribute("aria-expanded", historyOpen ? "true" : "false");
+    }
+    if (historyOpen) renderHistoryPanel();
+  }
+
+  function renderHistoryPanel() {
+    if (!historyPanel) return;
+    historyPanel.innerHTML = "";
+    var bed = beds[activeBed];
+    var history = bed && Array.isArray(bed.history) ? bed.history : [];
+    var head = document.createElement("div");
+    head.className = "evolucion-history-head";
+    var title = document.createElement("div");
+    title.className = "evolucion-history-title";
+    title.textContent = T("Historial de versiones");
+    head.appendChild(title);
+    historyPanel.appendChild(head);
+    if (!history.length) {
+      var empty = document.createElement("div");
+      empty.className = "evolucion-history-empty";
+      empty.textContent = T("Todavía no hay versiones.");
+      historyPanel.appendChild(empty);
+      return;
+    }
+    for (var i = history.length - 1; i >= 0; i--) {
+      (function (index) {
+        var version = history[index];
+        var prev = index > 0 ? history[index - 1].columns : { diagnostico: "", evolucion: "", plan: "" };
+        var item = document.createElement("div");
+        item.className = "evolucion-history-item";
+        item.setAttribute("data-version", String(index));
+        var meta = document.createElement("div");
+        meta.className = "evolucion-history-meta";
+        var left = document.createElement("div");
+        left.style.display = "flex";
+        left.style.alignItems = "center";
+        left.style.gap = "6px";
+        var time = document.createElement("span");
+        time.textContent = formatHistoryTime(version.at);
+        left.appendChild(time);
+        var badge = document.createElement("span");
+        badge.className = "evolucion-history-badge" + (version.origin === "ia" ? "" : " is-manual");
+        badge.textContent = historyOriginLabel(version.origin);
+        left.appendChild(badge);
+        meta.appendChild(left);
+        var restore = document.createElement("button");
+        restore.type = "button";
+        restore.className = "evolucion-history-restore";
+        restore.textContent = T("Restaurar");
+        restore.setAttribute("data-restore-version", String(index));
+        meta.appendChild(restore);
+        item.appendChild(meta);
+        var diff = window.EvolucionShared.diffColumns(prev, version.columns);
+        KEYS.forEach(function (key) {
+          if (!window.EvolucionShared.hasChanges(diff[key])) return;
+          var colTitle = document.createElement("div");
+          colTitle.className = "evolucion-diff-col";
+          colTitle.textContent = TITLES[key].toUpperCase();
+          item.appendChild(colTitle);
+          var box = document.createElement("div");
+          box.className = "evolucion-diff";
+          diff[key].forEach(function (line) {
+            if (line.type === "same") return;
+            var row = document.createElement("span");
+            row.className = "diff-line " + (line.type === "del" ? "is-del" : "is-add" + (version.origin === "ia" ? " is-ai" : ""));
+            row.textContent = (line.type === "del" ? "− " : "+ ") + line.text;
+            box.appendChild(row);
+          });
+          item.appendChild(box);
+        });
+        historyPanel.appendChild(item);
+      })(i);
+    }
+  }
+
+  function applyVersionColumns(cols) {
+    KEYS.forEach(function (key) {
+      setColumn(key, cols[key] || "");
+      markCopied(key, false);
+    });
+    var bed = beds[activeBed];
+    if (bed) bed.result = { diagnostico: cols.diagnostico || "", evolucion: cols.evolucion || "", plan: cols.plan || "" };
+    updatePlainText();
+    updateChecklist();
+    updateColumnReviews();
+    renderHistoryTools();
+  }
+
+  function restoreHistory(index) {
+    var bed = beds[activeBed];
+    if (!bed || !Array.isArray(bed.history)) return;
+    var target = bed.history[index];
+    if (!target) return;
+    var current = currentColumnsFromDom();
+    if (KEYS.some(function (key) { return current[key].trim(); })) {
+      bed.history = window.EvolucionShared.pushHistory(bed.history, current, "manual");
+    }
+    applyVersionColumns(target.columns);
+    bed.history = window.EvolucionShared.pushHistory(bed.history, target.columns, "restore");
+    renderHistoryTools();
+    showToast(T("Versión restaurada."));
+  }
+
+  function undoHistory() {
+    var bed = beds[activeBed];
+    if (!bed || !Array.isArray(bed.history) || bed.history.length < 2) {
+      showToast(T("No hay versiones para deshacer."));
+      return;
+    }
+    var current = currentColumnsFromDom();
+    var latest = bed.history[bed.history.length - 1];
+    if (!window.EvolucionShared.columnsEqual(current, latest.columns)) {
+      bed.history = window.EvolucionShared.pushHistory(bed.history, current, "manual");
+    }
+    var previous = bed.history[bed.history.length - 2];
+    if (!previous) return;
+    applyVersionColumns(previous.columns);
+    bed.history = window.EvolucionShared.pushHistory(bed.history, previous.columns, "restore");
+    renderHistoryTools();
+    showToast(T("Versión restaurada."));
+  }
+
+  function computeReviewViolations() {
+    var source = inputEl ? inputEl.value : "";
+    var hasImages = thumbsEl ? thumbsEl.querySelectorAll(".evolucion-thumb").length > 0 : false;
+    return window.EvolucionShared.groundingViolations(currentColumnsFromDom(), source, hasImages);
+  }
+
+  function updateColumnReviews() {
+    var violations = reviewMode ? computeReviewViolations() : [];
+    KEYS.forEach(function (key) {
+      var colEl = col(key);
+      var box = colEl.querySelector(".evolucion-col-review");
+      if (!box) return;
+      var mine = violations.filter(function (v) { return v.column === key; });
+      colEl.classList.toggle("has-ungrounded", reviewMode && mine.length > 0);
+      box.innerHTML = "";
+      if (!reviewMode || !mine.length) {
+        box.hidden = true;
+        return;
+      }
+      box.hidden = false;
+      mine.forEach(function (v) {
+        var row = document.createElement("div");
+        row.className = "evolucion-review-row";
+        var mark = document.createElement("mark");
+        mark.className = "evolucion-review-token";
+        mark.textContent = v.token;
+        mark.title = T("Dato sin respaldo en el texto");
+        mark.addEventListener("click", function () {
+          var area = areaOf(key);
+          if (!area) return;
+          var value = area.value;
+          var idx = value.toUpperCase().indexOf(v.token.toUpperCase());
+          if (idx < 0) idx = value.toUpperCase().indexOf(v.token.split(",")[0].toUpperCase());
+          if (idx >= 0) {
+            area.focus();
+            area.setSelectionRange(idx, idx + v.token.length);
+          }
+        });
+        row.appendChild(mark);
+        if (v.context) {
+          var ctx = document.createElement("span");
+          ctx.className = "evolucion-review-ctx";
+          ctx.textContent = v.context.length > 90 ? v.context.slice(0, 87) + "…" : v.context;
+          row.appendChild(ctx);
+        }
+        box.appendChild(row);
+      });
+    });
+  }
+
+  if (reviewModeBtn) reviewModeBtn.addEventListener("click", function () {
+    reviewMode = !reviewMode;
+    reviewModeBtn.setAttribute("aria-pressed", reviewMode ? "true" : "false");
+    updateColumnReviews();
+  });
+  if (historyBtn) historyBtn.addEventListener("click", function () {
+    historyOpen = !historyOpen;
+    historyPanel.classList.toggle("evolucion-hidden", !historyOpen);
+    historyBtn.setAttribute("aria-expanded", historyOpen ? "true" : "false");
+    if (historyOpen) renderHistoryPanel();
+  });
+  if (undoBtn) undoBtn.addEventListener("click", undoHistory);
+  if (historyPanel) historyPanel.addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var restore = target.closest("[data-restore-version]");
+    if (!restore) return;
+    restoreHistory(parseInt(restore.getAttribute("data-restore-version"), 10));
+  });
+
+  var ONB_KEY = "evolucion-onboarding-v1";
+  function onboardingState() {
+    try {
+      var raw = localStorage.getItem(ONB_KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch (e) { /* ignore */ }
+    return { connect: false, example: false, panel: false };
+  }
+  function saveOnboarding(state) {
+    try { localStorage.setItem(ONB_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+  function updateOnboardingUI() {
+    var state = onboardingState();
+    var labels = { connect: "Conexión OK.", example: "Ejemplo cargado.", panel: "Panel abierto." };
+    var steps = onboardingMock ? onboardingMock.querySelectorAll(".onboarding-step") : [];
+    Array.prototype.forEach.call(steps, function (el) {
+      var step = el.getAttribute("data-step");
+      var key = step === "1" ? "connect" : step === "2" ? "example" : "panel";
+      el.classList.toggle("is-done", Boolean(state[key]));
+      var status = el.querySelector(".onboarding-step-status");
+      if (status) status.textContent = state[key] ? "✓ " + T(labels[key]) : "";
+    });
+    var done = ["connect", "example", "panel"].filter(function (k) { return state[k]; }).length;
+    var progress = $("onbProgress");
+    if (progress) progress.textContent = TF("{done} de 3 pasos completados", { done: done });
+  }
+  function openOnboarding() {
+    if (!onboardingMock) return;
+    onboardingMock.hidden = false;
+    updateOnboardingUI();
+  }
+  function closeOnboarding() {
+    if (onboardingMock) onboardingMock.hidden = true;
+  }
+  if (onboardingMock) {
+    onboardingMock.querySelectorAll("[data-close-onboarding]").forEach(function (el) {
+      el.addEventListener("click", closeOnboarding);
+    });
+    $("onbClose").addEventListener("click", closeOnboarding);
+    $("onbConnect").addEventListener("click", function () {
+      var state = onboardingState();
+      state.connect = true;
+      saveOnboarding(state);
+      updateOnboardingUI();
+      showToast(T("Conexión OK (simulada)."));
+    });
+    $("onbExample").addEventListener("click", function () {
+      loadDemoIntoActive();
+      var state = onboardingState();
+      state.example = true;
+      saveOnboarding(state);
+      updateOnboardingUI();
+    });
+    $("onbOpen").addEventListener("click", function () {
+      var state = onboardingState();
+      state.panel = true;
+      saveOnboarding(state);
+      updateOnboardingUI();
+      closeOnboarding();
+      setStage("cargar");
+    });
+  }
+
   /* ---------- Inicio ---------- */
 
   try { advancedMode = localStorage.getItem("evolucion-advanced-mode") === "1"; } catch (e) { advancedMode = false; }
@@ -2773,9 +3293,11 @@
   syncLimitControls();
   renderBeds();
   loadBedToDom();
-  updateAttachLabel();
   setStage("cargar");
   setResultTab("evolucion");
   setQueueVisible(false);
+  renderHistoryTools();
+  updateColumnReviews();
   scheduleAutosize();
+  if (/[?&]onboarding=1/.test(location.search)) openOnboarding();
 })();

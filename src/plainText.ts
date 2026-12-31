@@ -21,7 +21,6 @@ export interface PlainTextHost {
   plainTextEl(): HTMLTextAreaElement | null;
   plainCopyBtn(): HTMLButtonElement | null;
   plainShareBtn(): HTMLButtonElement | null;
-  barCopyBtn(): HTMLButtonElement | null;
   confirmIfUngrounded(action: string): Promise<boolean>;
   updateChecklist(): void;
   updateActiveChipLabel(): void;
@@ -127,8 +126,6 @@ export class PlainTextController {
     }
     const copyBtn = this.host.plainCopyBtn();
     if (copyBtn) this.host.flashCopied(copyBtn, tr("Copiar todo"));
-    const barCopy = this.host.barCopyBtn();
-    if (barCopy) this.host.flashCopied(barCopy, tr("Copiar"));
     new Notice(tr("Texto plano copiado."));
   }
 

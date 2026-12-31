@@ -11,6 +11,7 @@ import {
 } from "./ai";
 import { exportAllData, importAllData, parseBackupJson } from "./draft";
 import { saveBackupFile } from "./notes";
+import { OnboardingModal } from "./onboarding";
 import {
   DEFAULT_TEMPLATE_ID,
   builtinTemplates,
@@ -149,6 +150,11 @@ export class EvolucionSettingTab extends PluginSettingTab {
       .setName(tr("Probá el plugin con datos ficticios"))
       .setDesc(
         tr("1) Elegí proveedor, pegá tu API key y tocá «Probar conexión». 2) En el panel, «Cargar ejemplo» agrega una cama con datos ficticios. 3) Tocá Procesar y revisá DX, EVO y PLAN. 4) «Entrega de guardia» arma la tabla y exporta Word (.docx). Las API keys se guardan en SecretStorage de Obsidian, no en data.json."),
+      )
+      .addButton((button) =>
+        button.setButtonText(tr("Abrir guía de 3 pasos")).onClick(() => {
+          new OnboardingModal(this.app, this.plugin).open();
+        }),
       )
       .addButton((button) =>
         button.setButtonText(tr("Cargar ejemplo en el panel")).onClick(() => {

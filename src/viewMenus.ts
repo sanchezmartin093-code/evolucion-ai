@@ -24,13 +24,10 @@ export interface MainMenuHost {
 
 /** Builds the consolidated **Menú ▾** (focus mode + advanced mode). Extracted from EvolucionView. */
 export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
-  menu.addItem((item) =>
-    item
-      .setTitle(tr("Procesar pendientes"))
-      .setIcon("play")
-      .setDisabled(host.busy)
-      .onClick(() => host.processPending()),
-  );
+  const heading = (title: string): void => {
+    menu.addItem((item) => item.setTitle(title).setDisabled(true));
+  };
+  heading(tr("Cama"));
   menu.addItem((item) =>
     item
       .setTitle(tr("Nuevo día"))
@@ -53,7 +50,6 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
       .onClick(() => host.loadExample()),
   );
   if (host.advanced) {
-    menu.addSeparator();
     menu.addItem((item) =>
       item
         .setTitle(tr("Plantilla de esta cama…"))
@@ -74,7 +70,31 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
         .setDisabled(host.busy || host.bedIndex < 0 || host.bedIndex >= host.bedCount - 1)
         .onClick(() => host.moveBed(1)),
     );
-    menu.addSeparator();
+    menu.addItem((item) =>
+      item
+        .setTitle(tr("Limpiar cama"))
+        .setIcon("eraser")
+        .setDisabled(host.busy)
+        .onClick(() => host.requestClearBed()),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle(tr("Borrar cama"))
+        .setIcon("trash")
+        .setDisabled(host.busy)
+        .onClick(() => host.requestDeleteBed()),
+    );
+  }
+  menu.addSeparator();
+  heading(tr("Procesar y exportar"));
+  menu.addItem((item) =>
+    item
+      .setTitle(tr("Procesar pendientes"))
+      .setIcon("play")
+      .setDisabled(host.busy)
+      .onClick(() => host.processPending()),
+  );
+  if (host.advanced) {
     menu.addItem((item) =>
       item
         .setTitle(tr("Procesar todas de nuevo"))
@@ -95,23 +115,9 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
         .setIcon("sliders-horizontal")
         .onClick(() => host.openLimitsFromMenu()),
     );
-    menu.addSeparator();
-    menu.addItem((item) =>
-      item
-        .setTitle(tr("Limpiar cama"))
-        .setIcon("eraser")
-        .setDisabled(host.busy)
-        .onClick(() => host.requestClearBed()),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle(tr("Borrar cama"))
-        .setIcon("trash")
-        .setDisabled(host.busy)
-        .onClick(() => host.requestDeleteBed()),
-    );
   }
   menu.addSeparator();
+  heading(tr("Ajustes"));
   if (host.needsKey) {
     menu.addItem((item) =>
       item
@@ -133,7 +139,6 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
       .onClick(() => host.toggleAdvancedMode()),
   );
 }
-
 
 export interface TemplateChoice {
   id: string;

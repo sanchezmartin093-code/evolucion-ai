@@ -14,3 +14,6 @@ export {
   ensureConciseHandoffPlanes,
   joinHandoffPlanes,
 } from "./handoff";
+export { columnsEqual, diffColumns, hasChanges, pushHistory } from "./history";
+export { estimateCostUsd, formatUsd } from "./pricing";
+export { groundingViolations } from "./guardians";
