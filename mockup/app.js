@@ -1205,18 +1205,15 @@
     ];
     if (advancedMode) {
       items.push({ title: T("Plantilla de esta cama"), disabled: busy, onClick: function () { showToast("En el plugin abre el menú de plantillas de la cama."); } });
-      items.push({ title: T("Mover a la izquierda"), disabled: busy || index <= 0, onClick: function () { moveBed(-1); } });
-      items.push({ title: T("Mover a la derecha"), disabled: busy || index >= beds.length - 1, onClick: function () { moveBed(1); } });
       items.push({ title: T("Limpiar cama"), disabled: busy, onClick: requestClearBed });
       items.push({ title: T("Borrar cama"), disabled: busy, onClick: requestDeleteBed });
     }
     items.push({ sep: true });
     items.push({ heading: T("Procesar y exportar") });
-    items.push({ title: T("Procesar pendientes"), disabled: busy, onClick: function () { void processAll("pending"); } });
-    if (advancedMode) {
+    if (!advancedMode) {
+      items.push({ title: T("Procesar pendientes"), disabled: busy, onClick: function () { void processAll("pending"); } });
+    } else {
       items.push({ title: T("Procesar todas de nuevo"), disabled: busy, onClick: function () { void processAll("all"); } });
-      items.push({ title: T("Exportar todo"), disabled: busy, onClick: openExportAll });
-      items.push({ title: T("Límites de texto"), onClick: openLimitsFromMenu });
     }
     items.push({ sep: true });
     items.push({ heading: T("Ajustes") });

@@ -44,20 +44,6 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
     );
     menu.addItem((item) =>
       item
-        .setTitle("Mover a la izquierda")
-        .setIcon("arrow-left")
-        .setDisabled(host.busy || host.bedIndex <= 0)
-        .onClick(() => host.moveBed(-1)),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle("Mover a la derecha")
-        .setIcon("arrow-right")
-        .setDisabled(host.busy || host.bedIndex < 0 || host.bedIndex >= host.bedCount - 1)
-        .onClick(() => host.moveBed(1)),
-    );
-    menu.addItem((item) =>
-      item
         .setTitle(tr("Limpiar cama"))
         .setIcon("eraser")
         .setDisabled(host.busy)
@@ -73,33 +59,21 @@ export function fillMainMenu(menu: Menu, host: MainMenuHost): void {
   }
   menu.addSeparator();
   heading(tr("Procesar y exportar"));
-  menu.addItem((item) =>
-    item
-      .setTitle(tr("Procesar pendientes"))
-      .setIcon("play")
-      .setDisabled(host.busy)
-      .onClick(() => host.processPending()),
-  );
-  if (host.advanced) {
+  if (!host.advanced) {
+    menu.addItem((item) =>
+      item
+        .setTitle(tr("Procesar pendientes"))
+        .setIcon("play")
+        .setDisabled(host.busy)
+        .onClick(() => host.processPending()),
+    );
+  } else {
     menu.addItem((item) =>
       item
         .setTitle(tr("Procesar todas de nuevo"))
         .setIcon("refresh-cw")
         .setDisabled(host.busy)
         .onClick(() => host.processAllAgain()),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle(tr("Exportar todo"))
-        .setIcon("file-output")
-        .setDisabled(host.busy)
-        .onClick(() => host.openExportAll()),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle(tr("Límites de texto"))
-        .setIcon("sliders-horizontal")
-        .onClick(() => host.openLimitsFromMenu()),
     );
   }
   menu.addSeparator();

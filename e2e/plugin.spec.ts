@@ -333,7 +333,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect.poll(() => readClipboard(page), { timeout: 4000 }).toContain("EVOLUCIÓN");
   });
 
-  test("camas: agregar, renombrar, mover y borrar con confirmación", async ({ page }) => {
+  test("camas: agregar, renombrar y borrar con confirmación", async ({ page }) => {
     await page.locator(".evolucion-bed-add").click();
     await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("C4");
     await page.locator("#patientInput").fill("TEST PACIENTE");
@@ -349,10 +349,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#bedsTabs .evolucion-bed.is-active")).toContainText("UTI 1");
 
     await enableAdvanced(page);
-    await openMenu(page);
-    await pickMenu(page, "Mover a la izquierda");
-    await expect(page.locator("#bedsTabs .evolucion-bed").nth(2)).toContainText("UTI 1");
-
+    await expect(page.locator(".mock-menu-item", { hasText: "Mover a la izquierda" })).toHaveCount(0);
     await openMenu(page);
     await pickMenu(page, "Borrar cama");
     await expect(page.locator("#confirmMock")).toBeVisible();
@@ -376,8 +373,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator(".mock-menu-item", { hasText: "Exportar todo" })).toHaveCount(0);
     await page.locator(".mock-menu-item", { hasText: "Modo avanzado" }).click();
     await expect(page.locator("#shell")).toHaveClass(/is-advanced/);
-    await openMenu(page);
-    await pickMenu(page, "Exportar todo");
+    await page.locator("#exportAllBtn").click();
     await expect(page.locator("#exportAll")).toBeVisible();
     const all = await page.locator("#exportAllText").inputValue();
     expect(all).toContain("=== C1 ===");
@@ -388,15 +384,13 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#bedsTabs .evolucion-bed").nth(1).click();
     await showTab(page, "entrada");
     await page.locator("#input").fill("16/12: nuevo dato para la cama 2, vuelve a quedar pendiente.");
-    await openMenu(page);
-    await pickMenu(page, "Procesar pendientes");
+    await page.locator("#processAllBtn").click();
     await expect(page.locator("#toast")).toContainText("Procesadas 1 de 1 camas.", { timeout: 8_000 });
   });
 
   test("límites de texto: superar el límite marca la columna y habilita Acortar", async ({ page }) => {
     await enableAdvanced(page);
-    await openMenu(page);
-    await pickMenu(page, "Límites de texto");
+    await page.locator("#limitsBtn").click();
     await expect(page.locator("#limitsPanel")).toHaveClass(/is-open/);
     await page.locator('.evolucion-limit-row[data-key="diagnostico"] .evolucion-limit-input').fill("10");
 
@@ -440,8 +434,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#sharePlain").click();
     await expect(page.locator("#toast")).toContainText("abriría la hoja de compartir");
     await enableAdvanced(page);
-    await openMenu(page);
-    await pickMenu(page, "Exportar todo");
+    await page.locator("#exportAllBtn").click();
     await expect(page.locator("#exportAllShare")).toBeVisible();
   });
 
@@ -1525,7 +1518,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const menuBox = (await page.locator("#mockMenu").boundingBox())!;
     expect(menuBox.y).toBeGreaterThanOrEqual(0);
     expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height + 1);
-    await pickMenu(page, "Límites de texto");
+    await page.keyboard.press("Escape");
+    await page.locator("#limitsBtn").click();
     await expect(page.locator("#limitsPanel")).toHaveClass(/is-open/);
     await audit("Límites");
     await hit("#limitsReset");
