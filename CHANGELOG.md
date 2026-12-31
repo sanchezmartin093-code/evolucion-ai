@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.13.0 — 2026-12-31
+
+### Added
+- **Deterministic concise-Planes guard** (`ensureConciseHandoffPlanes` in `src/handoff.ts`): if the model's Planes answer exceeds 4 bullets, 420 characters, any line over 120 characters, or repeats a diagnosis (starts with a diagnosis line), it is replaced by the deterministic action-only extraction from the PLAN column (`concisePlanesFromPlan`). Short, valid AI answers are kept; done pendientes still append as the short `- PENDIENTES REALIZADOS` block. Applied in `handoffFromFields` (AI parse and fallback).
+- **Shared mockup bridge** (`src/mockupShared.ts` → generated `mockup/shared.js`, global `window.EvolucionShared`): the mockup now delegates recorrida/pendientes blocks, signatures, concise Planes and pending-handoff helpers to the same pure source as the plugin instead of maintaining copied implementations. Labels are passed localized for the English mockup. `npm run build` regenerates both `main.js` and `mockup/shared.js`; `tests/mockupShared.test.ts` covers the bridge.
+
+### Changed
+- Docs updated (README EN/ES, HANDOFF, DEVELOPMENT) for the Planes guard and shared mockup logic; versions bumped to 1.13.0.
+
 ## 1.12.0 — 2026-12-30
 
 ### Added

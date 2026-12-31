@@ -171,6 +171,42 @@ export function concisePlanesFromPlan(plan: string | undefined, maxItems = 4): s
   return items.length ? items.map((item) => `- ${item}`).join("\n") : SIN_DATOS;
 }
 
+/**
+ * Guard determinístico para la Entrega: si el modelo devolvió Planes demasiado largo
+ * (más de `maxItems` líneas, líneas muy largas, mucho texto o repitiendo diagnósticos),
+ * se reemplaza por la extracción concisa de acciones de la columna PLAN.
+ */
+export function ensureConciseHandoffPlanes(
+  planes: string | undefined,
+  opts: { plan?: string; diagnosticos?: string; maxItems?: number; maxChars?: number } = {},
+): string {
+  const maxItems = opts.maxItems ?? 4;
+  const maxChars = opts.maxChars ?? 420;
+  const clean = (planes ?? "").trim();
+  if (!clean || clean === SIN_DATOS) return concisePlanesFromPlan(opts.plan, maxItems);
+  const lines = clean
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!lines.length) return concisePlanesFromPlan(opts.plan, maxItems);
+  const dxLines = normalizeColumn(opts.diagnosticos ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-*]\s*/, "").trim())
+    .filter((line) => line.length >= 8);
+  const repeatsDx = lines.some((line) => {
+    const text = line.replace(/^[-*]\s*/, "").trim();
+    return dxLines.some((dx) => {
+      const prefix = dx.slice(0, Math.min(dx.length, 30));
+      return prefix.length >= 8 && text.toUpperCase().startsWith(prefix.toUpperCase());
+    });
+  });
+  const tooLongLine = lines.some((line) => line.replace(/^[-*]\s*/, "").length > 120);
+  if (lines.length > maxItems || clean.length > maxChars || tooLongLine || repeatsDx) {
+    return concisePlanesFromPlan(opts.plan, maxItems);
+  }
+  return lines.map((line) => (/^[-*]\s+/.test(line) ? line : `- ${line}`)).join("\n");
+}
+
 function ensureDashLines(value: string | undefined, fallback: string): string {
   const text = normalizeColumn(value ?? "");
   const body = text || normalizeColumn(fallback) || SIN_DATOS;
@@ -244,7 +280,10 @@ export function handoffFromFields(
     diagnosticos: ensureDashLines(fields.diagnosticos, ctx.columns?.diagnostico ?? ""),
     tratamiento: ensureDashLines(fields.tratamiento, ""),
     planes: explicitPlanes
-      ? ensureDashLines(fields.planes, "")
+      ? ensureConciseHandoffPlanes(ensureDashLines(fields.planes, ""), {
+          plan: ctx.columns?.plan,
+          diagnosticos: ctx.columns?.diagnostico,
+        })
       : concisePlanesFromPlan(ctx.columns?.plan ?? ""),
   };
 }
@@ -395,12 +434,13 @@ export function buildHandoffMarkdown(rows: HandoffRowText[], date: Date): string
 /** Bloque determinístico con los pendientes hechos para la columna Planes de la Entrega. */
 export function buildDonePendingHandoffBlock(
   pendientes?: Array<{ text?: string; done?: boolean }>,
+  label = "PENDIENTES REALIZADOS",
 ): string {
   const done = (pendientes ?? [])
     .filter((item) => item && item.done && (item.text ?? "").trim())
     .map((item) => `- ${normalizeColumn(item.text ?? "").replace(/^[-*•]\s+/, "")}`);
   if (!done.length) return "";
-  return `- PENDIENTES REALIZADOS\n${done.join("\n")}`;
+  return `- ${label}\n${done.join("\n")}`;
 }
 
 /** Une el contenido base de Planes con el bloque de pendientes hechos (SIN DATOS si queda vacío). */

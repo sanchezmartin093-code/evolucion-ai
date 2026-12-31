@@ -71,7 +71,7 @@ Requires **Obsidian 1.11.4 or newer** (desktop and mobile) because API keys are 
 - **One row per bed**, five columns; real HTML table with shared column widths so headers and cells align.
 - **Editable** cells and bed names; **Generate** fills missing/outdated rows; **Regenerar todas** forces all rows.
 - **Search** filters by bed, patient, and any edited cell text.
-- **Planes is concise**: the handoff Planes column lists only concrete next actions (tests/procedures to request, consultations, controls, disposition) — it does not repeat diagnoses, antibiotics, doses, or treatments. Done pendientes are a short `- PENDIENTES REALIZADOS` block at the end; the deterministic fallback also extracts only actions.
+- **Planes is concise**: the handoff Planes column lists only concrete next actions (tests/procedures to request, consultations, controls, disposition) — it does not repeat diagnoses, antibiotics, doses, or treatments. A deterministic guard (`ensureConciseHandoffPlanes`) keeps a short AI answer (max 4 bullets, no long lines or repeated diagnoses) and otherwise falls back to extracting only action clauses from the PLAN column; done pendientes are a short `- PENDIENTES REALIZADOS` block at the end.
 - **Word `.docx`**: a real Office Open XML archive (not renamed HTML), A4 landscape, 8 mm margins, table header repeated, auto-fitting font size (8.5 pt down to 5 pt) to stay on one sheet. Opens in Word, LibreOffice, Google Docs, Pages, and WPS. In the mockup, Word opens a preview with **Descargar .docx**, **Abrir en pestaña**, and **Copiar HTML** for environments that block downloads.
 - **Nota**: saves `Evoluciones/YY-MM-DD Entrega de guardia.md` (frontmatter + Markdown table).
 - **Copiar / WhatsApp / Email**: plain text with `–` bullets; text over ~2,000 characters is copied/shared with a warning instead of truncating a `wa.me` URL.
@@ -103,6 +103,7 @@ npm run e2e          # Playwright E2E (mockup + real styles.css fixtures, deskto
   - `src/view.ts` — main `ItemView` (beds, tabs, editors, queue, mobile bar, menus).
   - `src/viewModals.ts` — confirm/image/bed-name/export modals and the remote-host consent modal.
   - `src/draft.ts` — IndexedDB bed drafts, now including per-bed `recorrida` notes and `pendientes` tags (checked/unchecked).
+  - `src/mockupShared.ts` — pure helpers shared with the mockup; `npm run build` compiles them to `mockup/shared.js` (so the demo/E2E uses the same recorrida/pendientes/Planes logic as the plugin instead of a copy).
   - `src/interaction.ts` — pure helpers for scroll-collapse hysteresis/cooldown, editable-focus detection, narrow-panel check, and textarea auto-grow (unit-tested).
   - `src/handoffView.ts` — handoff `ItemView`.
   - `src/settingsModel.ts` — settings types, defaults, merge/sanitize, secret IDs, storage payload, key helpers.

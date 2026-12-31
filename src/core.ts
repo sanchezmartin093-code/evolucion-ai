@@ -449,6 +449,9 @@ export interface EvolutionExtrasInput {
   includeRecorrida?: boolean;
   /** false = el usuario ocultó los pendientes hechos de la evolución/entrega (por defecto true). */
   includePendientes?: boolean;
+  /** Encabezados opcionales (el mockup en inglés los traduce; por defecto español). */
+  recorridaLabel?: string;
+  pendientesLabel?: string;
 }
 
 /**
@@ -459,13 +462,13 @@ export function buildEvoExtrasBlock(extras?: EvolutionExtrasInput | null): strin
   if (!extras) return "";
   const blocks: string[] = [];
   const recorrida = extras.includeRecorrida === false ? "" : (extras.recorrida ?? "").trim();
-  if (recorrida) blocks.push(`RECORRIDA\n${recorrida}`);
+  if (recorrida) blocks.push(`${extras.recorridaLabel ?? "RECORRIDA"}\n${recorrida}`);
   const done = extras.includePendientes === false
     ? []
     : (extras.pendientes ?? [])
         .filter((item) => item && item.done && (item.text ?? "").trim())
         .map((item) => `- ${(item.text ?? "").trim().replace(/^[-*•]\s+/, "")}`);
-  if (done.length) blocks.push(`PENDIENTES REALIZADOS\n${done.join("\n")}`);
+  if (done.length) blocks.push(`${extras.pendientesLabel ?? "PENDIENTES REALIZADOS"}\n${done.join("\n")}`);
   return blocks.join("\n\n");
 }
 

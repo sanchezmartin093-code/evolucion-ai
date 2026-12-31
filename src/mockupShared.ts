@@ -1,0 +1,16 @@
+/**
+ * Puente puro compartido entre el plugin y el mockup (demo/E2E).
+ * `npm run build` lo compila a mockup/shared.js como `window.EvolucionShared`,
+ * así el mockup no reimplementa la lógica clínica de recorrida/pendientes/Planes.
+ */
+export {
+  appendEvoExtras,
+  buildEvoExtrasBlock,
+  processingSignature,
+} from "./core";
+export {
+  buildDonePendingHandoffBlock,
+  concisePlanesFromPlan,
+  ensureConciseHandoffPlanes,
+  joinHandoffPlanes,
+} from "./handoff";

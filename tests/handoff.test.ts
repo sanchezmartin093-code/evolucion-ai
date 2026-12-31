@@ -4,6 +4,7 @@ import {
   buildHandoffMarkdown,
   buildHandoffPlainText,
   concisePlanesFromPlan,
+  ensureConciseHandoffPlanes,
   buildHandoffDocx,
   handoffWordBaseName,
   handoffWordFontSize,
@@ -163,6 +164,33 @@ describe("fallback y prompts", () => {
     expect(concise).not.toContain("CEFALOSPORINA");
     expect(concisePlanesFromPlan("- NEUMONÍA: AMOXICILINA 1 G")).toBe("SIN DATOS");
     expect(concisePlanesFromPlan("")).toBe("SIN DATOS");
+  });
+
+  it("guard determinístico: conserva Planes breve de la IA y poda si repite diagnóstico o se pasa de largo", () => {
+    const plan = "- NAC: CEFALOSPORINA; SOLICITAR CULTIVO; PASA A SALA";
+    const dx = "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR";
+    expect(
+      ensureConciseHandoffPlanes("- SOLICITAR CULTIVO\n- PASA A SALA", { plan, diagnosticos: dx }),
+    ).toBe("- SOLICITAR CULTIVO\n- PASA A SALA");
+    // 5 items > 4: fallback conciso del PLAN (sin repetir fármacos).
+    expect(
+      ensureConciseHandoffPlanes("- UNO\n- DOS\n- TRES\n- CUATRO\n- CINCO", { plan, diagnosticos: dx }),
+    ).toBe("- SOLICITAR CULTIVO\n- PASA A SALA");
+    // Repite el diagnóstico: fallback conciso del PLAN.
+    expect(
+      ensureConciseHandoffPlanes(
+        "- INFARTO AGUDO DE MIOCARDIO CON SUPRADESNIVEL DEL ST ANTERIOR: STENT; PASA A SALA",
+        { plan, diagnosticos: dx },
+      ),
+    ).toBe("- SOLICITAR CULTIVO\n- PASA A SALA");
+    // Línea demasiado larga: fallback conciso del PLAN.
+    expect(ensureConciseHandoffPlanes(`- ${"A".repeat(130)}`, { plan, diagnosticos: dx })).toBe(
+      "- SOLICITAR CULTIVO\n- PASA A SALA",
+    );
+    // Si el modelo devuelve SIN DATOS, se usa el fallback conciso del PLAN.
+    expect(ensureConciseHandoffPlanes("SIN DATOS", { plan, diagnosticos: dx })).toBe(
+      "- SOLICITAR CULTIVO\n- PASA A SALA",
+    );
   });
 
   it("los prompts piden el JSON de 11 claves y prohíben inventar", () => {

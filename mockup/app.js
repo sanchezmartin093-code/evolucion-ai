@@ -197,7 +197,9 @@
       }
     };
   }
-  function sigOf(input, patient, bed) { return (input || "").trim() + "\u001f" + (patient || "").trim() + "\u001f" + (bed ? evoExtrasBlock(bed) : ""); }
+  function sigOf(input, patient, bed) {
+    return window.EvolucionShared.processingSignature(input || "", patient || "", [], bed ? evoExtrasBlock(bed) : "");
+  }
 
   function updateStaleBanner() {
     if (!staleBanner) return;
@@ -212,21 +214,18 @@
   /* ---------- Recorrida y pendientes hechos dentro de la EVO ---------- */
   function evoExtrasBlock(bed) {
     if (!bed) return "";
-    var blocks = [];
-    var recorrida = bed.includeRecorrida === false ? "" : String(bed.recorrida || "").trim();
-    if (recorrida) blocks.push(T("RECORRIDA") + "\n" + recorrida);
-    var done = bed.includePendientes === false ? [] : (Array.isArray(bed.pendientes) ? bed.pendientes : [])
-      .filter(function (item) { return item && item.done && String(item.text || "").trim(); })
-      .map(function (item) { return "- " + String(item.text).trim().replace(/^[-*•]\s+/, ""); });
-    if (done.length) blocks.push(T("PENDIENTES REALIZADOS") + "\n" + done.join("\n"));
-    return blocks.join("\n\n");
+    return window.EvolucionShared.buildEvoExtrasBlock({
+      recorrida: bed.recorrida,
+      pendientes: bed.pendientes,
+      includeRecorrida: bed.includeRecorrida,
+      includePendientes: bed.includePendientes,
+      recorridaLabel: T("RECORRIDA"),
+      pendientesLabel: T("PENDIENTES REALIZADOS")
+    });
   }
 
   function appendEvoExtras(base, block) {
-    var cleanBase = String(base || "").replace(/\s+$/, "");
-    var cleanBlock = String(block || "").trim();
-    if (!cleanBlock) return cleanBase;
-    return cleanBase ? cleanBase + "\n\n" + cleanBlock : cleanBlock;
+    return window.EvolucionShared.appendEvoExtras(base, block);
   }
 
   var beds = BEDS.map(function (b) {
@@ -388,40 +387,15 @@
 
   function handoffPendingBlock(bed) {
     if (!bed || bed.includePendientes === false) return "";
-    var done = (Array.isArray(bed.pendientes) ? bed.pendientes : [])
-      .filter(function (item) { return item && item.done && String(item.text || "").trim(); })
-      .map(function (item) { return "- " + String(item.text).trim().toUpperCase().replace(/^[-*•]\s+/, ""); });
-    if (!done.length) return "";
-    return "- " + T("PENDIENTES REALIZADOS") + "\n" + done.join("\n");
+    return window.EvolucionShared.buildDonePendingHandoffBlock(bed.pendientes, T("PENDIENTES REALIZADOS"));
   }
 
   function joinHandoffPlanes(base, block) {
-    var cleanBase = String(base || "").trim();
-    var cleanBlock = String(block || "").trim();
-    var hasBase = Boolean(cleanBase) && cleanBase !== "SIN DATOS";
-    if (!cleanBlock) return hasBase ? cleanBase : "SIN DATOS";
-    return hasBase ? cleanBase + "\n" + cleanBlock : cleanBlock;
+    return window.EvolucionShared.joinHandoffPlanes(base, block);
   }
 
-  var HANDOFF_ACTION_RE = /\b(SOLICITAR|PENDIENTE|INTERCONSULTA|CONTROL(?:AR|ES)?|PASA|ALTA|VACUNA|REPETIR|CULTIVO|BIOPSIA|ESTUDIO|TAC|ECOGRAF\w*|ECO|RX|RADIOGRAF\w*|LABORATORIO|CONSULTA|DERIVAR|EVALUAR|INICIAR|AGREGAR|SUSPENDER|AJUSTAR|TITULAR|MONITOR\w*|OBSERVAR|RETIRO|CUIDADO|TOLERANCIA|COMPLETAR|DIETA|DEAMBULAR|CURACI[OÓ]N)\b/i;
-
   function concisePlanesFromPlan(plan) {
-    var text = String(plan || "").trim().toUpperCase();
-    if (!text) return "SIN DATOS";
-    var items = [];
-    text.split(/\r?\n/).forEach(function (rawLine) {
-      if (!rawLine.trim()) return;
-      var content = rawLine.replace(/^[-*]\s*/, "").trim();
-      var colon = content.indexOf(":");
-      if (colon > 0) content = content.slice(colon + 1);
-      content.split(/[;.]/).forEach(function (rawClause) {
-        var clause = rawClause.trim().replace(/^[-*]\s*/, "").replace(/\s+/g, " ");
-        if (!clause || !HANDOFF_ACTION_RE.test(clause)) return;
-        if (items.indexOf(clause) === -1) items.push(clause);
-      });
-    });
-    if (!items.length) return "SIN DATOS";
-    return items.slice(0, 4).map(function (item) { return "- " + item; }).join("\n");
+    return window.EvolucionShared.concisePlanesFromPlan(plan);
   }
 
   /* ---------- Etapas y pestañas ---------- */

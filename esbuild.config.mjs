@@ -40,9 +40,23 @@ const context = await esbuild.context({
   outfile: "main.js",
 });
 
+// Shared pure helpers for the mockup (demo/E2E), compiled from the same TS sources as the plugin.
+const sharedContext = await esbuild.context({
+  entryPoints: ["src/mockupShared.ts"],
+  bundle: true,
+  format: "iife",
+  globalName: "EvolucionShared",
+  target: "es2018",
+  logLevel: "info",
+  sourcemap: false,
+  outfile: "mockup/shared.js",
+});
+
 if (prod) {
   await context.rebuild();
+  await sharedContext.rebuild();
+  await sharedContext.dispose();
   process.exit(0);
 } else {
-  await context.watch();
+  await Promise.all([context.watch(), sharedContext.watch()]);
 }
