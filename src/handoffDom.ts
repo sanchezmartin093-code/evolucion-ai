@@ -110,7 +110,8 @@ export function buildHandoffDom(
     icon: "whatsapp",
     title: tr("Compartir la entrega por WhatsApp (con guiones)"),
   });
-  waBtn.addClass("evolucion-handoff-iconbtn evolucion-handoff-wa");
+  waBtn.addClass("evolucion-handoff-iconbtn");
+  waBtn.addClass("evolucion-handoff-wa");
   waBtn.setAttr("aria-label", tr("Compartir por WhatsApp"));
   const moreBtn = actions.createEl("button", {
     cls: "evolucion-handoff-btn evolucion-handoff-morebtn",

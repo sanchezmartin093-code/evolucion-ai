@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.27.1 — 2026-12-31
+
+### Fixed
+- **Entrega de guardia en Obsidian de escritorio**: corregido el error de arranque (`DOMTokenList.add` con clase con espacio en el botón WhatsApp) que impedía abrir la vista, sincronizar entrega ↔ cama y usar Volver.
+- El smoke test real de Obsidian ahora verifica apertura de la entrega, sincronización bidireccional entrega ↔ panel y botón Volver.
+
 ## 1.27.0 — 2026-12-31
 
 ### Added

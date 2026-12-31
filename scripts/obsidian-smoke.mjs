@@ -207,12 +207,50 @@ try {
     const handoffLeaves = app.workspace.getLeavesOfType("evolucion-ai-entrega");
     const handoffEl = handoffLeaves[0]?.view?.contentEl ?? null;
     const handoffScroll = handoffEl?.querySelector(".evolucion-handoff-scroll");
+    const mainLeaves2 = app.workspace.getLeavesOfType("evolucion-ai-view");
+    const mainEl2 = mainLeaves2[0]?.view?.contentEl ?? null;
+    const handoffDiag = handoffEl?.querySelector('.evolucion-handoff-field[data-field="diagnosticos"] .evolucion-handoff-cell');
+    const mainDiag = mainEl2?.querySelector('.evolucion-col[data-column="diagnostico"] .evolucion-col-text');
+    let syncHandoffToMain = false;
+    let syncMainToHandoff = false;
+    if (handoffDiag && mainDiag) {
+      handoffDiag.value = "- DX DESDE ENTREGA";
+      handoffDiag.dispatchEvent(new Event("input", { bubbles: true }));
+      await wait(180);
+      syncHandoffToMain = mainDiag.value.includes("DX DESDE ENTREGA");
+      mainDiag.value = "- DX DESDE PANEL";
+      mainDiag.dispatchEvent(new Event("input", { bubbles: true }));
+      await wait(700);
+      syncMainToHandoff = handoffDiag.value.includes("DX DESDE PANEL");
+    }
+    const scrollHeight = handoffScroll ? Math.round(handoffScroll.getBoundingClientRect().height) : 0;
+    const backBtn = handoffEl?.querySelector(".evolucion-handoff-back");
+    let backWorks = false;
+    if (backBtn) {
+      const mainLeaf = app.workspace.getLeavesOfType("evolucion-ai-view")[0];
+      const handoffLeaf = handoffLeaves[0];
+      backBtn.click();
+      await wait(600);
+      const mainW = Math.round(mainLeaf?.view?.contentEl?.getBoundingClientRect?.().width || 0);
+      const handoffW = Math.round(handoffLeaf?.view?.contentEl?.getBoundingClientRect?.().width || 0);
+      backWorks = mainW > 0 && handoffW === 0;
+      if (!backWorks) {
+        await handoffLeaves[0]?.view?.goBack?.();
+        await wait(400);
+        const mainW2 = Math.round(mainLeaf?.view?.contentEl?.getBoundingClientRect?.().width || 0);
+        const handoffW2 = Math.round(handoffLeaf?.view?.contentEl?.getBoundingClientRect?.().width || 0);
+        backWorks = mainW2 > 0 && handoffW2 === 0;
+      }
+    }
     const handoffProbe = {
       leaves: handoffLeaves.length,
       rows: handoffEl?.querySelectorAll(".evolucion-handoff-row").length ?? 0,
       cells: handoffEl?.querySelectorAll(".evolucion-handoff-cell").length ?? 0,
       controls: Boolean(handoffEl?.querySelector(".evolucion-handoff-btn")),
-      scrollHeight: handoffScroll ? Math.round(handoffScroll.getBoundingClientRect().height) : 0,
+      scrollHeight,
+      syncHandoffToMain,
+      syncMainToHandoff,
+      backWorks,
     };
     return { ...probe, handoff: handoffProbe };
   }, manifest.id);
@@ -242,6 +280,9 @@ try {
     [result.handoff.cells >= 4, "handoff editable cells rendered"],
     [result.handoff.controls, "handoff controls rendered"],
     [result.handoff.scrollHeight > 80, "handoff table scroll area has height"],
+    [result.handoff.syncHandoffToMain, "handoff -> bed sync works"],
+    [result.handoff.syncMainToHandoff, "bed -> handoff sync works"],
+    [result.handoff.backWorks, "back button returns to main view"],
   ];
   const failed = checks.filter(([ok]) => !ok);
   if (failed.length) throw new Error("Smoke checks failed: " + failed.map(([, label]) => label).join(", "));

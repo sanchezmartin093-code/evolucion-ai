@@ -1,6 +1,6 @@
 {
   "name": "evolucion-ai",
-  "version": "1.27.0",
+  "version": "1.27.1",
   "description": "Obsidian community plugin: clinical documentation AI for doctors, medical notes and lab photos, diagnosis/evolution/plan columns, ward handoff (.docx), review, templates and local Ollama/MedGemma.",
   "main": "main.js",
   "scripts": {
