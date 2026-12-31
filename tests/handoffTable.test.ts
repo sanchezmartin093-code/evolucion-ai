@@ -50,6 +50,22 @@ describe("handoffTable helpers", () => {
     expect(handoffIsOutdated(bed)).toBe(true);
   });
 
+  it("ignores a blank/all-SIN DATOS saved handoff and falls back to local columns", () => {
+    const bed = bedWithPlan();
+    bed.handoff = {
+      afiliacion: "PÉREZ, JUAN\nCI: SIN DATOS\nFI: SIN DATOS",
+      diagnosticos: "SIN DATOS",
+      tratamiento: "SIN DATOS",
+      planes: "SIN DATOS",
+      updatedAt: 1,
+    };
+    const row = handoffRowData(bed);
+    expect(row.diagnosticos).toBe("- NAC");
+    expect(row.planes).toBe("- SOLICITAR CULTIVO\n- PASA A SALA");
+    bed.pendientes = [{ id: "p1", text: "Solicitar eco", done: true }];
+    expect(syncHandoffPendingInBed(bed)).toBe(false);
+  });
+
   it("syncs existing handoff rows with done pendientes and respects toggles/manual edits", () => {
     const bed = bedWithPlan();
     bed.handoff = {

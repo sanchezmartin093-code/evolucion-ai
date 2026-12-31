@@ -7,6 +7,7 @@ import {
   buildHandoffPlainText,
   buildHandoffDocx,
   handoffSignature,
+  hasUsableHandoff,
   type HandoffData,
   type HandoffRowText,
 } from "./handoff";
@@ -443,6 +444,11 @@ export class HandoffView extends ItemView {
     this.beds = await listBeds();
     // Mantiene los pendientes hechos sincronizados en la columna Planes de la entrega.
     for (const bed of this.beds) {
+      // A blank/all-SIN DATOS saved row (e.g. an empty AI response) must not hide the local fallback.
+      if (bed.handoff && !hasUsableHandoff(bed.handoff)) {
+        bed.handoff = undefined;
+        await saveBed(bed);
+      }
       if (syncHandoffPendingInBed(bed)) await saveBed(bed);
     }
     this.setCollapsed(false);
@@ -626,6 +632,11 @@ export class HandoffView extends ItemView {
         this.setStatus(tf("Generando {name} ({index}/{total})…", { name: bed.name, index: index + 1, total: targets.length }));
         try {
           const data = await this.plugin.generateHandoff(bed);
+          if (!hasUsableHandoff(data)) {
+            throw new Error(
+              tr("La IA devolvió una entrega vacía; se muestran los datos locales. Probá de nuevo o revisá el modelo."),
+            );
+          }
           bed.handoff = data;
           await saveBed(bed);
         } catch (error) {

@@ -14,6 +14,8 @@ Cells are editable; edits save to the bed draft in IndexedDB (debounced). Ground
 
 ## Generating
 
+If the AI provider fails (for example `503` *model is currently experiencing high demand*) or returns an empty handoff, the plugin shows the error in the status bar/notice and does **not** save an all-`SIN DATOS` row as a success. Any previously saved blank row is discarded on reload; the table falls back to local data (Diagnósticos from the Diagnóstico column, concise Planes from PLAN, plus `- PENDIENTES REALIZADOS`). **Nota / Word / Copiar** work with those visible fallback cells, and pressing **Generar** again (or switching model/provider) retries the AI.
+
 - **Generar / Generate**: sends beds with content that have no handoff yet or whose source signature changed (text/columns/patient label). Already up-to-date rows are skipped and the status says so.
 - **Regenerar todas / Regenerate all** (⋯ menu): forces regeneration of every bed with content, even if up to date.
 - **Actualizar / Refresh** (↻): re-reads beds after editing them elsewhere.

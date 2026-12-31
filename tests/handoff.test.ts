@@ -15,6 +15,7 @@ import {
   formatAfiliacion,
   formatDatedLine,
   handoffSignature,
+  hasUsableHandoff,
   joinHandoffPlanes,
   parseFlexibleDate,
   parseHandoffResponse,
@@ -405,6 +406,23 @@ describe("encabezado de la tabla de entrega", () => {
     expect(dom).not.toContain('"evolucion-handoff-row evolucion-handoff-head"');
     expect(css).toMatch(/\.evolucion-handoff-head \{[^}]*display: flex/);
     expect(css).not.toMatch(/\.evolucion-handoff-row\.evolucion-handoff-head/);
+  });
+});
+
+describe("hasUsableHandoff", () => {
+  it("rechaza filas vacías con todo SIN DATOS y acepta cualquier dato real", () => {
+    const blank = {
+      afiliacion: "LELE\nCI: SIN DATOS\nFI: SIN DATOS\nVVP: SIN DATOS\nVVC: SIN DATOS\nSVD: SIN DATOS\nSNG: SIN DATOS",
+      diagnosticos: "SIN DATOS",
+      tratamiento: "SIN DATOS",
+      planes: "SIN DATOS",
+    };
+    expect(hasUsableHandoff(blank)).toBe(false);
+    expect(hasUsableHandoff({ ...blank, diagnosticos: "- IVI - MIGRANA" })).toBe(true);
+    expect(hasUsableHandoff({ ...blank, planes: "- SOLICITAR ECO" })).toBe(true);
+    expect(hasUsableHandoff({ ...blank, tratamiento: "- PARACETAMOL" })).toBe(true);
+    expect(hasUsableHandoff({ ...blank, afiliacion: "LELE\nCI: 12.345.678\nFI: SIN DATOS" })).toBe(true);
+    expect(hasUsableHandoff(null)).toBe(false);
   });
 });
 

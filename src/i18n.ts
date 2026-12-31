@@ -514,6 +514,7 @@ const EN: Record<string, string> = {
   "Modo local (Ollama) seleccionado. Arrancá Ollama y probá la conexión; los datos quedan en tu red.": "Local mode (Ollama) selected. Start Ollama and test the connection; data stays on your network."
 ,
   "Pegar": "Paste",
+  "La IA devolvió una entrega vacía; se muestran los datos locales. Probá de nuevo o revisá el modelo.": "The AI returned an empty handoff; local data is shown instead. Try again or check the model.",
   "Evolución desactualizada por cambios en recorrida o pendientes. No se envió nada a la IA.": "Evolution is outdated after changes to the ward-round notes or pending items. Nothing was sent to the AI.",
   "Actualizar con IA": "Update with AI",
   "Enviar a la IA la recorrida, los pendientes hechos y los datos para actualizar la evolución": "Send the ward-round notes, done pending items and data to the AI to update the evolution",

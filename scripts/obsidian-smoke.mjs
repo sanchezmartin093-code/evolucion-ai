@@ -97,11 +97,21 @@ try {
   // Enable the community plugin explicitly; disable + enable forces a real load now that
   // console/pageerror listeners are attached (fresh profiles may have it listed but not loaded yet).
   const enableError = await page.evaluate(async (id) => {
+    const wait = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
     try {
       await app.plugins?.loadManifests?.();
-      await app.plugins?.disablePlugin?.(id);
-      await app.plugins?.enablePluginAndSave?.(id);
-      return null;
+      if (!app.plugins?.plugins?.[id]) {
+        try { await app.plugins?.disablePlugin?.(id); } catch { /* ignore */ }
+        try { app.plugins?.enabledPlugins?.delete?.(id); } catch { /* ignore */ }
+        await wait(250);
+        try { await app.plugins?.enablePluginAndSave?.(id); } catch (error) { console.warn("enablePluginAndSave:", String(error)); }
+      }
+      if (!app.plugins?.plugins?.[id]) {
+        await wait(400);
+        try { await app.plugins?.loadPlugin?.(id); } catch { /* ignore */ }
+      }
+      for (let i = 0; i < 50 && !app.plugins?.plugins?.[id]; i++) await wait(100);
+      return app.plugins?.plugins?.[id] ? null : "plugin did not load after enable/load attempts";
     } catch (error) {
       return error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
     }

@@ -14,6 +14,8 @@
 
 **Why did the top bar not collapse while I was typing?** Collapse pauses while an editable field has focus (keyboard open on mobile) and needs real scrollable content; it resumes after you leave the field and scroll. It uses hysteresis and a short cooldown to avoid flicker.
 
+**Why does Entrega de guardia show an error and not fill the table?** If the provider fails (commonly `503` high demand) or returns an empty response, the plugin reports the error and does **not** save an all-`SIN DATOS` row. The table falls back to local data (diagnostics/plan from the bed columns + done pendientes) so Nota/Word/Copy still work; try **Generar** again later or switch model/provider.
+
 **Why did the plugin reject my HTTP endpoint?** Remote clinical data must use HTTPS. HTTP is only allowed for localhost, private LAN ranges, `.local`, or hostname `ollama`. Use HTTPS or local Ollama.
 
 **Can I use a custom OpenAI-compatible server?** Yes: choose **Personalizado / Custom**, enter an HTTPS base URL and optional key. Model listing uses `<base>/models`; chat uses `<base>/chat/completions`.

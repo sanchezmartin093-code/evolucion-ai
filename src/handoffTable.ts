@@ -3,6 +3,7 @@ import {
   buildDonePendingHandoffBlock,
   fallbackHandoff,
   handoffSignature,
+  hasUsableHandoff,
   joinHandoffPlanes,
   syncHandoffPendingBlock,
   type HandoffData,
@@ -38,7 +39,7 @@ export function handoffPendingBlockFor(bed: BedRecord): string {
 }
 
 export function handoffRowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | "sourceSig"> {
-  if (bed.handoff) return bed.handoff;
+  if (bed.handoff && hasUsableHandoff(bed.handoff)) return bed.handoff;
   const base = fallbackHandoff({
     box: bed.name,
     patient: bed.patient,
@@ -52,7 +53,7 @@ export function handoffRowData(bed: BedRecord): Omit<HandoffData, "updatedAt" | 
  * Returns true when the bed changed and should be saved; manual edits inside the managed block are respected.
  */
 export function syncHandoffPendingInBed(bed: BedRecord): boolean {
-  if (!bed.handoff) return false;
+  if (!bed.handoff || !hasUsableHandoff(bed.handoff)) return false;
   const synced = syncHandoffPendingBlock(
     bed.handoff.planes,
     bed.handoff.pendingBlock ?? "",

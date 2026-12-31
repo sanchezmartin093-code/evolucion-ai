@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.0 — 2026-12-31
+
+### Fixed
+- **Entrega de guardia no longer gets stuck blank when the AI fails/returns empty**: all-`SIN DATOS` saved handoffs are discarded on reload (`hasUsableHandoff`), `handoffRowData` falls back to local columns + done pendientes, and `syncHandoffPendingInBed` ignores blank rows. If the model returns an empty handoff it is treated as an error instead of a phantom success; provider failures/empty responses show the error notice/status and **Nota / Word / Copiar** still work with the visible fallback cells. Docs (HANDOFF, FAQ) updated; versions bumped to 1.24.0.
+
 ## 1.23.0 — 2026-12-31
 
 ### Fixed

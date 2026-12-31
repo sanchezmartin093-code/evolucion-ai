@@ -432,6 +432,25 @@ export function buildHandoffMarkdown(rows: HandoffRowText[], date: Date): string
 
 /** Fingerprint of the data used to build a handoff row; changes when the bed changes. */
 /** Bloque determinístico con los pendientes hechos para la columna Planes de la Entrega. */
+/** True when the handoff has at least one real generated field (not all SIN DATOS). */
+export function hasUsableHandoff(
+  data: Pick<HandoffData, "afiliacion" | "diagnosticos" | "tratamiento" | "planes"> | null | undefined,
+): boolean {
+  if (!data) return false;
+  const usable = (value: string | undefined): boolean => {
+    const text = (value ?? "").trim();
+    return Boolean(text) && !/^sin\s+datos$/i.test(text);
+  };
+  if (usable(data.diagnosticos) || usable(data.tratamiento) || usable(data.planes)) return true;
+  return (data.afiliacion ?? "")
+    .split(/\r?\n/)
+    .slice(1)
+    .some((line) => {
+      const text = line.trim();
+      return Boolean(text) && !/^sin\s+datos$/i.test(text) && !/:\s*sin\s+datos\s*$/i.test(text);
+    });
+}
+
 export function buildDonePendingHandoffBlock(
   pendientes?: Array<{ text?: string; done?: boolean }>,
   label = "PENDIENTES REALIZADOS",
