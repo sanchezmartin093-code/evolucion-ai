@@ -974,7 +974,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
             try {
               const payload = parseBackupJson(await file.text());
               const count = await importAllData(payload);
-              this.plugin.reloadViewBeds();
+              void this.plugin.reloadViewBeds();
               new Notice(
                 tf("Importadas {count} camas. Se reemplazaron las camas actuales.", { count }),
                 6000,

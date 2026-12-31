@@ -1,7 +1,7 @@
 {
   "id": "evolucion-ai",
   "name": "Evolucion AI",
-  "version": "1.25.10",
+  "version": "1.25.11",
   "minAppVersion": "1.11.4",
   "description": "Clinical documentation AI for doctors: turn medical progress notes and lab photos into diagnosis, evolution and plan columns; ward handoff to Word, SOAP templates, review, local Ollama/MedGemma.",
   "author": "Martin Sanchez",

@@ -514,7 +514,7 @@ export class HandoffView extends ItemView {
           this.queueSave(bed);
         }
         input.value = bed.name;
-        this.plugin.reloadViewBeds();
+        void this.plugin.reloadViewBeds();
       },
       onOpenBed: (bedId) => {
         void this.openBed(bedId);

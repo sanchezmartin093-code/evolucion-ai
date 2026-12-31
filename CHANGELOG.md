@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.11 — 2026-12-31
+
+### Fixed
+- **Review warning**: mark `reloadViewBeds()` calls as intentionally fire-and-forget with `void` in `handoffView` and settings backup import, resolving the floating-promise warning introduced by making the helper async.
+
 ## 1.25.10 — 2026-12-31
 
 ### Changed
