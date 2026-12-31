@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.3 — 2026-12-31
+
+### Fixed
+- **README title** now matches the manifest name `Evolucion AI` (directory README check).
+
 ## 1.25.2 — 2026-12-31
 
 ### Fixed

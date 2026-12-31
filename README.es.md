@@ -217,7 +217,7 @@ tests/templates.test.ts
 ## Publicar en el directorio de Obsidian
 
 1. Creá el repo en GitHub (que tenga `manifest.json` en la rama por defecto; el `id` no puede contener "obsidian" ni terminar en "plugin").
-2. Creá un release con tag `1.25.2` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` valida el tag contra `manifest.json` y arma el release borrador al pushear el tag.
+2. Creá un release con tag `1.25.3` (debe coincidir con `version` del manifest) y adjuntá `main.js`, `manifest.json`, `styles.css`. El workflow `.github/workflows/release.yml` valida el tag contra `manifest.json` y arma el release borrador al pushear el tag.
 3. Entrá a [community.obsidian.md](https://community.obsidian.md/), conectá GitHub, elegí el repo y completá el formulario de envío. La revisión automática corre en cada versión.
 
 ## Privacidad, datos y seguridad
