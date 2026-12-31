@@ -9,7 +9,8 @@
     "typecheck": "tsc -noEmit -skipLibCheck",
     "test": "vitest run",
     "e2e": "playwright test",
-    "smoke:obsidian": "node scripts/obsidian-smoke.mjs"
+    "smoke:obsidian": "node scripts/obsidian-smoke.mjs",
+    "capture:readme": "node scripts/capture-readme-assets.mjs"
   },
   "keywords": [
     "obsidian",

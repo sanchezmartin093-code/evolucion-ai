@@ -656,6 +656,11 @@ export class HandoffView extends ItemView {
           errors.push(tf("{name}: {error}", { name: bed.name, error: error instanceof Error ? error.message : String(error) }));
         }
       }
+      // Clear busy before reload: reload() refuses to run while a generation is in flight.
+      // Refresh the main view's in-memory beds first so its flush on reload cannot overwrite
+      // the handoff rows that were just saved for the active bed.
+      this.setBusy(false);
+      await this.plugin.reloadViewBeds();
       await this.reload();
       const ok = targets.length - errors.length;
       if (errors.length) {

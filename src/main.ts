@@ -253,8 +253,8 @@ export default class EvolucionPlugin extends Plugin {
     for (const view of this.handoffViews) void view.reload();
   }
 
-  reloadViewBeds(): void {
-    for (const view of this.views) void view.reloadBeds();
+  async reloadViewBeds(): Promise<void> {
+    await Promise.all(Array.from(this.views).map((view) => view.reloadBeds()));
   }
 
   async flushAllViews(): Promise<void> {
