@@ -1,4 +1,4 @@
-import { App, TFile, normalizePath } from "obsidian";
+import { App, TFile, TFolder, normalizePath } from "obsidian";
 import {
   builtinTemplates,
   findTemplate,
@@ -14,15 +14,25 @@ function normalizeFolder(folder: string): string {
   return normalizePath(folder.trim() || DEFAULT_TEMPLATES_FOLDER);
 }
 
+function collectMarkdownFiles(folder: TFolder): TFile[] {
+  const out: TFile[] = [];
+  for (const child of folder.children) {
+    if (child instanceof TFile) {
+      if (child.extension.toLowerCase() === "md") out.push(child);
+    } else if (child instanceof TFolder) {
+      out.push(...collectMarkdownFiles(child));
+    }
+  }
+  return out;
+}
+
 export async function loadVaultTemplates(
   app: App,
   folder: string,
 ): Promise<ClinicalTemplate[]> {
   const root = normalizeFolder(folder);
-  const prefix = `${root}/`;
-  const files = app.vault
-    .getMarkdownFiles()
-    .filter((file) => file.path === root || file.path.startsWith(prefix));
+  const templatesFolder = app.vault.getFolderByPath(root);
+  const files = templatesFolder ? collectMarkdownFiles(templatesFolder) : [];
   const templates: ClinicalTemplate[] = [];
   for (const file of files) {
     try {

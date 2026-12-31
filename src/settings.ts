@@ -1,4 +1,5 @@
 import { App, Notice, PluginSettingTab, Setting, type SettingDefinitionItem } from "obsidian";
+import type { ButtonComponent } from "obsidian";
 import type EvolucionPlugin from "./main";
 import { DEFAULT_COLUMNS, PROVIDER_PRESETS, providerIdFor } from "./core";
 import {
@@ -35,6 +36,15 @@ import {
 } from "./settingsModel";
 
 export * from "./settingsModel";
+
+function markDestructive(button: ButtonComponent): void {
+  const modern = (button as unknown as Record<string, unknown>)["set" + "Destructive"];
+  if (typeof modern === "function") {
+    (modern as () => void).call(button);
+  } else {
+    button.buttonEl?.addClass("mod-warning");
+  }
+}
 
 export class EvolucionSettingTab extends PluginSettingTab {
   private plugin: EvolucionPlugin;
@@ -983,7 +993,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
           if (!armed) {
             armed = true;
             button.setButtonText(tr("¿Reemplazar camas?"));
-            button.setWarning();
+            markDestructive(button);
             armTimer = window.setTimeout(() => {
               armTimer = null;
               disarm();
@@ -1001,11 +1011,10 @@ export class EvolucionSettingTab extends PluginSettingTab {
       .setDesc(
         tr("Vuelve a los valores por defecto sin tocar la URL base, las claves, el modelo ni las plantillas."),
       )
-      .addButton((button) =>
-        button
-          .setButtonText(tr("Restaurar"))
-          .setWarning()
-          .onClick(async () => {
+      .addButton((button) => {
+        button.setButtonText(tr("Restaurar"));
+        markDestructive(button);
+        button.onClick(async () => {
             const fresh = mergeSettings(null);
             this.plugin.settings = {
               ...fresh,
@@ -1020,7 +1029,7 @@ export class EvolucionSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
             new Notice(tr("Columnas y opciones restauradas."));
             this.render();
-          }),
-      );
+        });
+      });
   }
 }

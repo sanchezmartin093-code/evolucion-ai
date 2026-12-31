@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.25.8 — 2026-12-31
+
+### Changed
+- **Vault enumeration reduced**: templates are read by traversing only the configured templates folder (`getFolderByPath`) instead of scanning all vault Markdown files.
+- **Destructive buttons**: feature-detect `setDestructive()` at runtime and fall back to the legacy warning class, keeping `minAppVersion` 1.11.4 compatibility without using the deprecated `setWarning()` call.
+
 ## 1.25.7 — 2026-12-31
 
 ### Changed
