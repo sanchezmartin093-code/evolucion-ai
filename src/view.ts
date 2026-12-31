@@ -131,6 +131,8 @@ export class EvolucionView extends ItemView {
   private processAllBtn!: HTMLButtonElement;
   private progressEl!: HTMLElement;
   private progressBarEl!: HTMLElement;
+  private staleBannerEl!: HTMLElement;
+  private staleUpdateBtn!: HTMLButtonElement;
   private waBtn!: HTMLButtonElement;
   private mailBtn!: HTMLButtonElement;
   private navBtns = new Map<NavTab, HTMLButtonElement>();
@@ -227,6 +229,25 @@ export class EvolucionView extends ItemView {
     this.stopBtns.push(stopInline);
     this.registerDomEvent(stopInline, "click", () => this.requestStopAll());
     this.savedEl = feedback.createDiv({ cls: "evolucion-saved" });
+    this.staleBannerEl = feedback.createDiv({
+      cls: "evolucion-stale evolucion-hidden",
+      attr: { role: "status", "aria-live": "polite", "aria-hidden": "true" },
+    });
+    this.staleBannerEl.createSpan({
+      cls: "evolucion-stale-text",
+      text: tr("Evolución desactualizada por cambios en recorrida o pendientes. No se envió nada a la IA."),
+    });
+    this.staleUpdateBtn = this.staleBannerEl.createEl("button", {
+      cls: "evolucion-stale-btn",
+      text: tr("Actualizar con IA"),
+      attr: {
+        type: "button",
+        title: tr("Enviar a la IA la recorrida, los pendientes hechos y los datos para actualizar la evolución"),
+      },
+    });
+    this.registerDomEvent(this.staleUpdateBtn, "click", () => {
+      void this.process();
+    });
     this.rawDetailsEl = feedback.createEl("details", {
       cls: "evolucion-raw evolucion-hidden",
     });
@@ -474,6 +495,7 @@ export class EvolucionView extends ItemView {
       const bed = this.activeBed();
       if (bed) bed.recorrida = this.recorridaEl.value;
       this.updateActiveChipLabel();
+      this.updateStaleBanner();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.pendingListEl, "click", (event) => {
@@ -494,6 +516,7 @@ export class EvolucionView extends ItemView {
       bed.includeRecorrida = bed.includeRecorrida === false;
       this.updateExtrasToggles();
       this.updateActiveChipLabel();
+      this.updateStaleBanner();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.pendientesToggleBtn, "click", () => {
@@ -502,6 +525,7 @@ export class EvolucionView extends ItemView {
       bed.includePendientes = bed.includePendientes === false;
       this.updateExtrasToggles();
       this.updateActiveChipLabel();
+      this.updateStaleBanner();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
@@ -1313,6 +1337,7 @@ export class EvolucionView extends ItemView {
       );
       if (hasColumns && !bed.processedSig) {
         bed.processedSig = processingSignature(bed.input, bed.patient, images, buildEvoExtrasBlock(bed));
+        bed.processedExtras = buildEvoExtrasBlock(bed);
         await saveBed(bed);
       }
       if (isBedPending(bed, images)) this.pendingIds.add(bed.id);
@@ -1360,6 +1385,7 @@ export class EvolucionView extends ItemView {
     this.updateChecklist();
     this.renderPending();
     this.updateExtrasToggles();
+    this.updateStaleBanner();
     this.scheduleAutosize();
   }
 
@@ -1496,6 +1522,7 @@ export class EvolucionView extends ItemView {
     bed.pendientes = [];
     bed.includeRecorrida = true;
     bed.includePendientes = true;
+    bed.processedExtras = undefined;
     this.images = [];
     this.bedsWithImages.delete(bed.id);
     this.pendingIds.delete(bed.id);
@@ -1521,6 +1548,7 @@ export class EvolucionView extends ItemView {
     this.updateEmptyState();
     this.renderPending();
     this.updateExtrasToggles();
+    this.updateStaleBanner();
     new Notice(tf("Cama limpia: {name}.", { name: bed.name }), 3500);
   }
 
@@ -1559,9 +1587,11 @@ export class EvolucionView extends ItemView {
     this.showRaw(null);
     bed.note = undefined;
     bed.processedSig = undefined;
+    bed.processedExtras = undefined;
     this.readDomIntoBed(bed);
     void saveBed(bed);
     this.updateActiveChipLabel();
+    this.updateStaleBanner();
     this.setStage("cargar");
     this.inputEl.focus();
     const end = base.length;
@@ -1724,6 +1754,7 @@ export class EvolucionView extends ItemView {
     this.pendingInputEl.value = "";
     this.renderPending();
     this.updateActiveChipLabel();
+    this.updateStaleBanner();
     this.scheduleDraftSave();
   }
 
@@ -1734,6 +1765,7 @@ export class EvolucionView extends ItemView {
     item.done = !item.done;
     this.renderPending();
     this.updateActiveChipLabel();
+    this.updateStaleBanner();
     this.scheduleDraftSave();
   }
 
@@ -1743,6 +1775,7 @@ export class EvolucionView extends ItemView {
     bed.pendientes = bed.pendientes.filter((entry) => entry.id !== id);
     this.renderPending();
     this.updateActiveChipLabel();
+    this.updateStaleBanner();
     this.scheduleDraftSave();
   }
 
@@ -1805,6 +1838,20 @@ export class EvolucionView extends ItemView {
         tr("Incluir u ocultar los pendientes hechos en la evolución y en la entrega"),
       );
     }
+  }
+
+  /** Shows a local-only notice when the processed columns no longer match the included extras. */
+  private updateStaleBanner(): void {
+    if (!this.staleBannerEl) return;
+    const bed = this.activeBed();
+    const columns = this.currentColumns();
+    const hasColumns = COLUMN_KEYS.some((key) => (columns[key] ?? "").trim().length > 0);
+    const stale =
+      Boolean(bed) &&
+      hasColumns &&
+      (bed?.processedExtras ?? "") !== buildEvoExtrasBlock(bed ?? undefined);
+    this.staleBannerEl.classList.toggle("evolucion-hidden", !stale);
+    this.staleBannerEl.setAttribute("aria-hidden", stale ? "false" : "true");
   }
 
   private persistDraft(): void {
@@ -2279,6 +2326,7 @@ export class EvolucionView extends ItemView {
     this.barCopyBtn.disabled = busy;
     this.barHandoffBtn.disabled = busy;
     this.handoffToolbarBtn.disabled = busy;
+    if (this.staleUpdateBtn) this.staleUpdateBtn.disabled = busy;
     this.bedsEl?.classList.toggle("is-busy", busy);
     this.processBtn.setText(busy ? tr("Procesando…") : tr("Procesar"));
     this.barProcessBtn.setText(busy ? tr("Procesando…") : tr("Procesar"));
@@ -2484,7 +2532,9 @@ export class EvolucionView extends ItemView {
       if (bed) {
         this.rememberNote(bed, result);
         bed.processedSig = processingSignature(bed.input, bed.patient, this.images, extrasBlock);
+        bed.processedExtras = extrasBlock;
         this.pendingIds.delete(bed.id);
+        this.updateStaleBanner();
         void saveBed(bed);
       }
       this.setStatus("");
@@ -2575,6 +2625,7 @@ export class EvolucionView extends ItemView {
           bed.columns = { ...result.columns };
           bed.updatedAt = Date.now();
           bed.processedSig = processingSignature(bed.input, bed.patient, images, extrasBlock);
+          bed.processedExtras = extrasBlock;
           this.rememberNote(bed, result);
           this.pendingIds.delete(bed.id);
           await saveBed(bed);

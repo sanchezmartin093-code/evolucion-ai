@@ -988,6 +988,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     expect(await evoText()).not.toContain("Pendiente sin hacer XYZ");
     await expect.poll(evoText).toMatch(/PENDIENTES REALIZADOS\n- Interconsulta cardiología\s*$/);
     await expect(activeChip).not.toHaveAttribute("data-status", "pending");
+    await expect(page.locator("#staleBanner")).toBeHidden();
 
     // Full plain text / complete evolution includes the same blocks.
     await showTab(page, "todo");
@@ -1005,10 +1006,14 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     if (isMobile(page)) await showTab(page, "evolucion");
     expect(await evoText()).toContain("Agregar enoxaparina");
     expect(await evoText()).toContain("Interconsulta cardiología");
+    // Aviso local: la evolución está desactualizada y no se envió nada a la IA por editar.
+    await expect(page.locator("#staleBanner")).toBeVisible();
+    await expect(page.locator("#staleBanner")).toContainText("desactualizada");
+    await expect(page.locator("#staleBanner")).toContainText("No se envió nada a la IA");
 
-    // Reprocess: the model rerun updates the EVO (no done pendientes + new recorrida).
-    await openExtra("entrada");
-    await processActive(page);
+    // Explicitly update with AI: the model rerun updates the EVO (no done pendientes + new recorrida).
+    await page.locator("#staleUpdateBtn").click();
+    await expect(page.locator("#staleBanner")).toBeHidden();
     await expect.poll(evoText).toContain("RECORRIDA\nRonda: ajustar diurético y controlar peso.");
     await expect.poll(evoText).not.toContain("Solicitar ecografía abdominal");
     await expect.poll(evoText).not.toContain("Interconsulta cardiología");
@@ -1019,10 +1024,11 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await openExtra("pendientes");
     await page.locator("#pendingList .evolucion-pending-check").nth(1).click();
     await expect(page.locator("#pendingCount")).toHaveText("1 de 2 hechos");
-    await openExtra("entrada");
-    await processActive(page);
+    await expect(page.locator("#staleBanner")).toBeVisible();
+    await page.locator("#staleUpdateBtn").click();
     await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Pendiente sin hacer XYZ");
     await expect.poll(evoText).not.toContain("Interconsulta cardiología");
+    await expect(page.locator("#staleBanner")).toBeHidden();
 
     // The complete plain text reflects the latest rerun.
     await showTab(page, "todo");
@@ -1060,15 +1066,18 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect.poll(evoText).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
     await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
     expect(await evoText()).not.toContain("Pendiente sin hacer XYZ");
+    await expect(page.locator("#staleBanner")).toBeHidden();
 
-    // Hide the recorrida: the bed becomes pending; after rerunning the model only the pending block stays.
+    // Hide the recorrida: local stale notice appears and nothing is sent until the user asks to update.
     await openExtra("recorrida");
     await page.locator("#recorridaToggle").click();
     await expect(page.locator("#recorridaToggle")).toHaveText("Oculto en EVO");
     await expect(page.locator("#recorridaToggle")).toHaveAttribute("aria-pressed", "false");
     // Still stale until the model is rerun (the EVO shows the previous rerun result).
     expect(await evoText()).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
-    await reprocess();
+    await expect(page.locator("#staleBanner")).toBeVisible();
+    await page.locator("#staleUpdateBtn").click();
+    await expect(page.locator("#staleBanner")).toBeHidden();
     await expect.poll(evoText).not.toContain("RECORRIDA");
     await expect.poll(evoText).not.toContain("agregar enoxaparina");
     await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
@@ -1077,7 +1086,8 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await openExtra("pendientes");
     await page.locator("#pendientesToggle").click();
     await expect(page.locator("#pendientesToggle")).toHaveText("Oculto en EVO");
-    await reprocess();
+    await expect(page.locator("#staleBanner")).toBeVisible();
+    await page.locator("#staleUpdateBtn").click();
     await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
     await expect.poll(evoText).not.toMatch(/Solicitar ecografía abdominal/);
     await expect(page.locator("#pendingList .evolucion-pending-tag")).toHaveCount(2);
@@ -1087,7 +1097,9 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await page.locator("#pendientesToggle").click();
     await openExtra("recorrida");
     await page.locator("#recorridaToggle").click();
-    await reprocess();
+    await expect(page.locator("#staleBanner")).toBeVisible();
+    await page.locator("#staleUpdateBtn").click();
+    await expect(page.locator("#staleBanner")).toBeHidden();
     await expect.poll(evoText).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
     await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
     const restored = await evoText();

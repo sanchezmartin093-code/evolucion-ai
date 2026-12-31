@@ -199,6 +199,16 @@
   }
   function sigOf(input, patient, bed) { return (input || "").trim() + "\u001f" + (patient || "").trim() + "\u001f" + (bed ? evoExtrasBlock(bed) : ""); }
 
+  function updateStaleBanner() {
+    if (!staleBanner) return;
+    var bed = beds[activeBed];
+    var hasCols = KEYS.some(function (key) { return (areaOf(key).value || "").trim().length > 0; });
+    var stale = Boolean(bed) && hasCols && (bed.processedExtras || "") !== evoExtrasBlock(bed);
+    staleBanner.classList.toggle("evolucion-hidden", !stale);
+    staleBanner.setAttribute("aria-hidden", stale ? "false" : "true");
+    if (staleUpdateBtn) staleUpdateBtn.disabled = busy;
+  }
+
   /* ---------- Recorrida y pendientes hechos dentro de la EVO ---------- */
   function evoExtrasBlock(bed) {
     if (!bed) return "";
@@ -240,6 +250,7 @@
       },
       processedSig: null
     };
+    bed.processedExtras = evoExtrasBlock(bed);
     bed.processedSig = sigOf(bed.input, bed.patient, bed);
     return bed;
   });
@@ -270,6 +281,8 @@
   var checklistEl = $("checklist");
   var statusEl = $("status");
   var savedEl = $("saved");
+  var staleBanner = $("staleBanner");
+  var staleUpdateBtn = $("staleUpdateBtn");
   var savedLinkEl = $("savedLink");
   var toastEl = $("toast");
   var processBtn = $("processBtn");
@@ -921,6 +934,7 @@
     patientEl.value = bed.patient;
     if (typeof bed.recorrida !== "string") bed.recorrida = "";
     if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
+    if (typeof bed.processedExtras !== "string") bed.processedExtras = "";
     if (recorridaEl) recorridaEl.value = bed.recorrida;
     renderPendientes();
     KEYS.forEach(function (key) {
@@ -930,6 +944,7 @@
     KEYS.forEach(function (key) { updateCounter(key); });
     updatePlainText();
     updateExtrasToggles();
+    updateStaleBanner();
     savedEl.style.display = bed.saved ? "" : "none";
     if (bed.saved) savedLinkEl.textContent = "Nota guardada: " + bed.saved;
     statusEl.textContent = "";
@@ -973,6 +988,7 @@
       pendientes: [],
       includeRecorrida: true,
       includePendientes: true,
+      processedExtras: "",
       result: { diagnostico: "", evolucion: "", plan: "" },
       processedSig: null
     });
@@ -1139,6 +1155,7 @@
     bedsBar.classList.toggle("is-busy", value);
     processBtn.textContent = value ? T("Procesando…") : T("Procesar");
     barProcess.textContent = value ? T("Procesando…") : T("Procesar");
+    updateStaleBanner();
   }
 
   function setQueueVisible(running) {
@@ -1190,7 +1207,9 @@
     bed.pendientes = [];
     bed.includeRecorrida = true;
     bed.includePendientes = true;
+    bed.processedExtras = "";
     updateExtrasToggles();
+    updateStaleBanner();
     renderPendientes();
     thumbsEl.innerHTML = "";
     KEYS.forEach(function (key) { areaOf(key).value = ""; markCopied(key, false); });
@@ -1243,11 +1262,13 @@
     statusEl.textContent = "";
     bed.saved = "";
     bed.processedSig = null;
+    bed.processedExtras = "";
     bed.input = base;
     bed.result = { diagnostico: "", evolucion: "", plan: "" };
     KEYS.forEach(function (key) { updateCounter(key); });
     renderBeds();
     setStage("cargar");
+    updateStaleBanner();
     inputEl.focus();
     inputEl.scrollTop = inputEl.scrollHeight;
     showToast(T("Nuevo día: la evolución anterior quedó como base en la entrada. Agregá solo las novedades de hoy."));
@@ -1269,6 +1290,7 @@
     setTimeout(function () {
       var bed = beds[activeBed];
       var block = evoExtrasBlock(bed);
+      bed.processedExtras = block;
       bed.result = {
         diagnostico: bed.fresh.diagnostico,
         evolucion: appendEvoExtras(bed.fresh.evolucion, block),
@@ -1277,6 +1299,7 @@
       bed.processedSig = sigOf(bed.input, bed.patient, bed);
       KEYS.forEach(function (key) { setColumn(key, bed.result[key]); });
       updatePlainText();
+      updateStaleBanner();
       statusEl.textContent = "";
       if (bed.saved) {
         savedEl.style.display = "";
@@ -1314,7 +1337,8 @@
       await new Promise(function (resolve) { setTimeout(resolve, 700); });
       if (!stopRequested || i === 0) {
         var block = evoExtrasBlock(bed);
-          bed.result = {
+        bed.processedExtras = block;
+        bed.result = {
           diagnostico: bed.fresh.diagnostico,
           evolucion: appendEvoExtras(bed.fresh.evolucion, block),
           plan: bed.fresh.plan
@@ -2691,6 +2715,7 @@
     pendingInputEl.value = "";
     renderPendientes();
     updateActiveChip();
+    updateStaleBanner();
     showToast(T("Pendiente agregado."));
   }
 
@@ -2710,6 +2735,7 @@
   }
   var introExampleBtn = $("introExampleBtn");
   if (introExampleBtn) introExampleBtn.addEventListener("click", loadDemoIntoActive);
+  if (staleUpdateBtn) staleUpdateBtn.addEventListener("click", function () { processActive(); });
   var inputPasteBtn = $("inputPasteBtn");
   if (inputPasteBtn) inputPasteBtn.addEventListener("click", function () { void pasteInputFromClipboard(); });
   var inputCopyBtn = $("inputCopyBtn");
@@ -2718,6 +2744,7 @@
     var bed = beds[activeBed];
     if (bed) bed.recorrida = recorridaEl.value;
     updateActiveChip();
+    updateStaleBanner();
   });
   if (recorridaToggle) recorridaToggle.addEventListener("click", function () {
     var bed = beds[activeBed];
@@ -2725,6 +2752,7 @@
     bed.includeRecorrida = bed.includeRecorrida === false;
     updateExtrasToggles();
     updateActiveChip();
+    updateStaleBanner();
   });
   if (pendientesToggle) pendientesToggle.addEventListener("click", function () {
     var bed = beds[activeBed];
@@ -2732,6 +2760,7 @@
     bed.includePendientes = bed.includePendientes === false;
     updateExtrasToggles();
     updateActiveChip();
+    updateStaleBanner();
   });
   var pendingForm = $("pendingForm");
   if (pendingForm) pendingForm.addEventListener("submit", function (event) {
@@ -2752,10 +2781,12 @@
       item.done = !item.done;
       renderPendientes();
       updateActiveChip();
+      updateStaleBanner();
     } else if (target.closest(".evolucion-pending-remove")) {
       bed.pendientes = bed.pendientes.filter(function (entry) { return entry.id !== id; });
       renderPendientes();
       updateActiveChip();
+      updateStaleBanner();
       showToast(T("Pendiente eliminado."));
     }
   });

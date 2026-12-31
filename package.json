@@ -1,6 +1,6 @@
 {
   "name": "evolucion-ai",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Obsidian plugin: turns pasted clinical progress notes and lab photos into three copy-ready columns.",
   "main": "main.js",
   "scripts": {

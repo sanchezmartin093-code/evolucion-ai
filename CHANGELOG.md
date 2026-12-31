@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.0 — 2026-12-30
+
+### Added
+- **Local stale banner with explicit AI update** (`#staleBanner` / `#staleUpdateBtn`, `.evolucion-stale` in the real plugin and mockup): editing the Recorrida, toggling/adding/removing a pendiente, or changing an include flag **never calls the AI automatically**. The bed is marked pending and the banner says *“Evolución desactualizada por cambios en recorrida o pendientes. No se envió nada a la IA.”* with an **Actualizar con IA / Update with AI** button; nothing is sent (no token cost) until the user presses it or runs Procesar/Procesar pendientes.
+- `BedRecord.processedExtras` records the extras block used by the last processing run so the view can tell when the processed columns no longer match the included Recorrida/done pendientes; it resets on clear bed / new day.
+
+### Changed
+- Mockup parity for the stale banner (shown on local edits after processing, hidden after the explicit update; the EVO stays stale in between). E2E covers banner visibility/text, no live EVO rewrite, and clicking **Actualizar con IA**. Docs updated (README EN/ES, WORKFLOW, DEVELOPMENT, FAQ); versions bumped to 1.12.0.
+
 ## 1.11.0 — 2026-12-30
 
 ### Changed

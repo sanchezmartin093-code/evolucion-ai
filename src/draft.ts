@@ -37,6 +37,8 @@ export interface BedRecord {
   includeRecorrida?: boolean;
   /** Incluir los pendientes hechos en la EVO y en la Entrega (por defecto true). */
   includePendientes?: boolean;
+  /** Bloque de recorrida/pendientes con el que se procesó por última vez (para detectar desactualización). */
+  processedExtras?: string;
   updatedAt: number;
   /** Last note written in the vault for this bed, so edits can update it in place. */
   note?: BedNoteRef;
