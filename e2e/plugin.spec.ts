@@ -25,7 +25,7 @@ async function processActive(page: Page): Promise<void> {
 
 async function showTab(
   page: Page,
-  nav: "entrada" | "diagnostico" | "evolucion" | "plan" | "todo",
+  nav: "entrada" | "recorrida" | "pendientes" | "diagnostico" | "evolucion" | "plan" | "todo",
 ): Promise<void> {
   const tab = page.locator(`.evolucion-nav-btn[data-nav="${nav}"]`);
   if (await tab.isVisible().catch(() => false)) await tab.click();
@@ -726,6 +726,12 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     );
 
     // Texto largo (> ~2.000 caracteres): no abre wa.me; copia y avisa.
+    // (Las Planes ahora son concisas, así que forzamos un texto largo en una celda.)
+    await page.locator(".hm-row").first().locator(".hm-cell").nth(3).evaluate((el) => {
+      const area = el as HTMLTextAreaElement;
+      area.value = "A".repeat(2200);
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await openHandoffMore(page);
     await page.locator("#handoffMockWa").click();
     await expect(page.locator("#toast")).toContainText("supera ~2.000 caracteres");
@@ -956,26 +962,24 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#prevBox .evolucion-input")).toBeVisible();
   });
 
-  test("Recorrida y pendientes hechos se agregan a la EVO y al texto completo", async ({ page }) => {
+  test("Recorrida y pendientes hechos se agregan a la EVO al reprocesar y al texto completo", async ({ page }) => {
     const openExtra = async (tab: "recorrida" | "pendientes" | "entrada"): Promise<void> => {
       if (isMobile(page)) await showTab(page, tab);
     };
     const evo = page.locator('.evolucion-col[data-column="evolucion"] .evolucion-col-text');
     const evoText = async (): Promise<string> => evo.inputValue();
-    const openBlock = async (): Promise<void> => {
-      await openExtra("recorrida");
-      await page.locator("#recorrida").fill("Agregar enoxaparina. Solicitar ecografía abdominal.");
-      await openExtra("pendientes");
-      await page.locator("#pendingInput").fill("Interconsulta cardiología");
-      await page.locator("#pendingAdd").click();
-      await page.locator("#pendingInput").fill("Pendiente sin hacer XYZ");
-      await page.locator("#pendingInput").press("Enter");
-      // Mark only the first one as done.
-      await page.locator("#pendingList .evolucion-pending-check").first().click();
-      await expect(page.locator("#pendingCount")).toHaveText("1 de 2 hechos");
-    };
+    const activeChip = page.locator("#bedsTabs .evolucion-bed.is-active");
 
-    await openBlock();
+    await openExtra("recorrida");
+    await page.locator("#recorrida").fill("Agregar enoxaparina. Solicitar ecografía abdominal.");
+    await openExtra("pendientes");
+    await page.locator("#pendingInput").fill("Interconsulta cardiología");
+    await page.locator("#pendingAdd").click();
+    await page.locator("#pendingInput").fill("Pendiente sin hacer XYZ");
+    await page.locator("#pendingInput").press("Enter");
+    await page.locator("#pendingList .evolucion-pending-check").first().click();
+    await expect(page.locator("#pendingCount")).toHaveText("1 de 2 hechos");
+
     await openExtra("entrada");
     await processActive(page);
     await expect(page.locator('.evolucion-col[data-column="evolucion"]')).toBeVisible();
@@ -983,6 +987,7 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Interconsulta cardiología");
     expect(await evoText()).not.toContain("Pendiente sin hacer XYZ");
     await expect.poll(evoText).toMatch(/PENDIENTES REALIZADOS\n- Interconsulta cardiología\s*$/);
+    await expect(activeChip).not.toHaveAttribute("data-status", "pending");
 
     // Full plain text / complete evolution includes the same blocks.
     await showTab(page, "todo");
@@ -990,40 +995,53 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#plainText")).toHaveValue(/PENDIENTES REALIZADOS\n- INTERCONSULTA CARDIOLOGÍA/);
     await expect(page.locator("#plainText")).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
 
-    // Marking it as not done removes it from the EVO; marking the other one done adds that one.
+    // Change the extras: the bed becomes pending and the EVO is NOT updated live: the model must run again.
     await openExtra("pendientes");
     await page.locator("#pendingList .evolucion-pending-check").first().click();
-    await expect.poll(evoText).not.toContain("Interconsulta cardiología");
-    await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
-    await expect.poll(evoText).toContain("RECORRIDA\nAgregar enoxaparina.");
-    await page.locator("#pendingList .evolucion-pending-check").nth(1).click();
-    await expect.poll(evoText).toContain("- Pendiente sin hacer XYZ");
-    await expect.poll(evoText).not.toContain("Interconsulta cardiología");
-
-    // Removing the done pending removes its bullet; editing the recorrida replaces the block (no duplicates).
-    await page.locator("#pendingList .evolucion-pending-remove").nth(1).click();
-    await expect.poll(evoText).not.toContain("Pendiente sin hacer XYZ");
-    await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
+    await expect(page.locator("#pendingCount")).toHaveText("0 de 2 hechos");
     await openExtra("recorrida");
     await page.locator("#recorrida").fill("Ronda: ajustar diurético y controlar peso.");
+    await openExtra("diagnostico"); // any result tab shows the EVO column on mobile; go back to EVO below
+    if (isMobile(page)) await showTab(page, "evolucion");
+    expect(await evoText()).toContain("Agregar enoxaparina");
+    expect(await evoText()).toContain("Interconsulta cardiología");
+
+    // Reprocess: the model rerun updates the EVO (no done pendientes + new recorrida).
+    await openExtra("entrada");
+    await processActive(page);
     await expect.poll(evoText).toContain("RECORRIDA\nRonda: ajustar diurético y controlar peso.");
     await expect.poll(evoText).not.toContain("Solicitar ecografía abdominal");
-    const current = await evoText();
-    expect((current.match(/RECORRIDA/g) || []).length).toBe(1);
-    await expect.poll(evoText).toMatch(/RECORRIDA\nRonda: ajustar diurético y controlar peso\.\s*$/);
+    await expect.poll(evoText).not.toContain("Interconsulta cardiología");
+    await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
+    expect(((await evoText()).match(/RECORRIDA/g) || []).length).toBe(1);
 
-    // The complete plain text reflects the latest EVO too.
+    // Mark the other pending as done and reprocess: only the done one appears.
+    await openExtra("pendientes");
+    await page.locator("#pendingList .evolucion-pending-check").nth(1).click();
+    await expect(page.locator("#pendingCount")).toHaveText("1 de 2 hechos");
+    await openExtra("entrada");
+    await processActive(page);
+    await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Pendiente sin hacer XYZ");
+    await expect.poll(evoText).not.toContain("Interconsulta cardiología");
+
+    // The complete plain text reflects the latest rerun.
     await showTab(page, "todo");
     await expect(page.locator("#plainText")).toHaveValue(/RECORRIDA\nRONDA: AJUSTAR DIURÉTICO Y CONTROLAR PESO\./);
+    await expect(page.locator("#plainText")).toHaveValue(/PENDIENTES REALIZADOS\n- PENDIENTE SIN HACER XYZ/);
     await expect(page.locator("#plainText")).not.toHaveValue(/SOLICITAR ECOGRAFÍA ABDOMINAL/);
+    await expect(page.locator("#plainText")).not.toHaveValue(/INTERCONSULTA CARDIOLOGÍA/);
   });
 
-  test("Incluir/ocultar recorrida y pendientes en la EVO, y pendientes hechos en la Entrega", async ({ page }) => {
+  test("Incluir/ocultar en la EVO al reprocesar, y Planes conciso con pendientes hechos en la Entrega", async ({ page }) => {
     const openExtra = async (tab: "recorrida" | "pendientes" | "entrada"): Promise<void> => {
       if (isMobile(page)) await showTab(page, tab);
     };
     const evo = page.locator('.evolucion-col[data-column="evolucion"] .evolucion-col-text');
     const evoText = async (): Promise<string> => evo.inputValue();
+    const reprocess = async (): Promise<void> => {
+      await openExtra("entrada");
+      await processActive(page);
+    };
 
     await openExtra("recorrida");
     await page.locator("#recorrida").fill("Ronda: agregar enoxaparina.");
@@ -1038,59 +1056,71 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     await expect(page.locator("#pendientesToggle")).toHaveText("Incluir en EVO ✓");
     await expect(page.locator("#pendientesToggle")).toHaveAttribute("aria-pressed", "true");
 
-    await openExtra("entrada");
-    await processActive(page);
+    await reprocess();
     await expect.poll(evoText).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
     await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
     expect(await evoText()).not.toContain("Pendiente sin hacer XYZ");
 
-    // Hide the recorrida from the EVO: only the pending block stays.
+    // Hide the recorrida: the bed becomes pending; after rerunning the model only the pending block stays.
     await openExtra("recorrida");
     await page.locator("#recorridaToggle").click();
     await expect(page.locator("#recorridaToggle")).toHaveText("Oculto en EVO");
     await expect(page.locator("#recorridaToggle")).toHaveAttribute("aria-pressed", "false");
+    // Still stale until the model is rerun (the EVO shows the previous rerun result).
+    expect(await evoText()).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
+    await reprocess();
     await expect.poll(evoText).not.toContain("RECORRIDA");
     await expect.poll(evoText).not.toContain("agregar enoxaparina");
     await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
 
-    // Hide done pendientes: the EVO block disappears completely, but the tags remain local.
+    // Hide done pendientes, rerun: the EVO block disappears completely, but the tags remain local.
     await openExtra("pendientes");
     await page.locator("#pendientesToggle").click();
     await expect(page.locator("#pendientesToggle")).toHaveText("Oculto en EVO");
+    await reprocess();
     await expect.poll(evoText).not.toContain("PENDIENTES REALIZADOS");
     await expect.poll(evoText).not.toMatch(/Solicitar ecografía abdominal/);
     await expect(page.locator("#pendingList .evolucion-pending-tag")).toHaveCount(2);
 
-    // Show both again: blocks come back without duplicating.
+    // Show both again and rerun: blocks come back once each.
+    await openExtra("pendientes");
     await page.locator("#pendientesToggle").click();
-    await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
     await openExtra("recorrida");
     await page.locator("#recorridaToggle").click();
+    await reprocess();
     await expect.poll(evoText).toContain("RECORRIDA\nRonda: agregar enoxaparina.");
+    await expect.poll(evoText).toContain("PENDIENTES REALIZADOS\n- Solicitar ecografía abdominal");
     const restored = await evoText();
     expect((restored.match(/RECORRIDA/g) || []).length).toBe(1);
     expect((restored.match(/PENDIENTES REALIZADOS/g) || []).length).toBe(1);
 
-    // Complete plain text follows the same flags.
+    // Complete plain text follows the same flags after the rerun.
     await showTab(page, "todo");
     await expect(page.locator("#plainText")).toHaveValue(/RECORRIDA\nRONDA: AGREGAR ENOXAPARINA\./);
     await expect(page.locator("#plainText")).toHaveValue(/PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA ABDOMINAL/);
     await expect(page.locator("#plainText")).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
 
-    // Handoff: done pendientes show in Planes; undone ones do not.
+    // Handoff Planes: concise actions only (no diagnosis/treatment repetition), plus done pendientes.
     await openHandoff(page);
-    const firstRow = page.locator(".hm-row").first();
-    const planesCell = firstRow.locator(".hm-cell").nth(3);
+    const planesCell = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
+    await expect(planesCell).toHaveValue(/TAC CONTROL 16\/12 CON MEJORÍA/);
+    await expect(planesCell).toHaveValue(/PASA A SALA \(16\/12\)/);
     await expect(planesCell).toHaveValue(/PENDIENTES REALIZADOS\n- SOLICITAR ECOGRAFÍA ABDOMINAL/);
     await expect(planesCell).not.toHaveValue(/PENDIENTE SIN HACER XYZ/);
     await expect(planesCell).not.toHaveValue(/RONDA: AGREGAR ENOXAPARINA/);
-    // The toggle also hides them from the handoff.
+    await expect(planesCell).not.toHaveValue(/INFARTO AGUDO/);
+    await expect(planesCell).not.toHaveValue(/CEFALOSPORINA/);
+    await expect(planesCell).not.toHaveValue(/ANTIAGREGACIÓN/);
+    // The toggle also hides done pendientes from the handoff Planes.
     await page.locator("#handoffMockBack").click();
     await openExtra("pendientes");
     await page.locator("#pendientesToggle").click();
     await openHandoff(page);
-    await expect(page.locator(".hm-row").first().locator(".hm-cell").nth(3)).not.toHaveValue(/PENDIENTES REALIZADOS/);
-    await expect(page.locator(".hm-row").first().locator(".hm-cell").nth(3)).not.toHaveValue(/SOLICITAR ECOGRAFÍA/);
+    const hiddenPlanes = page.locator(".hm-row").first().locator(".hm-cell").nth(3);
+    await expect(hiddenPlanes).not.toHaveValue(/PENDIENTES REALIZADOS/);
+    await expect(hiddenPlanes).not.toHaveValue(/SOLICITAR ECOGRAFÍA/);
+    await expect(hiddenPlanes).toHaveValue(/TAC CONTROL 16\/12 CON MEJORÍA/);
+    await expect(hiddenPlanes).not.toHaveValue(/INFARTO AGUDO/);
   });
 
   test("Recorrida y Pendientes: notas y tags por cama con hecho/no hecho", async ({ page }) => {
@@ -1580,12 +1610,12 @@ test.describe("Evolución AI — E2E (mock del plugin)", () => {
     const stickyTop = await page.evaluate(() => {
       const sc = document.querySelector(".handoff-mock-scroll") as HTMLElement;
       sc.scrollLeft = 0;
-      sc.scrollTop = 160;
+      sc.scrollTop = sc.scrollHeight;
       const scRect = sc.getBoundingClientRect();
       const th = document.querySelector(".hm-head th")!.getBoundingClientRect();
       return { scTop: scRect.top, thTop: th.top, scrollTop: sc.scrollTop };
     });
-    expect(stickyTop.scrollTop).toBeGreaterThan(100);
+    expect(stickyTop.scrollTop).toBeGreaterThan(20);
     expect(Math.abs(stickyTop.thTop - stickyTop.scTop)).toBeLessThanOrEqual(2);
     // Al subir, la cabecera y acciones vuelven antes de abrir el menú.
     await page.evaluate(() => {

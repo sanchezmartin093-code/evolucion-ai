@@ -197,7 +197,7 @@
       }
     };
   }
-  function sigOf(input, patient) { return (input || "").trim() + "\u001f" + (patient || "").trim(); }
+  function sigOf(input, patient, bed) { return (input || "").trim() + "\u001f" + (patient || "").trim() + "\u001f" + (bed ? evoExtrasBlock(bed) : ""); }
 
   /* ---------- Recorrida y pendientes hechos dentro de la EVO ---------- */
   function evoExtrasBlock(bed) {
@@ -219,31 +219,6 @@
     return cleanBase ? cleanBase + "\n\n" + cleanBlock : cleanBlock;
   }
 
-  function syncEvoExtras() {
-    var bed = beds[activeBed];
-    if (!bed) return;
-    var box = areaOf("evolucion");
-    var current = box.value;
-    var oldBlock = typeof bed.evoExtras === "string" ? bed.evoExtras : "";
-    var base = current;
-    if (oldBlock) {
-      if (!current.endsWith(oldBlock)) return;
-      base = current.slice(0, current.length - oldBlock.length).replace(/\s+$/, "");
-    }
-    var block = evoExtrasBlock(bed);
-    if (!base) { bed.evoExtras = ""; return; }
-    if (!block && !oldBlock) return;
-    var next = appendEvoExtras(base, block);
-    bed.evoExtras = block;
-    if (next === current) return;
-    box.value = next;
-    markCopied("evolucion", false);
-    updateCounter("evolucion");
-    updatePlainText();
-    scheduleAutosize();
-    updateEmptyState();
-  }
-
   var beds = BEDS.map(function (b) {
     var bed = {
       name: b.name,
@@ -256,7 +231,6 @@
       saved: b.saved || "",
       recorrida: "",
       pendientes: [],
-      evoExtras: "",
       includeRecorrida: true,
       includePendientes: true,
       result: {
@@ -266,7 +240,7 @@
       },
       processedSig: null
     };
-    bed.processedSig = sigOf(bed.input, bed.patient);
+    bed.processedSig = sigOf(bed.input, bed.patient, bed);
     return bed;
   });
 
@@ -414,6 +388,27 @@
     var hasBase = Boolean(cleanBase) && cleanBase !== "SIN DATOS";
     if (!cleanBlock) return hasBase ? cleanBase : "SIN DATOS";
     return hasBase ? cleanBase + "\n" + cleanBlock : cleanBlock;
+  }
+
+  var HANDOFF_ACTION_RE = /\b(SOLICITAR|PENDIENTE|INTERCONSULTA|CONTROL(?:AR|ES)?|PASA|ALTA|VACUNA|REPETIR|CULTIVO|BIOPSIA|ESTUDIO|TAC|ECOGRAF\w*|ECO|RX|RADIOGRAF\w*|LABORATORIO|CONSULTA|DERIVAR|EVALUAR|INICIAR|AGREGAR|SUSPENDER|AJUSTAR|TITULAR|MONITOR\w*|OBSERVAR|RETIRO|CUIDADO|TOLERANCIA|COMPLETAR|DIETA|DEAMBULAR|CURACI[OÓ]N)\b/i;
+
+  function concisePlanesFromPlan(plan) {
+    var text = String(plan || "").trim().toUpperCase();
+    if (!text) return "SIN DATOS";
+    var items = [];
+    text.split(/\r?\n/).forEach(function (rawLine) {
+      if (!rawLine.trim()) return;
+      var content = rawLine.replace(/^[-*]\s*/, "").trim();
+      var colon = content.indexOf(":");
+      if (colon > 0) content = content.slice(colon + 1);
+      content.split(/[;.]/).forEach(function (rawClause) {
+        var clause = rawClause.trim().replace(/^[-*]\s*/, "").replace(/\s+/g, " ");
+        if (!clause || !HANDOFF_ACTION_RE.test(clause)) return;
+        if (items.indexOf(clause) === -1) items.push(clause);
+      });
+    });
+    if (!items.length) return "SIN DATOS";
+    return items.slice(0, 4).map(function (item) { return "- " + item; }).join("\n");
   }
 
   /* ---------- Etapas y pestañas ---------- */
@@ -844,7 +839,7 @@
     if (!hasContent) return false;
     if (!hasColumns(bed.result)) return true;
     if (!bed.processedSig) return false;
-    return sigOf(bed.input, bed.patient) !== bed.processedSig;
+    return sigOf(bed.input, bed.patient, bed) !== bed.processedSig;
   }
 
   function bedStatus(bed) {
@@ -861,7 +856,7 @@
         return countUnits(result[key], cfg.unit) > cfg.limit;
       });
       if (over) return "over";
-      if (bed.processedSig && sigOf(input, patient) !== bed.processedSig) return "pending";
+      if (bed.processedSig && sigOf(input, patient, bed) !== bed.processedSig) return "pending";
       return "done";
     }
     var hasImages = isActive && thumbsEl.querySelectorAll(".evolucion-thumb").length > 0;
@@ -926,7 +921,6 @@
     patientEl.value = bed.patient;
     if (typeof bed.recorrida !== "string") bed.recorrida = "";
     if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
-    if (typeof bed.evoExtras !== "string") bed.evoExtras = "";
     if (recorridaEl) recorridaEl.value = bed.recorrida;
     renderPendientes();
     KEYS.forEach(function (key) {
@@ -934,7 +928,6 @@
       markCopied(key, false);
     });
     KEYS.forEach(function (key) { updateCounter(key); });
-    syncEvoExtras();
     updatePlainText();
     updateExtrasToggles();
     savedEl.style.display = bed.saved ? "" : "none";
@@ -978,7 +971,6 @@
       saved: "",
       recorrida: "",
       pendientes: [],
-      evoExtras: "",
       includeRecorrida: true,
       includePendientes: true,
       result: { diagnostico: "", evolucion: "", plan: "" },
@@ -1196,7 +1188,6 @@
     if (recorridaEl) recorridaEl.value = "";
     bed.recorrida = "";
     bed.pendientes = [];
-    bed.evoExtras = "";
     bed.includeRecorrida = true;
     bed.includePendientes = true;
     updateExtrasToggles();
@@ -1252,7 +1243,6 @@
     statusEl.textContent = "";
     bed.saved = "";
     bed.processedSig = null;
-    bed.evoExtras = "";
     bed.input = base;
     bed.result = { diagnostico: "", evolucion: "", plan: "" };
     KEYS.forEach(function (key) { updateCounter(key); });
@@ -1279,13 +1269,12 @@
     setTimeout(function () {
       var bed = beds[activeBed];
       var block = evoExtrasBlock(bed);
-      bed.evoExtras = block;
       bed.result = {
         diagnostico: bed.fresh.diagnostico,
         evolucion: appendEvoExtras(bed.fresh.evolucion, block),
         plan: bed.fresh.plan
       };
-      bed.processedSig = sigOf(bed.input, bed.patient);
+      bed.processedSig = sigOf(bed.input, bed.patient, bed);
       KEYS.forEach(function (key) { setColumn(key, bed.result[key]); });
       updatePlainText();
       statusEl.textContent = "";
@@ -1325,13 +1314,12 @@
       await new Promise(function (resolve) { setTimeout(resolve, 700); });
       if (!stopRequested || i === 0) {
         var block = evoExtrasBlock(bed);
-        bed.evoExtras = block;
-        bed.result = {
+          bed.result = {
           diagnostico: bed.fresh.diagnostico,
           evolucion: appendEvoExtras(bed.fresh.evolucion, block),
           plan: bed.fresh.plan
         };
-        bed.processedSig = sigOf(bed.input, bed.patient);
+        bed.processedSig = sigOf(bed.input, bed.patient, bed);
         processed++;
       }
       setProgress(i + 1, targets.length);
@@ -1362,12 +1350,9 @@
       keys.forEach(function (key) {
         if (key === "evolucion" && bed.evoShort) {
           var currentEvo = areaOf("evolucion").value;
-          var oldBlock = typeof bed.evoExtras === "string" ? bed.evoExtras : "";
-          var managed = Boolean(oldBlock) && currentEvo.endsWith(oldBlock);
-          var nextEvo = appendEvoExtras(bed.evoShort, (!oldBlock || managed) ? block : "");
+          var nextEvo = appendEvoExtras(bed.evoShort, block);
           if (countUnits(nextEvo, LIMITS.evolucion.unit) < countUnits(currentEvo, LIMITS.evolucion.unit)) {
             areaOf("evolucion").value = nextEvo;
-            bed.evoExtras = (!oldBlock || managed) ? block : "";
             markCopied("evolucion", false);
             updateCounter("evolucion");
             updatePlainText();
@@ -1377,6 +1362,7 @@
         }
       });
       snapshotActiveBed();
+      bed.processedSig = sigOf(bed.input, bed.patient, bed);
       statusEl.textContent = "";
       setBusy(false);
       showToast(T("Acortado. Revisá el resultado antes de copiar."));
@@ -1944,7 +1930,7 @@
           .join("\n"),
         diagnosticos: (result.diagnostico || "").trim() || "SIN DATOS",
         tratamiento: demo.tratamiento || "SIN DATOS",
-        planes: joinHandoffPlanes((result.plan || "").trim() || "SIN DATOS", handoffPendingBlock(bed))
+        planes: joinHandoffPlanes(concisePlanesFromPlan(result.plan), handoffPendingBlock(bed))
       };
       var row = document.createElement("tr");
       row.className = "hm-row";
@@ -2704,7 +2690,7 @@
     });
     pendingInputEl.value = "";
     renderPendientes();
-    syncEvoExtras();
+    updateActiveChip();
     showToast(T("Pendiente agregado."));
   }
 
@@ -2731,21 +2717,21 @@
   if (recorridaEl) recorridaEl.addEventListener("input", function () {
     var bed = beds[activeBed];
     if (bed) bed.recorrida = recorridaEl.value;
-    syncEvoExtras();
+    updateActiveChip();
   });
   if (recorridaToggle) recorridaToggle.addEventListener("click", function () {
     var bed = beds[activeBed];
     if (!bed) return;
     bed.includeRecorrida = bed.includeRecorrida === false;
     updateExtrasToggles();
-    syncEvoExtras();
+    updateActiveChip();
   });
   if (pendientesToggle) pendientesToggle.addEventListener("click", function () {
     var bed = beds[activeBed];
     if (!bed) return;
     bed.includePendientes = bed.includePendientes === false;
     updateExtrasToggles();
-    syncEvoExtras();
+    updateActiveChip();
   });
   var pendingForm = $("pendingForm");
   if (pendingForm) pendingForm.addEventListener("submit", function (event) {
@@ -2765,11 +2751,11 @@
       if (!item) return;
       item.done = !item.done;
       renderPendientes();
-      syncEvoExtras();
+      updateActiveChip();
     } else if (target.closest(".evolucion-pending-remove")) {
       bed.pendientes = bed.pendientes.filter(function (entry) { return entry.id !== id; });
       renderPendientes();
-      syncEvoExtras();
+      updateActiveChip();
       showToast(T("Pendiente eliminado."));
     }
   });

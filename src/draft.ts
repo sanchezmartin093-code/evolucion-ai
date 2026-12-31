@@ -33,8 +33,6 @@ export interface BedRecord {
   recorrida?: string;
   /** Lista de pendientes con estado hecho/no hecho. */
   pendientes?: PendingItem[];
-  /** Último bloque anexado a la EVO (recorrida + pendientes hechos), para reemplazarlo sin duplicar. */
-  evoExtras?: string;
   /** Incluir la recorrida en la EVO/evolución (por defecto true). */
   includeRecorrida?: boolean;
   /** Incluir los pendientes hechos en la EVO y en la Entrega (por defecto true). */
@@ -81,7 +79,6 @@ export function createBed(name: string, order: number): BedRecord {
     columns: { diagnostico: "", evolucion: "", plan: "" },
     recorrida: "",
     pendientes: [],
-    evoExtras: "",
     includeRecorrida: true,
     includePendientes: true,
     updatedAt: Date.now(),

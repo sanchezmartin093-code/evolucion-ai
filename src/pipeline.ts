@@ -150,8 +150,10 @@ export async function runPipelineSteps(args: {
   config: PipelineConfig;
   chat: ChatFn;
   now?: Date;
+  /** Bloque de recorrida y pendientes hechos (si están incluidos) para actualizar las tres columnas. */
+  extras?: string;
 }): Promise<PipelineOutput> {
-  const { input, images, config, chat } = args;
+  const { input, images, config, chat, extras = "" } = args;
   const today = args.now ?? new Date();
   const hasImages = images.length > 0;
   const system = buildSystemPrompt(
@@ -165,13 +167,13 @@ export async function runPipelineSteps(args: {
     name: image.name,
     date: image.date,
   }));
-  const userText = buildUserText(input, metas, today);
+  const userText = buildUserText(input, metas, today, extras);
   const content = buildUserContent(
     userText,
     images.map((image) => image.dataUrl),
   );
   const sanitizeOpts: SanitizeContext = {
-    source: input,
+    source: extras.trim() ? `${input}\n${extras.trim()}` : input,
     today,
     showClinicalDays:
       config.template?.showClinicalDays ?? config.promptOptions.showClinicalDays !== false,

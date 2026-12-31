@@ -142,6 +142,35 @@ export function formatAfiliacion(fields: HandoffFields, today: Date): string {
   return lines.join("\n");
 }
 
+const ACTION_RE =
+  /\b(SOLICITAR|PENDIENTE|INTERCONSULTA|CONTROL(?:AR|ES)?|PASA|ALTA|VACUNA|REPETIR|CULTIVO|BIOPSIA|ESTUDIO|TAC|ECOGRAF\w*|ECO|RX|RADIOGRAF\w*|LABORATORIO|CONSULTA|DERIVAR|EVALUAR|INICIAR|AGREGAR|SUSPENDER|AJUSTAR|TITULAR|MONITOR\w*|OBSERVAR|RETIRO|CUIDADO|TOLERANCIA|COMPLETAR|DIETA|DEAMBULAR|CURACI[OÓ]N)\b/i;
+
+/**
+ * Fallback determinístico para la columna Planes de la Entrega: extrae solo las
+ * acciones concretas de la columna PLAN (estudios, interconsultas, controles,
+ * disposición), sin repetir diagnósticos ni tratamientos.
+ */
+export function concisePlanesFromPlan(plan: string | undefined, maxItems = 4): string {
+  const text = normalizeColumn(plan ?? "");
+  if (!text) return SIN_DATOS;
+  const items: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let content = line.replace(/^[-*]\s*/, "").trim();
+    const colon = content.indexOf(":");
+    if (colon > 0) content = content.slice(colon + 1);
+    for (const rawClause of content.split(/[;.]/)) {
+      const clause = rawClause.trim().replace(/^[-*]\s*/, "").replace(/\s+/g, " ");
+      if (!clause || !ACTION_RE.test(clause)) continue;
+      const item = clause.toUpperCase();
+      if (!items.includes(item)) items.push(item);
+      if (items.length >= maxItems) break;
+    }
+    if (items.length >= maxItems) break;
+  }
+  return items.length ? items.map((item) => `- ${item}`).join("\n") : SIN_DATOS;
+}
+
 function ensureDashLines(value: string | undefined, fallback: string): string {
   const text = normalizeColumn(value ?? "");
   const body = text || normalizeColumn(fallback) || SIN_DATOS;
@@ -209,11 +238,14 @@ export function handoffFromFields(
   const fallbackName = shortPatientName(ctx.patient ?? "").toUpperCase();
   const nombre = cleanValue(fields.nombre) || fallbackName;
   const afiliacion = formatAfiliacion({ ...fields, nombre: nombre || undefined }, today);
+  const explicitPlanes = cleanValue(fields.planes);
   return {
     afiliacion,
     diagnosticos: ensureDashLines(fields.diagnosticos, ctx.columns?.diagnostico ?? ""),
     tratamiento: ensureDashLines(fields.tratamiento, ""),
-    planes: ensureDashLines(fields.planes, ctx.columns?.plan ?? ""),
+    planes: explicitPlanes
+      ? ensureDashLines(fields.planes, "")
+      : concisePlanesFromPlan(ctx.columns?.plan ?? ""),
   };
 }
 
@@ -266,7 +298,7 @@ export function buildHandoffSystemPrompt(): string {
     "- vvp: fecha de instalación del acceso venoso periférico vigente; vvc: acceso venoso central; svd: sonda vesical; sng: sonda nasogástrica. Formato DD/MM/AAAA o DD/MM; si hay varios, el vigente más reciente; si no figuran, SIN DATOS. No calcules días.",
     '- diagnosticos: los diagnósticos activos de la columna DIAGNÓSTICO, uno por línea empezando con "- ", sin inventar.',
     '- tratamiento: solo lo activo documentado, uno por línea con "- ": antibióticos con días si constan (EJ.: "- CEFTRIAXONA D(5)"), vasoactivos (noradrenalina, adrenalina, dobutamina) con dosis si figuran, oxígeno (litros), furosemida, insulina, anticoagulación y otros tratamientos vigentes. No incluyas lo suspendido. Si no hay, SIN DATOS.',
-    '- planes: pendientes y conducta de la columna PLAN (estudios pendientes, interconsultas, disposición), uno por línea con "- ". Si no hay, SIN DATOS.',
+    '- planes: MUY CONCISO: SOLO las acciones concretas próximas (qué se va a hacer), por ejemplo estudios a solicitar o pendientes, interconsultas, controles, disposición (EJ.: "- PASA A SALA"). Uno por línea con "- ", máximo 4 ítems breves. NO repitas diagnósticos, antibióticos, dosis ni tratamientos ya indicados; no copies la columna PLAN entera ni texto de la EVOLUCIÓN. Si no hay acciones concretas, SIN DATOS.',
     "- Escribí todo en MAYÚSCULAS y en español. Sin markdown extra.",
     "Respondé ÚNICAMENTE con el objeto JSON válido, sin bloques de código ni texto adicional.",
   ].join("\n");

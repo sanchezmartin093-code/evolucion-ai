@@ -1,6 +1,6 @@
 import { Notice, Plugin, TFile, getLanguage } from "obsidian";
 import type { ChatMessage, ColumnKey, ColumnSpec, Columns } from "./core";
-import { PROVIDER_PRESETS, appendEvoExtras, buildEvoExtrasBlock, providerIdFor, type EvolutionExtrasInput } from "./core";
+import { PROVIDER_PRESETS, buildEvoExtrasBlock, providerIdFor, type EvolutionExtrasInput } from "./core";
 import { resolveUiLanguage, setUiLanguage, tf, tr } from "./i18n";
 import {
   EvolucionSettingTab,
@@ -390,6 +390,9 @@ export default class EvolucionPlugin extends Plugin {
     extras?: EvolutionExtrasInput,
   ): Promise<PipelineResult> {
     const template = this.templateFor(templateId);
+    // La recorrida y los pendientes hechos (si están incluidos) se envían al modelo para que
+    // actualice diagnóstico, evolución y plan en una nueva corrida.
+    const extrasText = buildEvoExtrasBlock(extras);
     const result = await runPipelineSteps({
       input,
       images: images.map((image) => ({
@@ -399,16 +402,8 @@ export default class EvolucionPlugin extends Plugin {
       })),
       config: this.pipelineConfig(template),
       chat: this.chatFn(),
+      extras: extrasText,
     });
-
-    // La recorrida y los pendientes hechos forman parte de la evolución del día (EVO) y de la nota completa.
-    const extrasBlock = buildEvoExtrasBlock(extras);
-    if (extrasBlock) {
-      result.columns = {
-        ...result.columns,
-        evolucion: appendEvoExtras(result.columns.evolucion, extrasBlock),
-      };
-    }
 
     let savedFile: TFile | null = null;
     let savedAttachments: TFile[] = [];
@@ -456,13 +451,6 @@ export default class EvolucionPlugin extends Plugin {
   async generateHandoff(bed: BedRecord): Promise<HandoffData> {
     const today = new Date();
     const template = this.templateFor(bed.templateId);
-    // No mandamos el bloque administrado de EVO (recorrida/pendientes) al modelo de la entrega:
-    // los pendientes hechos se anexan determinísticamente a Planes.
-    const evoBlock = bed.evoExtras ?? "";
-    const evoForPrompt =
-      evoBlock && bed.columns.evolucion.endsWith(evoBlock)
-        ? bed.columns.evolucion.slice(0, -evoBlock.length).replace(/\s+$/, "")
-        : bed.columns.evolucion;
     const raw = await this.chatFn()(
       [
         { role: "system", content: buildHandoffSystemPrompt() },
@@ -472,7 +460,7 @@ export default class EvolucionPlugin extends Plugin {
             bedName: bed.name,
             patient: bed.patient,
             sourceText: bed.input,
-            columns: { ...bed.columns, evolucion: evoForPrompt },
+            columns: bed.columns,
             templateName: template.name,
             today,
           }),

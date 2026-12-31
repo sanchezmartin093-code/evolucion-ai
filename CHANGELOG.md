@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0 — 2026-12-30
+
+### Changed
+- **Recorrida and done pendientes now go through the AI on rerun**: when their pane toggle is on, the pipeline adds `<recorrida_y_pendientes>` to the user prompt and treats it as valid source in the veracity guardians, so the model reruns and updates **Diagnóstico, Evolución and PLAN together**. The deterministic EVO suffix (`evoExtras`/`syncEvoExtras`) was removed; editing the Recorrida, toggling a pending, or changing the include flags marks the bed **pending** (via `processingSignature`/`isBedPending` including the extras block) and the model must be rerun to apply changes. Plain text, saved notes, and exports reflect the rerun. Toggling a pane off excludes its data from the AI prompt.
+- **Concise handoff Planes**: the handoff prompt now demands only concrete next actions (studies/procedures, consultations, controls, disposition), max 4 short bullets, with no repetition of diagnoses, antibiotics, doses, or treatments; the fallback (`concisePlanesFromPlan`) deterministically extracts only action clauses from the PLAN column instead of copying it. Done pendientes remain as the short `- PENDIENTES REALIZADOS` block in Planes.
+- Mockup simulates the rerun on Procesar (does not rewrite the EVO live) and uses the concise Planes derivation; tests updated. Docs updated (README EN/ES, WORKFLOW, HANDOFF, DATA-AND-PRIVACY, DEVELOPMENT, PRIVACY, FAQ); versions bumped to 1.11.0.
+
 ## 1.10.0 — 2026-12-30
 
 ### Added

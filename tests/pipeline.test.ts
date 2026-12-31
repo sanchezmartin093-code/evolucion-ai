@@ -234,6 +234,39 @@ describe("runPipelineSteps", () => {
   });
 });
 
+describe("runPipelineSteps con recorrida y pendientes hechos", () => {
+  it("los envía al modelo como fuente válida y permite datos que solo están ahí", async () => {
+    const extras = "RECORRIDA\nAgregar aspirina 100 mg.\n\nPENDIENTES REALIZADOS\n- Solicitar ecografía abdominal";
+    const { chat, calls } = scriptedChat([
+      JSON.stringify({
+        diagnostico: "- INFARTO AGUDO DE MIOCARDIO",
+        evolucion: "- NEUROLÓGICO: G15/15",
+        plan: "- INFARTO AGUDO DE MIOCARDIO: AGREGAR ASPIRINA 100 MG; SOLICITAR ECOGRAFÍA ABDOMINAL",
+      }),
+    ]);
+    const result = await runPipelineSteps({
+      input: GROUNDED_INPUT,
+      images: [],
+      config: makeConfig(),
+      chat,
+      extras,
+    });
+    expect(userText(calls[0])).toContain("<recorrida_y_pendientes>");
+    expect(userText(calls[0])).toContain("Agregar aspirina 100 mg.");
+    expect(userText(calls[0])).toContain("- Solicitar ecografía abdominal");
+    expect(result.columns.plan).toContain("ASPIRINA 100 MG");
+    expect(result.columns.plan).toContain("ECOGRAFÍA ABDOMINAL");
+    expect(result.guardians.violations.some((v) => /ASPIRINA|ECOGRAF/i.test(v.token))).toBe(false);
+    expect(result.guardians.removed.some((v) => /ASPIRINA|ECOGRAF/i.test(v))).toBe(false);
+  });
+
+  it("sin extras no agrega el bloque al prompt", async () => {
+    const { chat, calls } = scriptedChat([JSON.stringify(GOOD)]);
+    await runPipelineSteps({ input: GROUNDED_INPUT, images: [], config: makeConfig(), chat });
+    expect(userText(calls[0])).not.toContain("recorrida_y_pendientes");
+  });
+});
+
 describe("runPipelineSteps guardians", () => {
   it("retries once with guardian feedback for ungrounded data and adopts the corrected answer", async () => {
     const input =

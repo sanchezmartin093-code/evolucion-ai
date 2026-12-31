@@ -311,16 +311,18 @@ export function buildNextDayInput(
   return `--- EVOLUCIÓN PREVIA (${dateLabel}) ---\n${sections.join("\n\n")}`;
 }
 
-/** Stable short fingerprint of what the AI saw: input text, patient and images. */
+/** Stable short fingerprint of what the AI saw: input text, patient, images and included extras (recorrida + done pendientes). */
 export function processingSignature(
   input: string,
   patient: string,
   images: Array<{ id: string; date: string }>,
+  extras = "",
 ): string {
   const source = [
     input.trim(),
     patient.trim(),
     ...images.map((image) => `${image.id}@${image.date}`),
+    extras.trim(),
   ].join("\u001f");
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
@@ -341,6 +343,10 @@ export interface ProcessingBed {
   patient: string;
   columns: Columns;
   processedSig?: string;
+  recorrida?: string;
+  pendientes?: Array<{ text?: string; done?: boolean }>;
+  includeRecorrida?: boolean;
+  includePendientes?: boolean;
 }
 
 /** True when the bed has content and its input/images changed since the last processing. */
@@ -352,7 +358,10 @@ export function isBedPending(
   if (!hasContent) return false;
   const hasColumns = COLUMN_KEYS.some((key) => (bed.columns[key] ?? "").trim().length > 0);
   if (!bed.processedSig) return !hasColumns;
-  return processingSignature(bed.input, bed.patient, images) !== bed.processedSig;
+  return (
+    processingSignature(bed.input, bed.patient, images, buildEvoExtrasBlock(bed)) !==
+    bed.processedSig
+  );
 }
 
 export type BedStatus = "empty" | "pending" | "done" | "over";

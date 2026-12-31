@@ -3,6 +3,7 @@ import {
   buildDonePendingHandoffBlock,
   buildHandoffMarkdown,
   buildHandoffPlainText,
+  concisePlanesFromPlan,
   buildHandoffDocx,
   handoffWordBaseName,
   handoffWordFontSize,
@@ -118,12 +119,12 @@ describe("parseHandoffResponse", () => {
         box: "C1",
         today: TODAY,
         patient: "PÉREZ, JUAN — CAMA 12",
-        columns: { diagnostico: "- NAC", plan: "- AMOXICILINA" },
+        columns: { diagnostico: "- NAC", plan: "- NAC: AMOXICILINA 1 G; SOLICITAR CULTIVO" },
       },
     );
     expect(parsed.afiliacion).toContain("PÉREZ, JUAN");
     expect(parsed.diagnosticos).toBe("- NAC");
-    expect(parsed.planes).toBe("- AMOXICILINA");
+    expect(parsed.planes).toBe("- SOLICITAR CULTIVO");
     expect(parsed.tratamiento).toBe("SIN DATOS");
   });
 
@@ -139,15 +140,29 @@ describe("fallback y prompts", () => {
     const row = fallbackHandoff({
       box: "C1",
       patient: "PÉREZ, JUAN — CLÍNICA MÉDICA",
-      columns: { diagnostico: "- NAC", evolucion: "", plan: "- AMOXICILINA" },
+      columns: { diagnostico: "- NAC", evolucion: "", plan: "- NAC: AMOXICILINA 1 G; SOLICITAR CONTROL RADIOLÓGICO; PASA A SALA" },
       today: TODAY,
     });
     expect(row.afiliacion).not.toContain("BOX");
     expect(row.afiliacion).toContain("PÉREZ, JUAN");
     expect(row.afiliacion).toContain("FI: SIN DATOS");
     expect(row.diagnosticos).toBe("- NAC");
-    expect(row.planes).toBe("- AMOXICILINA");
+    expect(row.planes).toBe("- SOLICITAR CONTROL RADIOLÓGICO\n- PASA A SALA");
+    expect(row.planes).not.toContain("AMOXICILINA");
     expect(row.tratamiento).toBe("SIN DATOS");
+  });
+
+  it("Planes de la entrega es conciso: solo acciones, sin repetir diagnóstico ni tratamiento", () => {
+    const concise = concisePlanesFromPlan(
+      "- INFARTO AGUDO DE MIOCARDIO: STENT EN DA (12/12); ANTIAGREGACIÓN DUAL; ATORVASTATINA 80 MG; TAC CONTROL 16/12 CON MEJORÍA; PASA A SALA (16/12).\n- NEUMONÍA: CEFALOSPORINA; SOLICITAR UROCULTIVO; CONSULTA NEUMONOLOGÍA AL ALTA.",
+    );
+    expect(concise).toBe(
+      "- TAC CONTROL 16/12 CON MEJORÍA\n- PASA A SALA (16/12)\n- SOLICITAR UROCULTIVO\n- CONSULTA NEUMONOLOGÍA AL ALTA",
+    );
+    expect(concise).not.toContain("INFARTO");
+    expect(concise).not.toContain("CEFALOSPORINA");
+    expect(concisePlanesFromPlan("- NEUMONÍA: AMOXICILINA 1 G")).toBe("SIN DATOS");
+    expect(concisePlanesFromPlan("")).toBe("SIN DATOS");
   });
 
   it("los prompts piden el JSON de 11 claves y prohíben inventar", () => {
@@ -158,6 +173,8 @@ describe("fallback y prompts", () => {
     expect(system).toContain("sng");
     expect(system).toContain("No inventes");
     expect(system).toContain("SIN DATOS");
+    expect(system).toContain("MUY CONCISO");
+    expect(system).toContain("NO repitas diagnósticos");
     const user = buildHandoffUserPrompt({
       bedName: "C1",
       patient: "PÉREZ, JUAN",

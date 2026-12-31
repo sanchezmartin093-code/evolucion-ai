@@ -5,7 +5,6 @@ import {
   COLUMN_KEYS,
   DEFAULT_COLUMNS,
   OutputError,
-  appendEvoExtras,
   bedChipLabel,
   bedStatus,
   buildAllBedsText,
@@ -474,7 +473,7 @@ export class EvolucionView extends ItemView {
     this.registerDomEvent(this.recorridaEl, "input", () => {
       const bed = this.activeBed();
       if (bed) bed.recorrida = this.recorridaEl.value;
-      this.syncEvoExtras();
+      this.updateActiveChipLabel();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.pendingListEl, "click", (event) => {
@@ -494,7 +493,7 @@ export class EvolucionView extends ItemView {
       if (!bed) return;
       bed.includeRecorrida = bed.includeRecorrida === false;
       this.updateExtrasToggles();
-      this.syncEvoExtras();
+      this.updateActiveChipLabel();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.pendientesToggleBtn, "click", () => {
@@ -502,7 +501,7 @@ export class EvolucionView extends ItemView {
       if (!bed) return;
       bed.includePendientes = bed.includePendientes === false;
       this.updateExtrasToggles();
-      this.syncEvoExtras();
+      this.updateActiveChipLabel();
       this.scheduleDraftSave();
     });
     this.registerDomEvent(this.plainCopyBtn, "click", () => {
@@ -1313,7 +1312,7 @@ export class EvolucionView extends ItemView {
         (key) => (bed.columns[key] ?? "").trim().length > 0,
       );
       if (hasColumns && !bed.processedSig) {
-        bed.processedSig = processingSignature(bed.input, bed.patient, images);
+        bed.processedSig = processingSignature(bed.input, bed.patient, images, buildEvoExtrasBlock(bed));
         await saveBed(bed);
       }
       if (isBedPending(bed, images)) this.pendingIds.add(bed.id);
@@ -1332,7 +1331,6 @@ export class EvolucionView extends ItemView {
     const bedId = bed.id;
     if (typeof bed.recorrida !== "string") bed.recorrida = "";
     if (!Array.isArray(bed.pendientes)) bed.pendientes = [];
-    if (typeof bed.evoExtras !== "string") bed.evoExtras = "";
     this.inputEl.value = bed.input;
     this.patientEl.value = bed.patient;
     this.recorridaEl.value = bed.recorrida;
@@ -1343,7 +1341,6 @@ export class EvolucionView extends ItemView {
       this.markCopied(key, false);
       this.updateCounter(key);
     }
-    this.syncEvoExtras();
     this.savedEl.empty();
     this.setStatus("");
     this.showRaw(null);
@@ -1497,7 +1494,6 @@ export class EvolucionView extends ItemView {
     this.recorridaEl.value = "";
     bed.recorrida = "";
     bed.pendientes = [];
-    bed.evoExtras = "";
     bed.includeRecorrida = true;
     bed.includePendientes = true;
     this.images = [];
@@ -1563,7 +1559,6 @@ export class EvolucionView extends ItemView {
     this.showRaw(null);
     bed.note = undefined;
     bed.processedSig = undefined;
-    bed.evoExtras = "";
     this.readDomIntoBed(bed);
     void saveBed(bed);
     this.updateActiveChipLabel();
@@ -1728,7 +1723,7 @@ export class EvolucionView extends ItemView {
     bed.pendientes.push(item);
     this.pendingInputEl.value = "";
     this.renderPending();
-    this.syncEvoExtras();
+    this.updateActiveChipLabel();
     this.scheduleDraftSave();
   }
 
@@ -1738,7 +1733,7 @@ export class EvolucionView extends ItemView {
     if (!item) return;
     item.done = !item.done;
     this.renderPending();
-    this.syncEvoExtras();
+    this.updateActiveChipLabel();
     this.scheduleDraftSave();
   }
 
@@ -1747,7 +1742,7 @@ export class EvolucionView extends ItemView {
     if (!bed || !Array.isArray(bed.pendientes)) return;
     bed.pendientes = bed.pendientes.filter((entry) => entry.id !== id);
     this.renderPending();
-    this.syncEvoExtras();
+    this.updateActiveChipLabel();
     this.scheduleDraftSave();
   }
 
@@ -1810,39 +1805,6 @@ export class EvolucionView extends ItemView {
         tr("Incluir u ocultar los pendientes hechos en la evolución y en la entrega"),
       );
     }
-  }
-
-  /**
-   * Mantiene la EVO (evolución del día) sincronizada con la recorrida y los pendientes hechos.
-   * Solo reemplaza el bloque administrado al final; si el usuario editó ese bloque a mano, no lo pisa.
-   */
-  private syncEvoExtras(): void {
-    const bed = this.activeBed();
-    const box = this.boxes.get("evolucion");
-    if (!bed || !box) return;
-    const current = box.textEl.value;
-    const oldBlock = bed.evoExtras ?? "";
-    let base = current;
-    if (oldBlock) {
-      if (!current.endsWith(oldBlock)) return;
-      base = current.slice(0, current.length - oldBlock.length).replace(/\s+$/, "");
-    }
-    const block = buildEvoExtrasBlock(bed);
-    if (!base) {
-      bed.evoExtras = "";
-      return;
-    }
-    if (!block && !oldBlock) return;
-    const next = appendEvoExtras(base, block);
-    bed.evoExtras = block;
-    if (next === current) return;
-    box.textEl.value = next;
-    this.markCopied("evolucion", false);
-    this.updateCounter("evolucion");
-    this.updateChecklist();
-    this.updateEmptyState();
-    this.updatePlainText();
-    this.scheduleAutosize();
   }
 
   private persistDraft(): void {
@@ -2521,8 +2483,7 @@ export class EvolucionView extends ItemView {
       const bed = this.activeBed();
       if (bed) {
         this.rememberNote(bed, result);
-        bed.evoExtras = extrasBlock;
-        bed.processedSig = processingSignature(bed.input, bed.patient, this.images);
+        bed.processedSig = processingSignature(bed.input, bed.patient, this.images, extrasBlock);
         this.pendingIds.delete(bed.id);
         void saveBed(bed);
       }
@@ -2612,9 +2573,8 @@ export class EvolucionView extends ItemView {
             extras,
           );
           bed.columns = { ...result.columns };
-          bed.evoExtras = extrasBlock;
           bed.updatedAt = Date.now();
-          bed.processedSig = processingSignature(bed.input, bed.patient, images);
+          bed.processedSig = processingSignature(bed.input, bed.patient, images, extrasBlock);
           this.rememberNote(bed, result);
           this.pendingIds.delete(bed.id);
           await saveBed(bed);
@@ -2665,38 +2625,22 @@ export class EvolucionView extends ItemView {
     this.setStatus("");
     this.showRaw(null);
     try {
-      const activeBed = this.activeBed();
-      const evoBlock = activeBed ? buildEvoExtrasBlock(activeBed) : "";
       for (const key of keys) {
         const box = this.boxes.get(key);
         if (!box) continue;
         const spec = this.spec(key);
         this.setStatus(tf("Acortando {title}…", { title: spec.title }));
         const current = box.textEl.value;
-        const oldBlock = key === "evolucion" ? activeBed?.evoExtras ?? "" : "";
-        const managed = Boolean(oldBlock) && current.endsWith(oldBlock);
-        // Para acortar la EVO no mandamos el bloque de recorrida/pendientes al modelo:
-        // se vuelve a anexar tal cual después de acortar la evolución base.
-        const source = managed ? current.slice(0, current.length - oldBlock.length).replace(/\s+$/, "") : current;
         const next = await this.plugin.shortenText(
           key,
-          source,
+          current,
           this.activeTemplate().id,
         );
         if (
           next &&
-          countUnits(next, spec.unit) < countUnits(source, spec.unit)
+          countUnits(next, spec.unit) < countUnits(current, spec.unit)
         ) {
-          let value = next;
-          if (key === "evolucion" && activeBed) {
-            if (!oldBlock || managed) {
-              value = appendEvoExtras(next, evoBlock);
-              activeBed.evoExtras = evoBlock;
-            } else {
-              activeBed.evoExtras = "";
-            }
-          }
-          box.textEl.value = value;
+          box.textEl.value = next;
           this.markCopied(key, false);
           this.updateCounter(key);
         }

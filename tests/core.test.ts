@@ -8,6 +8,7 @@ import {
   appendEvoExtras,
   buildAllBedsText,
   buildEvoExtrasBlock,
+  buildEvoExtrasBlock,
   buildNextDayInput,
   checkCompleteness,
   countUnits,
@@ -354,6 +355,15 @@ describe("prompts", () => {
     expect(text.indexOf("FECHA ACTUAL (HOY)")).toBeLessThan(text.indexOf("<evoluciones>"));
   });
 
+  it("adds the optional recorrida/done-pendientes block to the user text for a model rerun", () => {
+    const text = buildUserText("evolución", [], new Date(2026, 11, 30), "RECORRIDA\nAgregar aspirina\n\nPENDIENTES REALIZADOS\n- Solicitar eco");
+    expect(text).toContain("<recorrida_y_pendientes>");
+    expect(text).toContain("RECORRIDA\nAgregar aspirina");
+    expect(text).toContain("</recorrida_y_pendientes>");
+    expect(text.indexOf("</evoluciones>")).toBeLessThan(text.indexOf("<recorrida_y_pendientes>"));
+    expect(buildUserText("evolución", [], new Date(2026, 11, 30), "   ")).not.toContain("recorrida_y_pendientes");
+  });
+
   it("builds multimodal content only when images exist", () => {
     expect(buildUserContent("hola", [])).toBe("hola");
     const parts = buildUserContent("hola", ["data:image/jpeg;base64,AAA"]);
@@ -484,6 +494,16 @@ describe("bed status and pending detection", () => {
     };
     expect(isBedPending(processed, [])).toBe(false);
     expect(isBedPending({ ...processed, input: "nota + nueva" }, [])).toBe(true);
+    // Included recorrida + done pendientes are part of what the AI saw: changing them makes the bed pending.
+    const withExtras = { ...processed, recorrida: "Agregar aspirina", pendientes: [{ text: "Solicitar eco", done: true }] };
+    const sigExtras = processingSignature("nota", "Pérez", [], buildEvoExtrasBlock(withExtras));
+    expect(sigExtras).not.toBe(sig);
+    expect(isBedPending({ ...withExtras, processedSig: sigExtras }, [])).toBe(false);
+    expect(isBedPending({ ...withExtras, recorrida: "Agregar aspirina y control", processedSig: sigExtras }, [])).toBe(true);
+    expect(isBedPending({ ...withExtras, includeRecorrida: false, processedSig: sigExtras }, [])).toBe(true);
+    expect(
+      isBedPending({ ...withExtras, pendientes: [{ text: "Solicitar eco", done: false }], processedSig: sigExtras }, []),
+    ).toBe(true);
     expect(isBedPending({ ...processed, patient: "Otro" }, [])).toBe(true);
     expect(isBedPending({ ...processed, processedSig: undefined }, [])).toBe(false);
     expect(isBedPending({ ...processed, input: "", columns: empty }, [])).toBe(false);

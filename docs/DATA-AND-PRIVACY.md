@@ -5,7 +5,7 @@ This page summarizes what the plugin does with data; see [PRIVACY.md](../PRIVACY
 ## What stays on your device
 
 - **Vault notes and exports**: `Evoluciones/` (configurable): processed `.md` notes, handoff `.md`, `.docx`, `Exportadas/` JSON backups.
-- **Drafts**: IndexedDB database `evolucion-ai` on the device (text, patient label, columns, pending photos, and per-bed **Recorrida** notes and **Pendientes** tags with their done state). The Recorrida text and done pendientes are appended locally to the EVO column (hence to plain text, saved notes, and exports) and done pendientes also to the handoff Planes column, but they are not sent to the AI provider as prompt input.
+- **Drafts**: IndexedDB database `evolucion-ai` on the device (text, patient label, columns, pending photos, and per-bed **Recorrida** notes and **Pendientes** tags with their done state). When included (toggle on), the Recorrida text and **done** pendientes are sent to the configured AI provider as part of the processing prompt on **Procesar / Procesar pendientes**, so the model reruns and updates DX/EVO/PLAN; toggling a pane off excludes its data from that prompt. Done pendientes are also appended locally to the handoff Planes column.
 - **Settings**: `data.json` in the plugin folder (provider URLs/models, templates selection, limits, UI language, focus/advanced mode, handoff font size and column widths, remote-consent host `remoteConsentHost`, usage counters, model cache). **No API keys.**
 - **API keys**: Obsidian SecretStorage (`evolucion-ai-key-<provider>`), excluded from `data.json` and Sync.
 - **No telemetry, no analytics, no ads, no plugin accounts, no self-update, no remote code loading.**
@@ -14,7 +14,7 @@ This page summarizes what the plugin does with data; see [PRIVACY.md](../PRIVACY
 
 Only explicit actions send data to the provider configured in Settings. The first clinical send to a remote host (processing, handoff generation, shortening) requires accepting a consent modal that names that host; the accepted host is remembered in `remoteConsentHost`. Localhost/LAN/Ollama hosts never show the modal. Settings also starts with a **Privacy mode** choice (**Use cloud** / **Use local Ollama**).
 
-The **Recorrida** notes and **Pendientes** tags stay in the local draft and are **not** sent to the AI provider as prompt input; only their deterministic local append to EVO/plain text/note/exports happens.
+The **Recorrida** notes and done **Pendientes** are included in the AI prompt only when their pane toggle is on and you run **Procesar / Procesar pendientes**; the model uses them as source data to update Diagnóstico, Evolución and PLAN. Unchecked pendientes and panes toggled off are not sent. The tags and notes stay stored in the local draft.
 
 Actions that send data:
 

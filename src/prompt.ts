@@ -37,6 +37,7 @@ export function buildSystemPrompt(
     "- Un texto en texto plano entre <evoluciones> y </evoluciones> con evoluciones, notas de guardia e informes del mismo paciente, posiblemente desordenados, repetidos o incompletos.",
     "- Cero o más imágenes de estudios (laboratorio, ecografía, TAC, radiografía, etc.), tomadas con teléfono. Podés leerlas.",
     "- Cada imagen puede traer una FECHA DEL ESTUDIO indicada por el médico.",
+    "- Opcionalmente, un bloque <recorrida_y_pendientes> con las decisiones de la recorrida médica de HOY y los pendientes ya realizados.",
     "",
     "TAREA",
     "1. Ordenar cronológicamente todo el material e identificar cada evolución y cada estudio con su fecha.",
@@ -45,6 +46,8 @@ export function buildSystemPrompt(
       ? "3. Redactar tres columnas con el formato exacto que se define abajo. Escribí todo en MAYÚSCULAS y en el idioma del texto de entrada (por defecto español)."
       : "3. Redactar tres columnas con el formato exacto que se define abajo, en el idioma del texto de entrada (por defecto español).",
     '- La FECHA ACTUAL (HOY) viene indicada al inicio de la entrada: usala como referencia de "hoy" y para calcular días de internación o de antibiótico.',
+    "- Si la entrada incluye <recorrida_y_pendientes>, son decisiones e indicaciones vigentes de HOY: tenelas en cuenta para ACTUALIZAR las tres columnas (diagnósticos si corresponde, evolución según sistemas y plan/tratamiento con lo decidido). No las ignores ni las pegues como bloque aparte.",
+    "- Lo que figura en <recorrida_y_pendientes> es fuente válida para la veracidad estricta, igual que el texto pegado.",
     "",
     `COLUMNA 1 — ${dx.title.toUpperCase()} (${limitPhrase(dx)})`,
     dx.instruction.trim(),
@@ -147,6 +150,7 @@ export function buildUserText(
   input: string,
   images: ImageMeta[],
   today: Date = new Date(),
+  extras = "",
 ): string {
   const lines: string[] = [];
   const pad = (value: number): string => String(value).padStart(2, "0");
@@ -157,6 +161,13 @@ export function buildUserText(
   lines.push("<evoluciones>");
   lines.push(input.trim() ? input.trim() : "(SIN TEXTO PEGADO: trabajar solo con las imágenes adjuntas)");
   lines.push("</evoluciones>");
+  const extra = extras.trim();
+  if (extra) {
+    lines.push("");
+    lines.push("<recorrida_y_pendientes>");
+    lines.push(extra);
+    lines.push("</recorrida_y_pendientes>");
+  }
 
   if (images.length) {
     lines.push("");
